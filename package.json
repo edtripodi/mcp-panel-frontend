@@ -1,0 +1,47 @@
+{
+  "name": "mcp-admin-panel",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@heroui/autocomplete": "^2.3.9",
+    "@heroui/avatar": "^2.2.6",
+    "@heroui/button": "^2.2.9",
+    "@heroui/card": "^2.2.9",
+    "@heroui/chip": "^2.2.5",
+    "@heroui/code": "^2.2.5",
+    "@heroui/divider": "^2.2.5",
+    "@heroui/input": "^2.4.8",
+    "@heroui/modal": "^2.2.7",
+    "@heroui/select": "^2.4.9",
+    "@heroui/skeleton": "^2.2.5",
+    "@heroui/spinner": "^2.2.6",
+    "@heroui/switch": "^2.2.7",
+    "@heroui/system": "^2.4.6",
+    "@heroui/table": "^2.2.8",
+    "@heroui/theme": "^2.4.5",
+    "@heroui/tooltip": "^2.2.6",
+    "@tanstack/react-query": "^5.59.0",
+    "axios": "^1.7.7",
+    "framer-motion": "^11.11.7",
+    "lucide-react": "^0.456.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.27.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.2",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.13",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8"
+  }
+}

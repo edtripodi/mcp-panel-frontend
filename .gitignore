@@ -1,0 +1,23 @@
+# Dependencias / build
+node_modules/
+dist/
+dist-ssr/
+build/
+.vite/
+*.tsbuildinfo
+
+# Env (secrets + tag local del SessionStart hook: MCP_FRONTEND_PROJECT_SLUG)
+.env
+.env.*
+!.env.example
+
+# Logs / SO / editor
+*.log
+.DS_Store
+.vscode/
+.idea/
+*.local
+
+# Backups de editor/sed
+*.bak
+*.bak.*

@@ -1,0 +1,42 @@
+import { HeroUIProvider } from "@heroui/system";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./auth/AuthProvider";
+import { Layout } from "./components/Layout";
+import { DevsPage } from "./pages/DevsPage";
+import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { TeamsPage } from "./pages/TeamsPage";
+import { ThemeProvider } from "./lib/theme";
+
+const qc = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false, refetchOnWindowFocus: false },
+  },
+});
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <HeroUIProvider>
+        <QueryClientProvider client={qc}>
+          <BrowserRouter>
+            <AuthProvider>
+              <Routes>
+                <Route element={<Layout />}>
+                  <Route index element={<Navigate to="/devs" replace />} />
+                  <Route path="/devs" element={<DevsPage />} />
+                  <Route path="/teams" element={<TeamsPage />} />
+                  <Route path="/grants" element={<PlaceholderPage title="Grants" />} />
+                  <Route path="/plans" element={<PlaceholderPage title="Plans" />} />
+                  <Route path="/notes" element={<PlaceholderPage title="Notes" />} />
+                  <Route path="/audit" element={<PlaceholderPage title="Audit" />} />
+                  <Route path="/metrics" element={<PlaceholderPage title="Metrics" />} />
+                </Route>
+              </Routes>
+            </AuthProvider>
+          </BrowserRouter>
+        </QueryClientProvider>
+      </HeroUIProvider>
+    </ThemeProvider>
+  );
+}
