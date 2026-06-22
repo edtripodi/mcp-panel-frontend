@@ -321,6 +321,63 @@ export interface FixJobsListResponse {
   count: number;
 }
 
+// ---- Metrics --------------------------------------------------------
+//
+// Workload counters por dev/team y LLM usage. Endpoints
+// `/api/management/metrics/*` + `/api/management/llm/usage` +
+// `/api/management/devs/{id}/usage`. Reads pre-computadas server-side.
+
+export interface DevMetrics {
+  dev: PlanActor;
+  /** Plans activos asignados directamente al dev. */
+  assigned_now: number;
+  /** Subset de assigned_now con status='in_progress'. */
+  in_progress: number;
+  /** Con deadline pasado y status no-terminal. */
+  overdue: number;
+  /** Bugs con event 'claimed' sin 'started_work' del mismo dev. */
+  claimed_unstarted: number;
+  /** Bugs en teams del dev sin claim aún. */
+  unread_team: number;
+}
+
+export interface TeamMetrics {
+  team_role_slug: string;
+  team_role_name?: string;
+  member_count: number;
+  bugs_open: number;
+  bugs_in_progress: number;
+  bugs_overdue: number;
+  /** Promedio en segundos desde `created` event hasta `claimed`/`assigned`.
+   *  Null si samples_claim=0. */
+  avg_time_to_claim_sec: number | null;
+  /** Promedio en segundos desde `claimed`/`assigned` hasta `fixed`. */
+  avg_time_to_fix_sec: number | null;
+  samples_claim: number;
+  samples_fix: number;
+}
+
+export interface DevLlmUsageRow {
+  dev_id: number;
+  email: string;
+  name: string;
+  /** Gasto acumulado en USD. */
+  spend: number;
+  /** Cap configurado (USD); null = sin cap. */
+  max_budget: number | null;
+  /** True si el dev tiene virtual-key en LiteLLM. */
+  has_key: boolean;
+  /** Período del budget (ej. "30d"). */
+  budget_duration?: string;
+  /** spend / max_budget * 100, si max_budget != null. */
+  spend_pct?: number;
+}
+
+export interface LlmUsageGlobal {
+  total_spend: number;
+  by_dev: DevLlmUsageRow[];
+}
+
 // ---- Notes ----------------------------------------------------------
 //
 // Mini-inbox personal por dev. Distinto de Plan: sin scope, sin events,
