@@ -5,6 +5,7 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { Layout } from "./components/Layout";
 import { DevsPage } from "./pages/DevsPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { PlansPage } from "./pages/Plans/PlansPage";
 import { TeamsPage } from "./pages/TeamsPage";
 import { ThemeProvider } from "./lib/theme";
 
@@ -19,7 +20,9 @@ export function App() {
     <ThemeProvider>
       <HeroUIProvider>
         <QueryClientProvider client={qc}>
-          <BrowserRouter>
+          <BrowserRouter
+            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+          >
             <AuthProvider>
               <Routes>
                 <Route element={<Layout />}>
@@ -27,7 +30,7 @@ export function App() {
                   <Route path="/devs" element={<DevsPage />} />
                   <Route path="/teams" element={<TeamsPage />} />
                   <Route path="/grants" element={<PlaceholderPage title="Grants" />} />
-                  <Route path="/plans" element={<PlaceholderPage title="Plans" />} />
+                  <Route path="/plans" element={<PlansPage />} />
                   <Route path="/notes" element={<PlaceholderPage title="Notes" />} />
                   <Route path="/audit" element={<PlaceholderPage title="Audit" />} />
                   <Route path="/metrics" element={<PlaceholderPage title="Metrics" />} />

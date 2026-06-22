@@ -8,6 +8,14 @@ html, body, #root {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
+/* El layout SPA siempre fitea exactamente en el viewport (h-screen) y el
+   scroll vive adentro de cada página. Bloqueamos el scroll del documento
+   para evitar que cuando HeroUI Modal lockea body aparezca un scrollbar
+   espurio o un padding-right de compensación que rompa el layout. */
+html, body {
+  overflow: hidden;
+}
+
 /* HeroUI maneja background/foreground via clases bg-background y
    text-foreground; dejamos al theme provider que toggle .light/.dark
    en <html>+<body>. */

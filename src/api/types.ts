@@ -116,3 +116,235 @@ export interface FrontendProjectLite {
   stack: string | null;
   consumes: string[];
 }
+
+// ---- Plans / Tasks / Bugs / Directives ------------------------------
+//
+// Endpoints `/api/management/plans*` del servicio mcp.
+// Shape verificado contra `mcp__context__list_plans` y `get_plan`.
+// Lifecycle (create/close/log_progress) NO está en REST — se hace por
+// MCP tools vía `/mcp/mcp` (JSON-RPC, Streamable HTTP transport).
+
+export type PlanKind = "directive" | "plan" | "task" | "bug";
+// Status enum completo. La doc del endpoint /plans es stale (lista 6); el
+// workflow `auto_fix_bug_pipeline` agrega `ready_review` + `need_human` como
+// estados no-terminales en el camino del bot. `done` es el único terminal
+// del happy path.
+export type PlanStatus =
+  | "draft"
+  | "open"
+  | "in_progress"
+  | "ready_review"
+  | "need_human"
+  | "done"
+  | "fixed"
+  | "cancelled";
+export type PlanPriority = "low" | "med" | "high" | "critical";
+
+export const PLAN_KIND_VALUES: PlanKind[] = [
+  "directive", "plan", "task", "bug",
+];
+export const PLAN_STATUS_VALUES: PlanStatus[] = [
+  "draft", "open", "in_progress", "ready_review", "need_human",
+  "done", "fixed", "cancelled",
+];
+export const PLAN_PRIORITY_VALUES: PlanPriority[] = [
+  "low", "med", "high", "critical",
+];
+
+export interface PlanActor {
+  id: number;
+  name: string;
+  email: string;
+  /** True si el caller es ese mismo dev. Útil para resaltar "es mío". */
+  is_self: boolean;
+}
+
+/** Shape lite — devuelto por `GET /api/management/plans` y como items
+ *  de `children` en el get_plan. `priority` puede ser null (verificado en
+ *  runtime para plans/bugs sin priority asignada). */
+export interface PlanLite {
+  id: number;
+  kind: PlanKind;
+  scope_type: ScopeType;
+  scope_id: string;
+  title: string;
+  status: PlanStatus;
+  priority: PlanPriority | null;
+  deadline_at: string | null;
+  author_dev_id: number;
+  /** En listado puede faltar (solo viene en get_plan/detail). */
+  author?: PlanActor;
+  assigned_dev_id: number | null;
+  assignee?: PlanActor | null;
+  /** Team role que tiene este plan asignado. Si != null, cualquier miembro
+   *  del team puede claim_task. */
+  assigned_team_role_slug?: string | null;
+  git_branch: string | null;
+  parent_plan_id: number | null;
+  sprint_id?: number | null;
+  created_at: string;
+  updated_at: string;
+  /** Devuelto por la tool `my_assignments` (no por `/plans`). True si
+   *  el deadline ya pasó y status sigue abierto/in_progress. */
+  overdue?: boolean;
+  /** Devuelto por la tool `my_assignments`. Score numérico derivado de
+   *  priority + deadline. La tool ya devuelve la lista ordenada desc. */
+  urgency_score?: number;
+}
+
+/** Shape full — devuelto por `GET /api/management/plans/{id}`.
+ *  Incluye body markdown y direct children. Eventos se piden aparte
+ *  (`/events`) aunque el endpoint de detalle puede incluirlos inline.  */
+export interface PlanFull extends PlanLite {
+  body_md: string;
+  children: PlanLite[];
+}
+
+/** Evento del audit log de un plan — `GET /plans/{id}/events`.
+ *  Kinds posibles (per ServiceDoc del MCP):
+ *  `created`, `viewed`, `assigned`, `started_work`, `claimed`, `derivated`,
+ *  `priority_changed`, `deadline_changed`, `comment`, `status_changed`,
+ *  `fixed`, `reopened`, `triage_ai`. El `payload_json` es JSON arbitrario
+ *  con shape distinto por kind. */
+export interface PlanEvent {
+  id: number;
+  kind: string;
+  actor_dev_id: number | null;
+  target_dev_id: number | null;
+  payload_json: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/** Atribución de commits — `GET /plans/{id}/commits`. NO es un array plano:
+ *  viene agrupado por dev (derivado de ProgressEntry.git_head_sha). */
+export interface PlanCommitItem {
+  sha: string;
+  branch: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+  progress_entries: number;
+}
+
+export interface PlanCommitsByDev {
+  dev_id: number;
+  email: string;
+  name: string;
+  commits_count: number;
+  commits: PlanCommitItem[];
+}
+
+export interface PlanCommitsResponse {
+  plan_id: number;
+  plan_title: string;
+  scope_type: ScopeType | string;
+  scope_id: string;
+  totals: {
+    unique_commits: number;
+    progress_entries_with_sha: number;
+    devs: number;
+  };
+  by_dev: PlanCommitsByDev[];
+  source: string;
+}
+
+/** TimeWatch F4 — `GET /metrics/plans/{id}/time`. */
+export interface PlanTimeByDev {
+  dev_id: number;
+  email: string;
+  active_seconds: number;
+  sessions: number;
+}
+
+export interface PlanTimeAggregate {
+  plan_id: number;
+  totals: {
+    sessions: number;
+    active_seconds: number;
+  };
+  by_dev: PlanTimeByDev[];
+  by_attribution?: {
+    explicit: number;
+    by_scope: number;
+    by_files: number;
+  };
+  source?: string;
+}
+
+// ---- Fix jobs (auto-fix pipeline) ----------------------------------
+//
+// Corridas del bot autónomo que arregla bugs sobre backends con
+// `auto_fix_enabled=true`. Endpoints REST en `/api/management/fix_jobs`.
+
+export type FixJobStatus =
+  | "queued" | "running" | "verifying" | "pushed" | "failed" | "abandoned";
+
+export type FixJobOutcome =
+  | "fixed" | "no_fix_needed" | "needs_human" | "merged";
+
+export interface FixJobDiffFile {
+  path: string;
+  /** M=modified, A=added, D=deleted, R=renamed. */
+  status: "M" | "A" | "D" | "R" | string;
+  added: number;
+  removed: number;
+  binary: boolean;
+}
+
+export interface FixJobDiffStat {
+  head_sha?: string;
+  base_sha?: string;
+  commit_subject?: string;
+  files_changed: number;
+  total_added: number;
+  total_removed: number;
+  files: FixJobDiffFile[];
+}
+
+export interface FixJob {
+  id: number;
+  plan_id: number;
+  plan_status?: PlanStatus | string;
+  outcome: FixJobOutcome | null;
+  service_slug: string;
+  status: FixJobStatus;
+  result_branch: string | null;
+  result_commit: string | null;
+  /** NULL en outcomes sin commit (need_human/answered) y en corridas
+   *  previas a la migración 0033. */
+  diff_stat: FixJobDiffStat | null;
+  picked_at: string | null;
+  finished_at: string | null;
+}
+
+export interface FixJobsListResponse {
+  fix_jobs: FixJob[];
+  count: number;
+}
+
+// ---- Sprints --------------------------------------------------------
+//
+// Devuelto por `list_my_sprints` (MCP tool, sin args) y por `list_sprints`.
+// `allow_direct_plan_link` indica si los devs pueden linkear plans desde
+// el panel sin pasar por el owner del sprint.
+
+export type SprintStatus = "active" | "closed" | "cancelled" | string;
+
+export interface SprintLite {
+  id: number;
+  slug: string;
+  title: string;
+  goal_md: string;
+  parent_sprint_id: number | null;
+  owner_dev_id: number;
+  owner: PlanActor;
+  owner_team_role_slug: string;
+  scope_type: ScopeType | string;
+  scope_id: string;
+  starts_at: string;
+  ends_at: string;
+  status: SprintStatus;
+  allow_direct_plan_link: boolean;
+  closed_reason_md: string | null;
+  created_at: string;
+  closed_at: string | null;
+}

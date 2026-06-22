@@ -1,0 +1,17 @@
+import type { PlanFull } from "../../../api/types";
+
+// Discriminated union de los modales que abre PlansPage. Un único `<Modal>`
+// renderiza el contenido correspondiente (CLAUDE.md regla 6).
+
+export type PlansModalView =
+  | { kind: "detail"; planId: number }
+  | { kind: "create" }
+  | { kind: "report_bug" }
+  | { kind: "close"; plan: PlanFull }
+  | { kind: "log_progress"; plan: PlanFull }
+  | { kind: "update"; plan: PlanFull }
+  | { kind: "assign"; plan: PlanFull }
+  | { kind: "claim_other"; plan: PlanFull }
+  | { kind: "link_sprint"; plan: PlanFull }
+  | { kind: "set_fixed"; plan: PlanFull }
+  | null;

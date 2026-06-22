@@ -80,8 +80,8 @@ export function DevsPage() {
     setState((prev) => ({ ...prev, [k]: v }));
 
   return (
-    <div className="p-6 space-y-4 max-w-7xl mx-auto">
-      <header className="flex items-center justify-between">
+    <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
+      <header className="flex items-center justify-between flex-shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Devs</h1>
           <p className="text-sm text-default-500 mt-1">
@@ -99,8 +99,8 @@ export function DevsPage() {
         </Button>
       </header>
 
-      <Card shadow="sm">
-        <CardBody className="space-y-4">
+      <Card shadow="sm" className="flex-1 min-h-0">
+        <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
           <LocalDevsTable
             showDisabled={state.showDisabled}
             setShowDisabled={(v) => setKey("showDisabled", v)}

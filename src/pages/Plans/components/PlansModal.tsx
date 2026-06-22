@@ -1,0 +1,132 @@
+import { Button } from "@heroui/button";
+import { Modal, ModalContent } from "@heroui/modal";
+import type { PlansModalView } from "../types/modalView";
+import { PlanActions } from "./PlanActions";
+import { PlanAssignForm } from "./PlanAssignForm";
+import { PlanClaimOtherForm } from "./PlanClaimOtherForm";
+import { PlanCloseForm } from "./PlanCloseForm";
+import { PlanCreateForm } from "./PlanCreateForm";
+import { PlanDetail } from "./PlanDetail";
+import { PlanLinkSprintForm } from "./PlanLinkSprintForm";
+import { PlanLogProgressForm } from "./PlanLogProgressForm";
+import { PlanReportBugForm } from "./PlanReportBugForm";
+import { PlanSetFixedForm } from "./PlanSetFixedForm";
+import { PlanUpdateForm } from "./PlanUpdateForm";
+
+// Modal único de Plans — switchea contenido según `view.kind`
+// (CLAUDE.md regla 6). Es un renderer tonto: no fetchea datos, sólo wrappa.
+
+export interface PlansModalProps {
+  view: PlansModalView;
+  onClose: () => void;
+  /** Cuando el usuario abre un sub-plan desde el detail, o cuando una acción
+   *  necesita re-pivotear a otro view sobre el mismo plan. */
+  onSetView: (next: PlansModalView) => void;
+}
+
+function getSize(view: PlansModalView): "lg" | "2xl" | "3xl" {
+  if (!view) return "lg";
+  switch (view.kind) {
+    case "detail": return "3xl";
+    case "create": return "2xl";
+    case "update": return "2xl";
+    case "report_bug": return "2xl";
+    default: return "lg";
+  }
+}
+
+/** ModalContent siempre es flex-col + overflow-hidden para que el layout
+ *  interno (header fijo + main scrolleable + footer fijo) funcione. El
+ *  detail forza altura fija (90vh) porque sus tabs cambian alto y queremos
+ *  consistencia visual. Los forms quedan auto-sized capeados a 90vh: si el
+ *  contenido entra, el modal es chico; si no, scrollea internamente. */
+function getContentClass(view: PlansModalView): string {
+  const base = "flex flex-col overflow-hidden";
+  if (view?.kind === "detail") return `h-[90vh] ${base}`;
+  return `max-h-[90vh] ${base}`;
+}
+
+export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
+  // Para forms que salen del detail, cerrar las vuelve al detail; para
+  // los modales que arrancan desde el header (create/report_bug) cerrar
+  // los cierra del todo.
+  const closeToDetail = (planId: number) =>
+    () => onSetView({ kind: "detail", planId });
+
+  return (
+    <Modal
+      isOpen={view !== null}
+      onClose={onClose}
+      size={getSize(view)}
+      scrollBehavior="inside"
+    >
+      <ModalContent className={getContentClass(view)}>
+        {view?.kind === "detail" && (
+          <PlanDetail
+            planId={view.planId}
+            onOpenSub={(subId) => onSetView({ kind: "detail", planId: subId })}
+            footerSlot={(plan) => (
+              <>
+                <PlanActions
+                  plan={plan}
+                  onOpenAction={(kind) => onSetView({ kind, plan })}
+                />
+                <Button size="sm" variant="light" onPress={onClose}>Cerrar</Button>
+              </>
+            )}
+          />
+        )}
+        {view?.kind === "create" && (
+          <PlanCreateForm onClose={onClose} />
+        )}
+        {view?.kind === "report_bug" && (
+          <PlanReportBugForm onClose={onClose} />
+        )}
+        {view?.kind === "close" && (
+          <PlanCloseForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "log_progress" && (
+          <PlanLogProgressForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "update" && (
+          <PlanUpdateForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "assign" && (
+          <PlanAssignForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "claim_other" && (
+          <PlanClaimOtherForm
+            plan={view.plan}
+            onSuccess={closeToDetail(view.plan.id)}
+            onCancel={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "link_sprint" && (
+          <PlanLinkSprintForm
+            plan={view.plan}
+            onSuccess={closeToDetail(view.plan.id)}
+            onCancel={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "set_fixed" && (
+          <PlanSetFixedForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+      </ModalContent>
+    </Modal>
+  );
+}

@@ -59,8 +59,8 @@ export function TeamsPage() {
   const { data: kinds } = useTeamKinds();
 
   return (
-    <div className="p-6 space-y-4 max-w-7xl mx-auto">
-      <header className="flex items-center justify-between">
+    <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
+      <header className="flex items-center justify-between flex-shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Teams</h1>
           <p className="text-sm text-default-500 mt-1">
@@ -79,13 +79,13 @@ export function TeamsPage() {
         </Button>
       </header>
 
-      <Card shadow="sm">
-        <CardBody className="space-y-4">
+      <Card shadow="sm" className="flex-1 min-h-0">
+        <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
           <Select
             size="sm"
             variant="bordered"
             label="Filtrar por tipo"
-            className="max-w-xs"
+            className="max-w-xs flex-shrink-0"
             selectedKeys={new Set([state.filterKind])}
             onSelectionChange={(keys) => {
               const k = Array.from(keys)[0] as string | undefined;
@@ -101,12 +101,14 @@ export function TeamsPage() {
             </>
           </Select>
 
-          <TeamsTable
-            kind={state.filterKind}
-            kinds={kinds}
-            onSelectSlug={(slug) =>
-              setState((p) => ({ ...p, modalView: "detail", selectedSlug: slug }))}
-          />
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            <TeamsTable
+              kind={state.filterKind}
+              kinds={kinds}
+              onSelectSlug={(slug) =>
+                setState((p) => ({ ...p, modalView: "detail", selectedSlug: slug }))}
+            />
+          </div>
         </CardBody>
       </Card>
 
