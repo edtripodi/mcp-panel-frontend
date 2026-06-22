@@ -321,6 +321,36 @@ export interface FixJobsListResponse {
   count: number;
 }
 
+// ---- Notes ----------------------------------------------------------
+//
+// Mini-inbox personal por dev. Distinto de Plan: sin scope, sin events,
+// sin status complejo (solo open/archived). Endpoints `/api/management/notes`.
+// PATCH SOLO acepta `{status: "archived"}` — archive es one-way (sin unarchive).
+
+export type NoteStatus = "open" | "archived";
+
+export const NOTE_STATUS_VALUES: NoteStatus[] = ["open", "archived"];
+
+export interface Note {
+  id: number;
+  body_md: string;
+  priority: PlanPriority | null;
+  status: NoteStatus;
+  target_dev_id: number;
+  /** Expandido cuando el endpoint lo incluye; puede faltar si la query
+   *  fue lite. */
+  target_dev?: PlanActor;
+  author_dev_id: number;
+  author_dev?: PlanActor;
+  /** ISO-8601 UTC. */
+  remind_at: string | null;
+  /** True si remind_at < ahora y status=open. Solo viene en self-list
+   *  (la query directa para target ≠ caller no lo calcula). */
+  is_overdue?: boolean;
+  created_at: string;
+  archived_at: string | null;
+}
+
 // ---- Sprints --------------------------------------------------------
 //
 // Devuelto por `list_my_sprints` (MCP tool, sin args) y por `list_sprints`.

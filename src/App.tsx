@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { Layout } from "./components/Layout";
 import { DevsPage } from "./pages/DevsPage";
+import { NotesPage } from "./pages/Notes/NotesPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { PlansPage } from "./pages/Plans/PlansPage";
 import { TeamsPage } from "./pages/TeamsPage";
@@ -31,7 +32,7 @@ export function App() {
                   <Route path="/teams" element={<TeamsPage />} />
                   <Route path="/grants" element={<PlaceholderPage title="Grants" />} />
                   <Route path="/plans" element={<PlansPage />} />
-                  <Route path="/notes" element={<PlaceholderPage title="Notes" />} />
+                  <Route path="/notes" element={<NotesPage />} />
                   <Route path="/audit" element={<PlaceholderPage title="Audit" />} />
                   <Route path="/metrics" element={<PlaceholderPage title="Metrics" />} />
                 </Route>

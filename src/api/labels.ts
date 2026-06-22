@@ -3,7 +3,9 @@
  *  Para `team_kind` la fuente es `useTeamKinds()` (en `teamKinds.ts`) —
  *  data-driven. Acá sólo lo estático: scope_type, plan_status y plan_kind
  *  son enums fijos del modelo del MCP. */
-import type { PlanKind, PlanPriority, PlanStatus, ScopeType } from "./types";
+import type {
+  NoteStatus, PlanKind, PlanPriority, PlanStatus, ScopeType,
+} from "./types";
 
 export interface ScopeTypeLabel {
   label: string;
@@ -79,4 +81,15 @@ export function planKindLabel(slug: string): string {
 export function planPriorityLabel(slug: string | null | undefined): string {
   if (!slug) return "Sin prioridad";
   return (PLAN_PRIORITY_LABELS as Record<string, string>)[slug] ?? slug;
+}
+
+// ---- Notes: status labels --------------------------------------------
+
+export const NOTE_STATUS_LABELS: Record<NoteStatus, string> = {
+  open: "Activas",
+  archived: "Archivadas",
+};
+
+export function noteStatusLabel(slug: string): string {
+  return (NOTE_STATUS_LABELS as Record<string, string>)[slug] ?? slug;
 }

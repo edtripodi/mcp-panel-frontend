@@ -1,0 +1,46 @@
+import type { PlanPriority } from "../../../api/types";
+import { PLAN_PRIORITY_VALUES } from "../../../api/types";
+import {
+  EMPTY_FILTERS, type NotesFilters, type NotesView, viewToStatus,
+} from "../types/filters";
+
+// URL ⇄ NotesFilters. Patrón idéntico al de Plans: cada filter en su default
+// se omite, view default (active) no va en URL.
+
+export function filtersFromUrl(sp: URLSearchParams): NotesFilters {
+  const rawView = sp.get("view") ?? "";
+  const rawPriority = sp.get("priority") ?? "";
+  const view: NotesView = rawView === "archived" ? "archived" : "active";
+
+  return {
+    view,
+    priority: PLAN_PRIORITY_VALUES.includes(rawPriority as PlanPriority)
+      ? (rawPriority as PlanPriority) : "",
+    target_dev_id: sp.get("target_dev_id") ?? "",
+    q: sp.get("q") ?? "",
+  };
+}
+
+export function filtersToUrl(f: NotesFilters): URLSearchParams {
+  const sp = new URLSearchParams();
+  if (f.view === "archived") sp.set("view", "archived");
+  if (f.priority) sp.set("priority", f.priority);
+  if (f.target_dev_id) sp.set("target_dev_id", f.target_dev_id);
+  if (f.q) sp.set("q", f.q);
+  return sp;
+}
+
+/** Args para `GET /api/management/notes`. La búsqueda `q` se aplica
+ *  client-side (el endpoint no expone full-text). */
+export function filtersToServerParams(
+  f: NotesFilters,
+): Record<string, string | number> {
+  const params: Record<string, string | number> = {
+    status: viewToStatus(f.view),
+  };
+  if (f.priority) params.priority = f.priority;
+  if (f.target_dev_id) params.target_dev_id = Number(f.target_dev_id);
+  return params;
+}
+
+export { EMPTY_FILTERS };
