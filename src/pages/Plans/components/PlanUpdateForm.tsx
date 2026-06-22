@@ -1,14 +1,12 @@
 import { Button } from "@heroui/button";
 import { Input, Textarea } from "@heroui/input";
-import { Select, SelectItem } from "@heroui/select";
 import { useMemo, useState } from "react";
-import { PLAN_STATUS_LABELS } from "../../../api/labels";
-import {
-  PLAN_STATUS_VALUES,
-  type PlanFull, type PlanPriority, type PlanStatus,
+import type {
+  PlanFull, PlanPriority, PlanStatus,
 } from "../../../api/types";
 import { ClaudeCodeCommandPreview } from "../../../components/ClaudeCodeCommandPreview";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
+import { SelectState } from "../../../components/SelectState";
 import { formatToolCall } from "../../../lib/formatToolCall";
 
 interface FormState {
@@ -82,23 +80,13 @@ export function PlanUpdateForm({ plan, onClose }: PlanUpdateFormProps) {
         />
         <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6">
           <div className="col-span-4 md:col-span-4 xl:col-span-4">
-            <Select
-              size="sm"
-              variant="bordered"
-              label="Estado"
-              selectedKeys={new Set([form.status])}
-              onSelectionChange={(keys) => {
-                const s = Array.from(keys)[0] as PlanStatus | undefined;
-                if (s) setField("status", s);
+            <SelectState
+              value={form.status}
+              onChange={(s) => {
+                if (s) setField("status", s as PlanStatus);
               }}
-              aria-label="Estado"
-            >
-              {PLAN_STATUS_VALUES.map((s) => (
-                <SelectItem key={s} textValue={PLAN_STATUS_LABELS[s]}>
-                  {PLAN_STATUS_LABELS[s]}
-                </SelectItem>
-              ))}
-            </Select>
+              isRequired
+            />
           </div>
           <div className="col-span-4 md:col-span-4 xl:col-span-4">
             <SelectPrioridad

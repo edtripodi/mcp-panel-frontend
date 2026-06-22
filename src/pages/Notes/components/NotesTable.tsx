@@ -40,14 +40,21 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     refetchIntervalInBackground: false,
   });
 
-  // Búsqueda client-side por body. El endpoint no expone full-text.
-  // (CLAUDE.md regla 23: autorizado por inexistencia de param server-side.)
+  // Filtros client-side autorizados (el endpoint de notes solo soporta
+  // status + target_dev_id — CLAUDE.md regla 23):
+  //  - priority: el server-side ignora el param silenciosamente.
+  //  - q: el endpoint no expone full-text.
   const filtered = useMemo(() => {
-    const all = (data ?? []).filter(Boolean);
+    let arr = (data ?? []).filter(Boolean);
+    if (filters.priority) {
+      arr = arr.filter((n) => n.priority === filters.priority);
+    }
     const q = filters.q.trim().toLowerCase();
-    if (!q) return all;
-    return all.filter((n) => n.body_md?.toLowerCase().includes(q));
-  }, [data, filters.q]);
+    if (q) {
+      arr = arr.filter((n) => n.body_md?.toLowerCase().includes(q));
+    }
+    return arr;
+  }, [data, filters.priority, filters.q]);
 
   if (isLoading) return <Spinner size="sm" label="Cargando notas…" />;
   if (error) return <ApiErrorMessage error={error} />;

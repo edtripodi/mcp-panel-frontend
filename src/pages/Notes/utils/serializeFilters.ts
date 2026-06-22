@@ -30,15 +30,16 @@ export function filtersToUrl(f: NotesFilters): URLSearchParams {
   return sp;
 }
 
-/** Args para `GET /api/management/notes`. La búsqueda `q` se aplica
- *  client-side (el endpoint no expone full-text). */
+/** Args para `GET /api/management/notes`. El endpoint solo acepta
+ *  `status` + `target_dev_id` — `priority` y `q` se aplican client-side
+ *  porque el backend los ignora silenciosamente (CLAUDE.md regla 23:
+ *  autorizado por ausencia de param server-side). */
 export function filtersToServerParams(
   f: NotesFilters,
 ): Record<string, string | number> {
   const params: Record<string, string | number> = {
     status: viewToStatus(f.view),
   };
-  if (f.priority) params.priority = f.priority;
   if (f.target_dev_id) params.target_dev_id = Number(f.target_dev_id);
   return params;
 }

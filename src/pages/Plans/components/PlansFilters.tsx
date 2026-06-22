@@ -10,14 +10,10 @@ import { Filter, Search, X } from "lucide-react";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import { SelectScope } from "../../../components/SelectScope";
+import { SelectState } from "../../../components/SelectState";
 import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
 import { mcp } from "../../../api/managementClient";
-import { PLAN_STATUS_LABELS } from "../../../api/labels";
-import {
-  PLAN_STATUS_VALUES,
-  type PlanStatus,
-  type Team,
-} from "../../../api/types";
+import type { Team } from "../../../api/types";
 import { hasActiveFilters, type PlansFilters } from "../types/filters";
 
 export interface PlansFiltersProps {
@@ -142,26 +138,13 @@ function AdvancedFiltersPanel({
         Filtros avanzados
       </p>
 
-      <Select
-        size="sm"
-        variant="bordered"
-        label="Estado"
-        selectedKeys={filters.status ? new Set([filters.status]) : new Set()}
-        onSelectionChange={(keys) => {
-          const k = Array.from(keys)[0] as PlanStatus | undefined;
-          onPatch({ status: k ?? "" });
-        }}
-        aria-label="Filtrar por estado"
-      >
-        <>
-          <SelectItem key="">Todos</SelectItem>
-          {PLAN_STATUS_VALUES.map((s) => (
-            <SelectItem key={s} textValue={PLAN_STATUS_LABELS[s]}>
-              {PLAN_STATUS_LABELS[s]}
-            </SelectItem>
-          ))}
-        </>
-      </Select>
+      <SelectState
+        value={filters.status}
+        onChange={(s) => onPatch({ status: s })}
+        includeNone
+        noneLabel="Todos"
+        ariaLabel="Filtrar por estado"
+      />
 
       <SelectTipoPlan
         multi
