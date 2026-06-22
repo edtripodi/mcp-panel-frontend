@@ -25,7 +25,7 @@ import { teamKindLabel, useTeamKinds } from "../api/teamKinds";
 import {
   Membership, ScopeType, Team, TeamKind, VALID_SCOPE_TYPES,
 } from "../api/types";
-import { LocalDevAutocomplete } from "../components/LocalDevAutocomplete";
+import { SelectAssignee } from "../components/SelectAssignee";
 import { ScopeIdPicker } from "../components/ScopeIdPicker";
 
 // ---- State + classNames ---------------------------------------------
@@ -639,7 +639,7 @@ function TeamDetailModal({
               El member debe ser un dev habilitado del MCP. Si no aparece en el listado,
               primero pre-aprobalo en la sección Devs.
             </p>
-            <LocalDevAutocomplete
+            <SelectAssignee
               value={memberForm.dev_email}
               onChange={(email) => setMField("dev_email", email)}
               isRequired

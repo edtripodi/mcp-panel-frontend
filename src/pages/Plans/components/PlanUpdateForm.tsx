@@ -2,12 +2,13 @@ import { Button } from "@heroui/button";
 import { Input, Textarea } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
 import { useMemo, useState } from "react";
-import { PLAN_PRIORITY_LABELS, PLAN_STATUS_LABELS } from "../../../api/labels";
+import { PLAN_STATUS_LABELS } from "../../../api/labels";
 import {
-  PLAN_PRIORITY_VALUES, PLAN_STATUS_VALUES,
+  PLAN_STATUS_VALUES,
   type PlanFull, type PlanPriority, type PlanStatus,
 } from "../../../api/types";
 import { ClaudeCodeCommandPreview } from "../../../components/ClaudeCodeCommandPreview";
+import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import { formatToolCall } from "../../../lib/formatToolCall";
 
 interface FormState {
@@ -100,23 +101,12 @@ export function PlanUpdateForm({ plan, onClose }: PlanUpdateFormProps) {
             </Select>
           </div>
           <div className="col-span-4 md:col-span-4 xl:col-span-4">
-            <Select
-              size="sm"
-              variant="bordered"
-              label="Prioridad"
-              selectedKeys={new Set([form.priority])}
-              onSelectionChange={(keys) => {
-                const p = Array.from(keys)[0] as PlanPriority | undefined;
-                if (p) setField("priority", p);
-              }}
-              aria-label="Prioridad"
-            >
-              {PLAN_PRIORITY_VALUES.map((p) => (
-                <SelectItem key={p} textValue={PLAN_PRIORITY_LABELS[p]}>
-                  {PLAN_PRIORITY_LABELS[p]}
-                </SelectItem>
-              ))}
-            </Select>
+            <SelectPrioridad
+              value={form.priority}
+              onChange={(p) =>
+                setField("priority", (p || "med") as PlanPriority)}
+              isRequired
+            />
           </div>
           <div className="col-span-4 md:col-span-8 xl:col-span-4">
             <Input

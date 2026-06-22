@@ -4,7 +4,7 @@ import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { PlanFull } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
-import { LocalDevAutocomplete } from "../../../components/LocalDevAutocomplete";
+import { SelectAssignee } from "../../../components/SelectAssignee";
 
 export interface PlanClaimOtherFormProps {
   plan: PlanFull;
@@ -58,7 +58,7 @@ export function PlanClaimOtherForm({
           capability <code>claim_task_for_others</code>.
         </p>
 
-        <LocalDevAutocomplete
+        <SelectAssignee
           value={devEmail}
           onChange={setDevEmail}
           label="Dev"

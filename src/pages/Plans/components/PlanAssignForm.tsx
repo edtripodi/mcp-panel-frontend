@@ -4,7 +4,7 @@ import { Select, SelectItem } from "@heroui/select";
 import { useMemo, useState } from "react";
 import type { PlanFull } from "../../../api/types";
 import { ClaudeCodeCommandPreview } from "../../../components/ClaudeCodeCommandPreview";
-import { LocalDevAutocomplete } from "../../../components/LocalDevAutocomplete";
+import { SelectAssignee } from "../../../components/SelectAssignee";
 import { formatToolCall } from "../../../lib/formatToolCall";
 
 type AssignTarget = "dev" | "team";
@@ -71,7 +71,7 @@ export function PlanAssignForm({ plan, onClose }: PlanAssignFormProps) {
         </Select>
 
         {form.target === "dev" && (
-          <LocalDevAutocomplete
+          <SelectAssignee
             value={form.assigned_dev_email}
             onChange={(email) => setField("assigned_dev_email", email)}
             label="Dev"

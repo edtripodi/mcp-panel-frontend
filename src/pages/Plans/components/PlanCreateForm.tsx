@@ -1,20 +1,17 @@
 import { Button } from "@heroui/button";
 import { Input, Textarea } from "@heroui/input";
-import { Select, SelectItem } from "@heroui/select";
 import { Switch } from "@heroui/switch";
 import { Tooltip } from "@heroui/tooltip";
 import { useMemo, useState } from "react";
-import {
-  PLAN_KIND_LABELS, PLAN_PRIORITY_LABELS,
-} from "../../../api/labels";
-import {
-  PLAN_KIND_VALUES, PLAN_PRIORITY_VALUES,
-  type PlanKind, type PlanPriority, type ScopeType,
+import type {
+  PlanKind, PlanPriority, ScopeType,
 } from "../../../api/types";
 import { ClaudeCodeCommandPreview } from "../../../components/ClaudeCodeCommandPreview";
-import { LocalDevAutocomplete } from "../../../components/LocalDevAutocomplete";
+import { SelectAssignee } from "../../../components/SelectAssignee";
+import { SelectPrioridad } from "../../../components/SelectPrioridad";
+import { SelectScope } from "../../../components/SelectScope";
+import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
 import { formatToolCall } from "../../../lib/formatToolCall";
-import { ScopeFilter } from "./ScopeFilter";
 import { SelectParentPlan } from "./SelectParentPlan";
 import { SelectSprint } from "./SelectSprint";
 
@@ -134,54 +131,31 @@ export function PlanCreateForm({ onClose }: PlanCreateFormProps) {
       <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
         <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6">
           <div className="col-span-4 md:col-span-4 xl:col-span-6">
-            <Select
-              size="sm"
-              variant="bordered"
-              label="Tipo"
+            <SelectTipoPlan
+              value={form.kind}
+              onChange={(k) => setField("kind", k)}
               isRequired
-              selectedKeys={form.kind ? new Set([form.kind]) : new Set()}
-              onSelectionChange={(keys) => {
-                const k = Array.from(keys)[0] as PlanKind | undefined;
-                if (k) setField("kind", k);
-              }}
               description="Directiva: trabajo a integrar desde otro team. Plan: trabajo coordinado multi-step. Tarea: sub-plan acotado. Bug: fix puntual."
-              aria-label="Tipo del plan"
-            >
-              {PLAN_KIND_VALUES.map((k) => (
-                <SelectItem key={k} textValue={PLAN_KIND_LABELS[k]}>
-                  {PLAN_KIND_LABELS[k]}
-                </SelectItem>
-              ))}
-            </Select>
+            />
           </div>
           <div className="col-span-4 md:col-span-4 xl:col-span-6">
-            <Select
-              size="sm"
-              variant="bordered"
-              label="Prioridad"
+            <SelectPrioridad
+              value={form.priority}
+              onChange={(p) =>
+                setField("priority", (p || "med") as PlanPriority)}
               isRequired
-              selectedKeys={new Set([form.priority])}
-              onSelectionChange={(keys) => {
-                const p = Array.from(keys)[0] as PlanPriority | undefined;
-                if (p) setField("priority", p);
-              }}
               description="Crítica/Alta = bloquean otras tareas; Media = default; Baja = no urgente."
-              aria-label="Prioridad"
-            >
-              {PLAN_PRIORITY_VALUES.map((p) => (
-                <SelectItem key={p} textValue={PLAN_PRIORITY_LABELS[p]}>
-                  {PLAN_PRIORITY_LABELS[p]}
-                </SelectItem>
-              ))}
-            </Select>
+            />
           </div>
         </div>
 
         <div>
-          <ScopeFilter
+          <SelectScope
             scopeType={form.scope_type}
             scopeId={form.scope_id}
             onChange={(next) => setForm((prev) => ({ ...prev, ...next }))}
+            includeNone={false}
+            isRequired
           />
           <p className="text-xs text-default-500 mt-1">
             Dónde vive el plan: un servicio backend, un proyecto frontend, un
@@ -215,18 +189,13 @@ export function PlanCreateForm({ onClose }: PlanCreateFormProps) {
             <p className="text-xs font-semibold text-default-500 uppercase">
               Avanzado
             </p>
-            <div>
-              <LocalDevAutocomplete
-                value={form.assigned_dev_email}
-                onChange={(email) => setField("assigned_dev_email", email)}
-                label="Assignee"
-                placeholder="Dejar vacío = sin asignar"
-              />
-              <p className="text-xs text-default-500 mt-1">
-                Dev que toma a cargo. Requiere capability <code>assign_to_others</code> si
-                no sos vos. Si vacío, queda en el pool del team.
-              </p>
-            </div>
+            <SelectAssignee
+              value={form.assigned_dev_email}
+              onChange={(email) => setField("assigned_dev_email", email)}
+              label="Assignee"
+              placeholder="Dejar vacío = sin asignar"
+              description="Dev que toma a cargo. Requiere capability assign_to_others si no sos vos. Si vacío, queda en el pool del team."
+            />
             <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6">
               <div className="col-span-4 md:col-span-4 xl:col-span-6">
                 <SelectParentPlan

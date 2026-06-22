@@ -7,24 +7,18 @@ import { Switch } from "@heroui/switch";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { Filter, Search, X } from "lucide-react";
-import { LocalDevAutocomplete } from "../../../components/LocalDevAutocomplete";
+import { SelectAssignee } from "../../../components/SelectAssignee";
+import { SelectPrioridad } from "../../../components/SelectPrioridad";
+import { SelectScope } from "../../../components/SelectScope";
+import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
 import { mcp } from "../../../api/managementClient";
+import { PLAN_STATUS_LABELS } from "../../../api/labels";
 import {
-  PLAN_KIND_LABELS,
-  PLAN_PRIORITY_LABELS,
-  PLAN_STATUS_LABELS,
-} from "../../../api/labels";
-import {
-  PLAN_KIND_VALUES,
-  PLAN_PRIORITY_VALUES,
   PLAN_STATUS_VALUES,
-  type PlanKind,
-  type PlanPriority,
   type PlanStatus,
   type Team,
 } from "../../../api/types";
 import { hasActiveFilters, type PlansFilters } from "../types/filters";
-import { ScopeFilter } from "./ScopeFilter";
 
 export interface PlansFiltersProps {
   filters: PlansFilters;
@@ -169,69 +163,34 @@ function AdvancedFiltersPanel({
         </>
       </Select>
 
-      <Select
-        size="sm"
-        variant="bordered"
+      <SelectTipoPlan
+        multi
         label="Tipo"
-        selectionMode="multiple"
-        selectedKeys={new Set(filters.kinds)}
-        onSelectionChange={(keys) => {
-          const next = Array.from(keys as Iterable<string>) as PlanKind[];
-          onPatch({ kinds: next });
-        }}
-        renderValue={(items) => (
-          <div className="flex flex-wrap gap-1">
-            {items.map((it) => (
-              <Chip key={String(it.key)} size="sm" variant="flat">
-                {PLAN_KIND_LABELS[it.key as PlanKind] ?? String(it.key)}
-              </Chip>
-            ))}
-          </div>
-        )}
-        aria-label="Filtrar por tipo"
-      >
-        {PLAN_KIND_VALUES.map((k) => (
-          <SelectItem key={k} textValue={PLAN_KIND_LABELS[k]}>
-            {PLAN_KIND_LABELS[k]}
-          </SelectItem>
-        ))}
-      </Select>
+        value={filters.kinds}
+        onChange={(next) => onPatch({ kinds: next })}
+        ariaLabel="Filtrar por tipo"
+      />
 
-      <Select
-        size="sm"
-        variant="bordered"
-        label="Prioridad"
-        selectedKeys={
-          filters.priority ? new Set([filters.priority]) : new Set()
-        }
-        onSelectionChange={(keys) => {
-          const p = Array.from(keys)[0] as PlanPriority | undefined;
-          onPatch({ priority: p ?? "" });
-        }}
-        aria-label="Filtrar por prioridad"
-      >
-        <>
-          <SelectItem key="">Todas</SelectItem>
-          {PLAN_PRIORITY_VALUES.map((p) => (
-            <SelectItem key={p} textValue={PLAN_PRIORITY_LABELS[p]}>
-              {PLAN_PRIORITY_LABELS[p]}
-            </SelectItem>
-          ))}
-        </>
-      </Select>
+      <SelectPrioridad
+        value={filters.priority}
+        onChange={(p) => onPatch({ priority: p })}
+        includeNone
+        noneLabel="Todas"
+        ariaLabel="Filtrar por prioridad"
+      />
 
       <TeamRoleFilter
         value={filters.team_role_slug}
         onChange={(slug) => onPatch({ team_role_slug: slug })}
       />
 
-      <ScopeFilter
+      <SelectScope
         scopeType={filters.scope_type}
         scopeId={filters.scope_id}
         onChange={(next) => onPatch(next)}
       />
 
-      <LocalDevAutocomplete
+      <SelectAssignee
         value={filters.assignee_email}
         onChange={(email) => onPatch({ assignee_email: email })}
         label="Assignee"

@@ -5,17 +5,14 @@ import { Select, SelectItem } from "@heroui/select";
 import { useQuery } from "@tanstack/react-query";
 import { type DateValue, getLocalTimeZone } from "@internationalized/date";
 import { useMemo, useState } from "react";
-import {
-  PLAN_KIND_LABELS, PLAN_PRIORITY_LABELS,
-} from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type {
-  FrontendProjectLite, PlanPriority,
-  ScopeType, ServiceLite, Team,
+  PlanPriority, ScopeType, Team,
 } from "../../../api/types";
-import { PLAN_PRIORITY_VALUES } from "../../../api/types";
 import { ClaudeCodeCommandPreview } from "../../../components/ClaudeCodeCommandPreview";
-import { LocalDevAutocomplete } from "../../../components/LocalDevAutocomplete";
+import { SelectAssignee } from "../../../components/SelectAssignee";
+import { SelectPrioridad } from "../../../components/SelectPrioridad";
+import { SelectScope } from "../../../components/SelectScope";
 import { formatToolCall } from "../../../lib/formatToolCall";
 import { SelectParentPlan } from "./SelectParentPlan";
 
@@ -120,10 +117,12 @@ export function PlanReportBugForm({ onClose }: PlanReportBugFormProps) {
       <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
         <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6">
           <div className="col-span-4 md:col-span-8 xl:col-span-12">
-            <ScopePicker
+            <SelectScope
               scopeType={form.scope_type}
               scopeId={form.scope_id}
               onChange={(next) => setForm((p) => ({ ...p, ...next }))}
+              includeNone={false}
+              isRequired
             />
           </div>
         </div>
@@ -140,24 +139,13 @@ export function PlanReportBugForm({ onClose }: PlanReportBugFormProps) {
 
         <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6">
           <div className="col-span-4 md:col-span-4 xl:col-span-6">
-            <Select
-              size="sm"
-              variant="bordered"
-              label="Prioridad"
-              selectedKeys={new Set([form.priority])}
-              onSelectionChange={(keys) => {
-                const p = Array.from(keys)[0] as PlanPriority | undefined;
-                if (p) setField("priority", p);
-              }}
+            <SelectPrioridad
+              value={form.priority}
+              onChange={(p) =>
+                setField("priority", (p || "med") as PlanPriority)}
+              isRequired
               description="Crítica/Alta = bloquean; Media = default; Baja = no urgente."
-              aria-label="Prioridad"
-            >
-              {PLAN_PRIORITY_VALUES.map((p) => (
-                <SelectItem key={p} textValue={PLAN_PRIORITY_LABELS[p]}>
-                  {PLAN_PRIORITY_LABELS[p]}
-                </SelectItem>
-              ))}
-            </Select>
+            />
           </div>
           <div className="col-span-4 md:col-span-4 xl:col-span-6">
             <DatePicker
@@ -264,7 +252,7 @@ export function PlanReportBugForm({ onClose }: PlanReportBugFormProps) {
           </Select>
 
           {form.assign_mode === "dev" && (
-            <LocalDevAutocomplete
+            <SelectAssignee
               value={form.assigned_dev_email}
               onChange={(email) => setField("assigned_dev_email", email)}
               label="Dev"
@@ -303,120 +291,8 @@ export function PlanReportBugForm({ onClose }: PlanReportBugFormProps) {
   );
 }
 
-// ---- Sub-pickers locales --------------------------------------------
-
-function ScopePicker({
-  scopeType, scopeId, onChange,
-}: {
-  scopeType: ScopeType | "";
-  scopeId: string;
-  onChange: (next: { scope_type: ScopeType | ""; scope_id: string }) => void;
-}) {
-  const isService = scopeType === "service";
-  const isFe = scopeType === "frontend_project";
-
-  const { data: services } = useQuery({
-    queryKey: ["getListarServicesPicker"],
-    queryFn: async () => (
-      await mcp.get<ServiceLite[]>("/api/management/services")
-    ).data,
-    staleTime: 60_000,
-    enabled: isService,
-  });
-  const { data: projects } = useQuery({
-    queryKey: ["getListarFrontendProjectsPicker"],
-    queryFn: async () => (
-      await mcp.get<FrontendProjectLite[]>("/api/management/frontend_projects")
-    ).data,
-    staleTime: 60_000,
-    enabled: isFe,
-  });
-
-  return (
-    <div className="space-y-3">
-      <Select
-        size="sm"
-        variant="bordered"
-        label="Scope"
-        isRequired
-        selectedKeys={scopeType ? new Set([scopeType]) : new Set()}
-        onSelectionChange={(keys) => {
-          const k = Array.from(keys)[0] as ScopeType | undefined;
-          if (!k) {
-            onChange({ scope_type: "", scope_id: "" });
-            return;
-          }
-          onChange({ scope_type: k, scope_id: k === "global" ? "*" : "" });
-        }}
-        description="Dónde vive el bug: un backend, un frontend, un flujo cross-stack, o global."
-        aria-label="Scope"
-      >
-        <SelectItem key="service">Servicio (backend)</SelectItem>
-        <SelectItem key="frontend_project">Proyecto frontend</SelectItem>
-        <SelectItem key="cross">Cross-stack</SelectItem>
-        <SelectItem key="global">Global</SelectItem>
-      </Select>
-
-      {isService && (
-        <Select
-          size="sm"
-          variant="bordered"
-          label="Servicio"
-          isRequired
-          selectedKeys={scopeId ? new Set([scopeId]) : new Set()}
-          onSelectionChange={(keys) => {
-            const k = Array.from(keys)[0] as string | undefined;
-            onChange({ scope_type: "service", scope_id: k ?? "" });
-          }}
-          aria-label="Servicio"
-        >
-          {(services ?? []).filter(Boolean).map((s) => (
-            <SelectItem key={s.slug} textValue={`${s.name} (${s.slug})`}>
-              <div className="flex flex-col">
-                <span className="text-sm">{s.name}</span>
-                <span className="text-xs text-default-500">{s.slug}</span>
-              </div>
-            </SelectItem>
-          ))}
-        </Select>
-      )}
-      {isFe && (
-        <Select
-          size="sm"
-          variant="bordered"
-          label="Frontend"
-          isRequired
-          selectedKeys={scopeId ? new Set([scopeId]) : new Set()}
-          onSelectionChange={(keys) => {
-            const k = Array.from(keys)[0] as string | undefined;
-            onChange({ scope_type: "frontend_project", scope_id: k ?? "" });
-          }}
-          aria-label="Frontend"
-        >
-          {(projects ?? []).filter(Boolean).map((p) => (
-            <SelectItem key={p.slug} textValue={`${p.name} (${p.slug})`}>
-              <div className="flex flex-col">
-                <span className="text-sm">{p.name}</span>
-                <span className="text-xs text-default-500">{p.slug}</span>
-              </div>
-            </SelectItem>
-          ))}
-        </Select>
-      )}
-      {scopeType === "cross" && (
-        <Input
-          size="sm"
-          variant="bordered"
-          label="ID cross-stack"
-          isRequired
-          placeholder="ej. rendiciones-payments"
-          value={scopeId}
-          onValueChange={(v) => onChange({ scope_type: "cross", scope_id: v })}
-        />
-      )}
-    </div>
-  );
-}
+// ---- Sub-picker local: team role (no consolidado a un componente shared
+// porque solo lo usa este form). ---------------------------------------
 
 function TeamRolePicker({
   value, onChange,
