@@ -48,7 +48,7 @@ Directo, conciso, técnico. Sin preámbulos vacíos ("Voy a empezar por..." → 
 1. **No crear hooks personalizados (`use*`)** salvo pedido explícito.
 2. **No crear nuevos `Context API`** salvo pedido explícito.
 3. **No usar `react-hook-form`, `formik`, ni librerías de forms.** Estado manual con un objeto.
-4. **Único sistema de alertas:** `useAlert` desde `@core/hooks/useAlert`. Sin toasts de HeroUI ni otros sistemas.
+4. **No usar `useAlert`.** Es una convención del proyecto `fe_boxito` y NO existe en este repo. En `mcp-panel-frontend` los errores se muestran inline con `<ApiErrorMessage error={mutation.error} />` justo encima del action bar del form/sección; el success es silencioso (invalidate queries + callback `onSuccess` del consumidor). Si necesitás un aviso afirmativo (ej. "purga retroactiva"), mostralo inline con un `Chip` / bloque de warning en el mismo form — no toasts, no librerías externas.
 5. **`useQuery` / `useMutation` siempre dentro del componente.** Nunca abstraídos en hooks (`useProductos(filtros)` ❌). Los estados de carga (`isLoading`, `isError`, `data`) se consumen directamente desde estos hooks.
 6. **Filtros y modales con un único `useState`** (objeto o discriminated union). Nunca múltiples booleanos ni `useState` por campo.
 7. **HeroUI es la librería UI por default.** 
@@ -221,23 +221,13 @@ Antes de crear un componente reutilizable nuevo, listar el directorio destino y 
 
 ## Alertas
 
-```ts
-const { success, warning, error, info } = useAlert();
-```
+Este proyecto **NO usa `useAlert`** (es una convención de `fe_boxito` que no existe acá). El patrón es:
 
-**Firma:** `(title, message, options?)`. `message` acepta `string | ReactNode`.
+- **Errores de mutation/query**: render inline con `<ApiErrorMessage error={mutation.error} />` adentro del form/sección, típicamente justo encima del action bar. El componente parsea AxiosError + payloads del MCP y muestra `message + hint`.
+- **Success**: silencioso — invalidar queries con `qc.invalidateQueries(...)` y callbackear al consumidor con `onSuccess`. El cambio visual confirma la acción; no hace falta toast.
+- **Avisos afirmativos no triviales** (ej. "este cambio purga datos retroactivamente"): bloque inline (`bg-warning-50 border border-warning-200`) o `<Chip color="warning" variant="flat">` adentro del form. No toasts, no librerías externas.
 
-**`AlertOptions`:**
-- `duration?: number` — ms. Default 5000. `0` = persistente (no auto-cierre).
-- `dismissible?: boolean` — default `true`.
-
-**Uso:**
-- `success` → operación completada.
-- `warning` → riesgo / acción reversible.
-- `error` → operación fallida.
-- `info` → neutro.
-
-> Regla 20: errores HTTP ya disparan alert vía interceptor. No duplicar desde el componente.
+> Regla 20 (errores HTTP del interceptor) **no aplica acá**: el interceptor solo redirecciona a login en 401; los demás errores los maneja el componente con `ApiErrorMessage`.
 
 ---
 

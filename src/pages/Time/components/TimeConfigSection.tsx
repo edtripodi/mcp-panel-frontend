@@ -16,7 +16,6 @@ import type {
   TimeWatchConfig, TimeWatchVisibility,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
-import { useAlert } from "../../../core/hooks/useAlert";
 
 interface FormState {
   enabled: boolean;
@@ -58,7 +57,6 @@ function isoToLocalDatetime(iso: string | null): string {
 
 export function TimeConfigSection() {
   const qc = useQueryClient();
-  const { success, warning } = useAlert();
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["getTimeConfig"],
@@ -85,25 +83,11 @@ export function TimeConfigSection() {
     onSuccess: (resp) => {
       qc.setQueryData(["getTimeConfig"], resp);
       setForm(configToForm(resp));
-      success(
-        "Configuración actualizada",
-        "Los cambios se aplican al próximo heartbeat del CLI.",
-      );
     },
   });
 
   const handleSubmit = () => {
     if (!form || !data) return;
-    if (form.visibility !== data.visibility) {
-      // El backend purga retroactivamente file_path/tool_name al cambiar
-      // visibility. Avisamos al usuario para que el cambio sea consciente.
-      warning(
-        "Cambio de visibilidad",
-        "Cambiar visibility purga retroactivamente file_path y tool_name "
-        + "de TUS heartbeats (compactados y pendientes).",
-        { duration: 8000 },
-      );
-    }
     const payload: Partial<TimeWatchConfig> = {
       enabled: form.enabled,
       visibility: form.visibility,
@@ -113,6 +97,8 @@ export function TimeConfigSection() {
     };
     mutation.mutate(payload);
   };
+
+  const visibilityChanged = !!form && !!data && form.visibility !== data.visibility;
 
   const handleResumeNow = () => {
     if (!data) return;
@@ -298,6 +284,21 @@ export function TimeConfigSection() {
             </section>
 
             <Divider />
+
+            {visibilityChanged && (
+              <div className="rounded-md border border-warning-200 bg-warning-50 p-3 space-y-1">
+                <p className="text-sm text-warning-700 font-medium">
+                  Cambio de visibilidad
+                </p>
+                <p className="text-xs text-default-600">
+                  Modificar visibility purga retroactivamente
+                  {" "}<code>file_path</code> y <code>tool_name</code> de TUS
+                  heartbeats (compactados y pendientes). El cambio es irreversible.
+                </p>
+              </div>
+            )}
+
+            {mutation.isError && <ApiErrorMessage error={mutation.error} />}
 
             <div className="flex justify-end">
               <Button

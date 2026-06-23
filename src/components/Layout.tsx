@@ -6,6 +6,7 @@ import { Tooltip } from "@heroui/tooltip";
 import {
   BarChart3,
   ClipboardList,
+  Clock,
   KeyRound,
   Library,
   Moon,
@@ -47,6 +48,7 @@ const NAV: NavItem[] = [
   { to: "/catalog", label: "Catálogo", icon: Library },
   { to: "/audit", label: "Audit", icon: Search, requires: { adminOnly: true } },
   { to: "/metrics", label: "Metrics", icon: BarChart3 },
+  { to: "/time", label: "Mi tiempo", icon: Clock },
   { to: "/config", label: "Config", icon: Settings, requires: { capability: "manage_teams" } },
 ];
 

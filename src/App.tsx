@@ -13,6 +13,7 @@ import { NotesPage } from "./pages/Notes/NotesPage";
 import { PlansPage } from "./pages/Plans/PlansPage";
 import { SprintsPage } from "./pages/Sprints/SprintsPage";
 import { TeamsPage } from "./pages/Teams/TeamsPage";
+import { TimePage } from "./pages/Time/TimePage";
 import { ThemeProvider } from "./lib/theme";
 
 const qc = new QueryClient({
@@ -42,6 +43,7 @@ export function App() {
                   <Route path="/catalog" element={<CatalogPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />
+                  <Route path="/time" element={<TimePage />} />
                   <Route path="/config" element={<ConfigPage />} />
                 </Route>
               </Routes>
