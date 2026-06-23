@@ -8,19 +8,23 @@ import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import { Switch } from "@heroui/switch";
 import {
-  Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
-import { Check, Info } from "lucide-react";
+import { Check } from "lucide-react";
 import {
-  type DateValue, getLocalTimeZone, parseAbsoluteToLocal,
+  type DateValue,
+  getLocalTimeZone,
+  parseAbsoluteToLocal,
 } from "@internationalized/date";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
-import type {
-  TimeWatchConfig, TimeWatchVisibility,
-} from "../../../api/types";
+import type { TimeWatchConfig, TimeWatchVisibility } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 
 type TimeUnit = "s" | "m" | "h";
@@ -45,7 +49,11 @@ interface FormState {
 
 function safeParseDateTime(iso: string | null | undefined): DateValue | null {
   if (!iso) return null;
-  try { return parseAbsoluteToLocal(iso); } catch { return null; }
+  try {
+    return parseAbsoluteToLocal(iso);
+  } catch {
+    return null;
+  }
 }
 
 function dateValueToIso(v: DateValue | null): string | null {
@@ -72,9 +80,8 @@ export function TimeConfigSection() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["getTimeConfig"],
-    queryFn: async () => (
-      await mcp.get<TimeWatchConfig>("/api/management/time/config")
-    ).data,
+    queryFn: async () =>
+      (await mcp.get<TimeWatchConfig>("/api/management/time/config")).data,
     staleTime: 30_000,
   });
 
@@ -89,9 +96,9 @@ export function TimeConfigSection() {
     setForm((prev) => (prev ? { ...prev, [k]: v } : prev));
 
   const mutation = useMutation({
-    mutationFn: async (payload: Partial<TimeWatchConfig>) => (
-      await mcp.patch<TimeWatchConfig>("/api/management/time/config", payload)
-    ).data,
+    mutationFn: async (payload: Partial<TimeWatchConfig>) =>
+      (await mcp.patch<TimeWatchConfig>("/api/management/time/config", payload))
+        .data,
     onSuccess: (resp) => {
       qc.setQueryData(["getTimeConfig"], resp);
       setForm(configToForm(resp));
@@ -112,16 +119,21 @@ export function TimeConfigSection() {
     const payload: Partial<TimeWatchConfig> = {
       enabled: form.enabled,
       visibility: form.visibility,
-      idle_threshold_seconds:
-        Math.max(0, Math.round(form.idleValue * UNIT_TO_SECONDS[form.idleUnit])),
-      daily_cap_seconds:
-        Math.max(0, Math.round(form.capValue * UNIT_TO_SECONDS[form.capUnit])),
+      idle_threshold_seconds: Math.max(
+        0,
+        Math.round(form.idleValue * UNIT_TO_SECONDS[form.idleUnit]),
+      ),
+      daily_cap_seconds: Math.max(
+        0,
+        Math.round(form.capValue * UNIT_TO_SECONDS[form.capUnit]),
+      ),
       pause_until: dateValueToIso(form.pauseUntil),
     };
     mutation.mutate(payload);
   };
 
-  const visibilityChanged = !!form && !!data && form.visibility !== data.visibility;
+  const visibilityChanged =
+    !!form && !!data && form.visibility !== data.visibility;
 
   const handleResumeNow = () => {
     if (!data) return;
@@ -240,32 +252,10 @@ export function TimeConfigSection() {
                   </div>
                 </Field>
 
-                <section className="flex flex-col gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-sm font-medium text-foreground">
-                      Sources permitidas
-                    </p>
-                    <Tooltip
-                      content={
-                        <span className="max-w-xs block text-xs">
-                          Whitelist de fuentes que pueden appendear
-                          heartbeats. Único soportado hoy:
-                          {" "}<code>agent_hook</code> (SessionStart hook de
-                          Claude Code). En el futuro podrían sumarse IDEs o
-                          procesos custom; hoy se gestiona desde la DB.
-                        </span>
-                      }
-                      placement="top"
-                    >
-                      <span
-                        tabIndex={0}
-                        aria-label="Ayuda: sources permitidas"
-                        className="text-default-400 hover:text-foreground cursor-help"
-                      >
-                        <Info size={14} />
-                      </span>
-                    </Tooltip>
-                  </div>
+                <section className="flex flex-col gap-1.5">
+                  <p className="text-sm font-medium text-foreground">
+                    Sources permitidas
+                  </p>
                   {data.sources_allowed.length === 0 ? (
                     <p className="text-default-500 text-sm">
                       Ninguna source habilitada. El CLI no puede appendear.
@@ -273,42 +263,27 @@ export function TimeConfigSection() {
                   ) : (
                     <div className="flex flex-wrap gap-1">
                       {data.sources_allowed.filter(Boolean).map((s) => (
-                        <Chip key={s} size="sm" variant="flat">{s}</Chip>
+                        <Chip key={s} size="sm" variant="flat">
+                          {s}
+                        </Chip>
                       ))}
                     </div>
                   )}
+                  <p className="text-xs text-default-400 border-l-2 border-default-200 pl-2 leading-relaxed">
+                    Whitelist de fuentes que pueden appendear heartbeats.
+                    Único soportado hoy: <code>agent_hook</code> (SessionStart
+                    hook de Claude Code). En el futuro podrían sumarse IDEs
+                    o procesos custom; hoy se gestiona desde la DB.
+                  </p>
                 </section>
 
-                <section className="flex flex-col gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-sm font-medium text-foreground">
-                      Overrides por scope
-                    </p>
-                    <Tooltip
-                      content={
-                        <span className="max-w-xs block text-xs">
-                          Excepciones por scope (service/FE específico):
-                          permiten apagar o forzar el tracking en un nodo
-                          puntual sin tocar el master switch. Ejemplo: dejar
-                          tracking ON globalmente pero apagarlo en un
-                          repo personal. Hoy se editan desde el CLI con
-                          {" "}<code>mcp_time scope</code>.
-                        </span>
-                      }
-                      placement="top"
-                    >
-                      <span
-                        tabIndex={0}
-                        aria-label="Ayuda: overrides por scope"
-                        className="text-default-400 hover:text-foreground cursor-help"
-                      >
-                        <Info size={14} />
-                      </span>
-                    </Tooltip>
-                  </div>
+                <section className="flex flex-col gap-1.5">
+                  <p className="text-sm font-medium text-foreground">
+                    Overrides por scope
+                  </p>
                   <p className="text-xs text-default-500">
-                    Edit todavía no implementado en el panel — usá
-                    {" "}<code>mcp_time scope</code> desde el CLI.
+                    Edit todavía no implementado en el panel — usá{" "}
+                    <code>mcp_time scope</code> desde el CLI.
                   </p>
                   {data.scope_overrides.length === 0 ? (
                     <p className="text-default-500 text-sm">
@@ -319,8 +294,9 @@ export function TimeConfigSection() {
                       aria-label="Scope overrides"
                       removeWrapper
                       classNames={{
-                        th: "text-left bg-default-100 text-default-700 font-semibold "
-                          + "uppercase text-xs tracking-wide",
+                        th:
+                          "text-left bg-default-100 text-default-700 font-semibold " +
+                          "uppercase text-xs tracking-wide",
                         td: "text-left py-2",
                         tr: "border-b border-default-200 last:border-b-0",
                       }}
@@ -351,6 +327,12 @@ export function TimeConfigSection() {
                       </TableBody>
                     </Table>
                   )}
+                  <p className="text-xs text-default-400 border-l-2 border-default-200 pl-2 leading-relaxed">
+                    Excepciones por scope (service/FE específico): permiten
+                    apagar o forzar el tracking en un nodo puntual sin tocar
+                    el master switch. Ejemplo: dejar tracking ON
+                    globalmente pero apagarlo en un repo personal.
+                  </p>
                 </section>
               </div>
             </div>
@@ -363,9 +345,10 @@ export function TimeConfigSection() {
                   Cambio de visibilidad
                 </p>
                 <p className="text-xs text-default-600">
-                  Modificar visibility purga retroactivamente
-                  {" "}<code>file_path</code> y <code>tool_name</code> de TUS
-                  heartbeats (compactados y pendientes). El cambio es irreversible.
+                  Modificar visibility purga retroactivamente{" "}
+                  <code>file_path</code> y <code>tool_name</code> de TUS
+                  heartbeats (compactados y pendientes). El cambio es
+                  irreversible.
                 </p>
               </div>
             )}
@@ -403,41 +386,28 @@ export function TimeConfigSection() {
 interface FieldProps {
   label: string;
   description?: string;
-  /** Texto extendido. Aparece como tooltip al hover del icono Info al
-   *  lado del label. Para detalle que no entra en `description`. */
+  /** Texto extendido visible debajo del control. Se renderiza como
+   *  bloque con borde izquierdo para diferenciarlo de la descripción
+   *  corta. Para detalle que no entra en `description`. */
   hint?: string;
   className?: string;
   children: React.ReactNode;
 }
 
 /** Wrapper de form-field uniforme: label arriba (~20px), control en el
- *  medio, descripción abajo. Garantiza que todos los campos de la sección
- *  compartan la misma estructura vertical y queden alineados por fila. */
-function Field({
-  label, description, hint, className, children,
-}: FieldProps) {
+ *  medio, descripción corta + hint extendido opcionales abajo. Garantiza
+ *  que todos los campos de la sección compartan la misma estructura
+ *  vertical y queden alineados por fila. */
+function Field({ label, description, hint, className, children }: FieldProps) {
   return (
     <div className={`flex flex-col gap-1.5 ${className ?? ""}`}>
-      <div className="flex items-center gap-1.5">
-        <label className="text-sm font-medium text-foreground">{label}</label>
-        {hint && (
-          <Tooltip
-            content={<span className="max-w-xs block text-xs">{hint}</span>}
-            placement="top"
-          >
-            <span
-              tabIndex={0}
-              aria-label={`Ayuda: ${label}`}
-              className="text-default-400 hover:text-foreground cursor-help"
-            >
-              <Info size={14} />
-            </span>
-          </Tooltip>
-        )}
-      </div>
+      <label className="text-sm font-medium text-foreground">{label}</label>
       {children}
-      {description && (
-        <p className="text-xs text-default-500">{description}</p>
+      {description && <p className="text-xs text-default-500">{description}</p>}
+      {hint && (
+        <p className="text-xs text-default-400 border-l-2 border-default-200 pl-2 leading-relaxed">
+          {hint}
+        </p>
       )}
     </div>
   );
@@ -459,8 +429,14 @@ interface DurationInputProps {
  *  serializar el payload, así el usuario no ve saltos confusos en el
  *  número. */
 function DurationInput({
-  label, description, hint, value, unit,
-  onValueChange, onUnitChange, className,
+  label,
+  description,
+  hint,
+  value,
+  unit,
+  onValueChange,
+  onUnitChange,
+  className,
 }: DurationInputProps) {
   return (
     <Field
