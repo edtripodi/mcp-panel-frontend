@@ -147,11 +147,12 @@ export function TimeConfigSection() {
           <>
             <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-start">
               {/* Workflow 1: master switch + visibility */}
-              <div className="col-span-4 md:col-span-4 xl:col-span-5 flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-foreground">
-                  Tracking habilitado
-                </label>
-                <div className="flex items-center gap-3 px-3 py-2 rounded-medium border-2 border-default-200 hover:border-default-400 transition">
+              <Field
+                label="Tracking habilitado"
+                description="Si está apagado, el CLI no envía heartbeats."
+                className="col-span-4 md:col-span-4 xl:col-span-5"
+              >
+                <div className="flex items-center gap-3 h-10 px-3 rounded-medium border-2 border-default-200 hover:border-default-400 transition">
                   <Switch
                     size="sm"
                     isSelected={form.enabled}
@@ -161,26 +162,27 @@ export function TimeConfigSection() {
                     {form.enabled ? "Activo" : "Apagado"}
                   </span>
                 </div>
-                <p className="text-xs text-default-500">
-                  Si está apagado, el CLI no envía heartbeats.
-                </p>
-              </div>
-              <Select
-                size="sm"
-                variant="bordered"
+              </Field>
+              <Field
                 label="Visibilidad"
                 description="Quién puede ver tu agregado."
                 className="col-span-4 md:col-span-4 xl:col-span-7"
-                selectedKeys={new Set([form.visibility])}
-                onSelectionChange={(keys) => {
-                  const v = Array.from(keys)[0] as TimeWatchVisibility;
-                  patchKey("visibility", v);
-                }}
               >
-                <SelectItem key="self">Solo yo (self)</SelectItem>
-                <SelectItem key="team">Mi team</SelectItem>
-                <SelectItem key="org">Toda la org</SelectItem>
-              </Select>
+                <Select
+                  size="sm"
+                  variant="bordered"
+                  aria-label="Visibilidad"
+                  selectedKeys={new Set([form.visibility])}
+                  onSelectionChange={(keys) => {
+                    const v = Array.from(keys)[0] as TimeWatchVisibility;
+                    patchKey("visibility", v);
+                  }}
+                >
+                  <SelectItem key="self">Solo yo (self)</SelectItem>
+                  <SelectItem key="team">Mi team</SelectItem>
+                  <SelectItem key="org">Toda la org</SelectItem>
+                </Select>
+              </Field>
 
               {/* Workflow 2: política operacional (idle + cap) */}
               <DurationInput
@@ -203,34 +205,39 @@ export function TimeConfigSection() {
               />
 
               {/* Workflow 3: pausa temporal opcional */}
-              <div className="col-span-4 md:col-span-8 xl:col-span-12">
-                <div className="flex flex-col md:flex-row md:items-start gap-3">
-                  <DatePicker
-                    size="sm"
-                    variant="bordered"
-                    label="Pausar hasta"
-                    granularity="minute"
-                    hourCycle={24}
-                    value={form.pauseUntil}
-                    onChange={(v) => patchKey("pauseUntil", v)}
-                    className="flex-1"
-                  />
-                  <Button
-                    size="sm"
-                    variant="flat"
-                    color="warning"
-                    isDisabled={!data.pause_until}
-                    onPress={handleResumeNow}
-                    className="md:mt-6 md:w-44"
-                  >
-                    Reanudar ahora
-                  </Button>
-                </div>
-                <p className="text-xs text-default-500 mt-1.5">
-                  {data.pause_until
+              <Field
+                label="Pausar hasta"
+                description={
+                  data.pause_until
                     ? "El tracking está pausado hasta este momento."
-                    : "Si no se setea, el tracking corre sin pausa."}
-                </p>
+                    : "Si no se setea, el tracking corre sin pausa."
+                }
+                className="col-span-4 md:col-span-6 xl:col-span-9"
+              >
+                <DatePicker
+                  size="sm"
+                  variant="bordered"
+                  aria-label="Pausar hasta"
+                  granularity="minute"
+                  hourCycle={24}
+                  value={form.pauseUntil}
+                  onChange={(v) => patchKey("pauseUntil", v)}
+                />
+              </Field>
+              <div className="col-span-4 md:col-span-2 xl:col-span-3 flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-transparent select-none">
+                  &nbsp;
+                </span>
+                <Button
+                  size="sm"
+                  variant="flat"
+                  color="warning"
+                  isDisabled={!data.pause_until}
+                  onPress={handleResumeNow}
+                  className="h-10 w-full"
+                >
+                  Reanudar ahora
+                </Button>
               </div>
             </div>
 
@@ -352,6 +359,28 @@ export function TimeConfigSection() {
   );
 }
 
+interface FieldProps {
+  label: string;
+  description?: string;
+  className?: string;
+  children: React.ReactNode;
+}
+
+/** Wrapper de form-field uniforme: label arriba (~20px), control en el
+ *  medio, descripción abajo. Garantiza que todos los campos de la sección
+ *  compartan la misma estructura vertical y queden alineados por fila. */
+function Field({ label, description, className, children }: FieldProps) {
+  return (
+    <div className={`flex flex-col gap-1.5 ${className ?? ""}`}>
+      <label className="text-sm font-medium text-foreground">{label}</label>
+      {children}
+      {description && (
+        <p className="text-xs text-default-500">{description}</p>
+      )}
+    </div>
+  );
+}
+
 interface DurationInputProps {
   label: string;
   description: string;
@@ -362,8 +391,7 @@ interface DurationInputProps {
   className?: string;
 }
 
-/** Input numérico + selector de unidad (s/m/h). Label arriba para que
- *  Input y Select compartan la misma altura. El valor se mantiene tal
+/** Input numérico + selector de unidad (s/m/h). El valor se mantiene tal
  *  cual al cambiar la unidad: la conversión a segundos ocurre solo al
  *  serializar el payload, así el usuario no ve saltos confusos en el
  *  número. */
@@ -372,8 +400,7 @@ function DurationInput({
   onValueChange, onUnitChange, className,
 }: DurationInputProps) {
   return (
-    <div className={`flex flex-col gap-1.5 ${className ?? ""}`}>
-      <label className="text-sm font-medium text-foreground">{label}</label>
+    <Field label={label} description={description} className={className}>
       <div className="flex items-stretch gap-2">
         <Input
           size="sm"
@@ -402,7 +429,6 @@ function DurationInput({
           ))}
         </Select>
       </div>
-      <p className="text-xs text-default-500">{description}</p>
-    </div>
+    </Field>
   );
 }
