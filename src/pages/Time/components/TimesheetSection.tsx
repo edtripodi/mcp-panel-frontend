@@ -2,6 +2,7 @@ import { Button } from "@heroui/button";
 import { Card, CardBody, CardHeader } from "@heroui/card";
 import { Chip } from "@heroui/chip";
 import { Input } from "@heroui/input";
+import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
@@ -10,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
-import type { TimesheetResponse } from "../../../api/types";
+import type { LocalDev, TimesheetResponse } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 
@@ -97,15 +98,33 @@ function shiftIsoWeek(isoWeek: string, deltaWeeks: number): string {
 }
 
 export function TimesheetSection() {
-  const { me, isAdmin } = useWorkspace();
+  const { me, isAdmin, has } = useWorkspace();
   const qc = useQueryClient();
 
-  // Default: self. Admin puede override por dev_id (input numérico).
+  // Default: self. Si el caller tiene caps para ver otros devs, ofrecemos
+  // un picker. El backend hard-gatea el acceso real: si el caller pide un
+  // dev fuera de su scope autorizado, devuelve 403.
+  const canViewTeam = has("time_watch_view_team");
+  const canPickOther = isAdmin || canViewTeam;
+
+  // Admin → input libre de dev_id (puede inspeccionar cualquiera, hasta
+  // service accounts). TL → dropdown filtrado por la lista accesible.
   const [overrideId, setOverrideId] = useState<string>("");
   const parsedOverride = overrideId.trim() === "" ? null : Number(overrideId);
   const validOverride =
     parsedOverride !== null && Number.isFinite(parsedOverride) && parsedOverride > 0;
   const targetId = validOverride ? parsedOverride! : me.id;
+
+  // Lista de devs para el dropdown del TL. La cargamos solo si el caller
+  // necesita el picker. /api/management/devs hard-gatea por capability:
+  // si no tenés permiso, el server filtra la respuesta.
+  const { data: devs } = useQuery({
+    queryKey: ["getListarDevsResolver"],
+    queryFn: async () =>
+      (await mcp.get<LocalDev[]>("/api/management/devs")).data,
+    enabled: canPickOther && !isAdmin,
+    staleTime: 5 * 60_000,
+  });
 
   // Semana ISO seleccionada (default: actual). El user navega ←/→ y la
   // query se refetcha contra el param `week_iso` del backend.
@@ -145,8 +164,10 @@ export function TimesheetSection() {
           <p className="text-xs text-default-500">
             Agregado por día (Lun-Dom). Self por default;{" "}
             {isAdmin
-              ? "como admin podés inspeccionar otros devs."
-              : "no tenés caps para ver otros devs."}
+              ? "como admin podés inspeccionar cualquier dev."
+              : canViewTeam
+                ? "como tech_lead podés inspeccionar devs de tu team."
+                : "no tenés caps para ver otros devs."}
           </p>
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
@@ -189,19 +210,48 @@ export function TimesheetSection() {
         </div>
       </CardHeader>
       <CardBody className="gap-4">
-        {isAdmin && (
+        {canPickOther && (
           <div className="flex flex-wrap items-end gap-3">
-            <Input
-              size="sm"
-              variant="bordered"
-              type="number"
-              label="Ver dev id"
-              description={`Vacío = vos (dev_id ${me.id}).`}
-              value={overrideId}
-              onValueChange={setOverrideId}
-              min={1}
-              className="max-w-xs"
-            />
+            {isAdmin ? (
+              <Input
+                size="sm"
+                variant="bordered"
+                type="number"
+                label="Ver dev id"
+                description={`Vacío = vos (dev_id ${me.id}).`}
+                value={overrideId}
+                onValueChange={setOverrideId}
+                min={1}
+                className="max-w-xs"
+              />
+            ) : (
+              <Select
+                size="sm"
+                variant="bordered"
+                label="Ver dev del team"
+                description={`Vacío = vos (dev_id ${me.id}).`}
+                selectedKeys={overrideId ? new Set([overrideId]) : new Set()}
+                onSelectionChange={(keys) => {
+                  const k = Array.from(keys)[0];
+                  setOverrideId(k ? String(k) : "");
+                }}
+                className="max-w-md"
+              >
+                {(devs ?? [])
+                  .filter(Boolean)
+                  .filter((d) => d.id !== me.id)
+                  .map((d) => (
+                    <SelectItem key={String(d.id)} textValue={d.name}>
+                      <div className="flex flex-col">
+                        <span className="text-sm">{d.name}</span>
+                        <span className="text-xs text-default-500">
+                          {d.email}
+                        </span>
+                      </div>
+                    </SelectItem>
+                  ))}
+              </Select>
+            )}
             <Button
               size="sm"
               variant="light"
