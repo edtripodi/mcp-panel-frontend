@@ -14,15 +14,13 @@ import {
 import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Power, PowerOff, Server, UserPlus } from "lucide-react";
-import { mcp } from "../api/managementClient";
-import { HostAccount, LocalDev } from "../api/types";
-import { SSOUsersPicker } from "../components/SSOUsersPicker";
+import { mcp } from "../../api/managementClient";
+import { HostAccount, LocalDev } from "../../api/types";
+import { SSOUsersPicker } from "../../components/SSOUsersPicker";
+import { DevDetailModal } from "./components/DevDetailModal";
 
-// Único host de devs por ahora. Si mañana hay >1, esto pasa a un selector.
 const DEFAULT_HOST = "sbx19";
 
-// Sugerencia de dev_name (user Linux) a partir del email/nombre. Debe cumplir
-// ^[a-z][a-z0-9_-]*$ (lo valida el backend y admin_reconcile_dev).
 function suggestDevName(email: string, name: string): string {
   const local = (email || "").split("@")[0] || name || "";
   let s = local.toLowerCase().replace(/[^a-z0-9_-]/g, "");
@@ -32,7 +30,6 @@ function suggestDevName(email: string, name: string): string {
 
 const DEV_NAME_RE = /^[a-z][a-z0-9_-]*$/;
 
-// applied_state → chip (label + color). desired distinto de applied = en vuelo.
 function hostChip(ha: HostAccount | null | undefined): {
   label: string; color: "default" | "success" | "warning" | "danger";
 } {
@@ -46,7 +43,6 @@ function hostChip(ha: HostAccount | null | undefined): {
     error: { label: "error", color: "danger" },
   };
   const base = map[ha.applied_state] ?? { label: ha.applied_state, color: "default" as const };
-  // En vuelo: el deseado todavía no se refleja en applied.
   const converging =
     (ha.desired_state === "active" && !["active", "active_nokey"].includes(ha.applied_state)) ||
     (ha.desired_state === "blocked" && ha.applied_state !== "blocked");
@@ -59,6 +55,7 @@ interface PageState {
   showDisabled: boolean;
   showServiceAccounts: boolean;
   isAddOpen: boolean;
+  selectedDev: LocalDev | null;
 }
 
 function isServiceAccount(d: LocalDev): boolean {
@@ -69,12 +66,16 @@ const TABLE_CLASS_NAMES = {
   th: "text-left bg-default-100 text-default-700 font-semibold uppercase " +
       "text-xs tracking-wide first:rounded-l-md last:rounded-r-md",
   td: "text-left py-3",
-  tr: "border-b border-default-200 last:border-b-0",
+  tr: "border-b border-default-200 last:border-b-0 cursor-pointer " +
+      "hover:bg-default-50",
 };
 
 export function DevsPage() {
   const [state, setState] = useState<PageState>({
-    showDisabled: false, showServiceAccounts: false, isAddOpen: false,
+    showDisabled: false,
+    showServiceAccounts: false,
+    isAddOpen: false,
+    selectedDev: null,
   });
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
@@ -85,7 +86,8 @@ export function DevsPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Devs</h1>
           <p className="text-sm text-default-500 mt-1">
-            Allowlist de devs del MCP. Por default sólo se muestran los habilitados.
+            Allowlist de devs del MCP. Hacé click en una fila para ver el
+            detalle (capabilities, memberships, grants, workload).
           </p>
         </div>
         <Button
@@ -106,6 +108,7 @@ export function DevsPage() {
             setShowDisabled={(v) => setKey("showDisabled", v)}
             showServiceAccounts={state.showServiceAccounts}
             setShowServiceAccounts={(v) => setKey("showServiceAccounts", v)}
+            onRowClick={(d) => setKey("selectedDev", d)}
           />
         </CardBody>
       </Card>
@@ -113,6 +116,11 @@ export function DevsPage() {
       <AgregarDevModal
         isOpen={state.isAddOpen}
         onClose={() => setKey("isAddOpen", false)}
+      />
+
+      <DevDetailModal
+        dev={state.selectedDev}
+        onClose={() => setKey("selectedDev", null)}
       />
     </div>
   );
@@ -122,24 +130,23 @@ export function DevsPage() {
 
 function LocalDevsTable({
   showDisabled, setShowDisabled, showServiceAccounts, setShowServiceAccounts,
+  onRowClick,
 }: {
   showDisabled: boolean;
   setShowDisabled: (v: boolean) => void;
   showServiceAccounts: boolean;
   setShowServiceAccounts: (v: boolean) => void;
+  onRowClick: (dev: LocalDev) => void;
 }) {
   const qc = useQueryClient();
   const [hostDev, setHostDev] = useState<LocalDev | null>(null);
 
-  // showDisabled=false → ?enabled=true; showDisabled=true → sin filtro (todos)
   const params = showDisabled ? {} : { enabled: "true" };
   const { data, isLoading, error } = useQuery({
     queryKey: ["getListarDevsLocales", showDisabled],
     queryFn: async () => (
       await mcp.get<LocalDev[]>("/api/management/devs", { params })
     ).data,
-    // El host_account.applied_state converge async (agente .19 ~20s).
-    // Refrescamos para que el estado se actualice solo en la tabla.
     refetchInterval: 10_000,
   });
 
@@ -159,6 +166,9 @@ function LocalDevsTable({
   const visible = showServiceAccounts
     ? all
     : all.filter((d) => !isServiceAccount(d));
+
+  // Para evitar que el click en los botones de acción dispare el row click.
+  const stopRowClick = (e: React.MouseEvent) => e.stopPropagation();
 
   return (
     <>
@@ -206,6 +216,11 @@ function LocalDevsTable({
           aria-label="Devs locales"
           removeWrapper
           classNames={TABLE_CLASS_NAMES}
+          selectionMode="single"
+          onRowAction={(key) => {
+            const d = visible.find((x) => x.id === Number(key));
+            if (d) onRowClick(d);
+          }}
         >
           <TableHeader>
             <TableColumn>Nombre</TableColumn>
@@ -247,7 +262,10 @@ function LocalDevsTable({
                   </Chip>
                 </TableCell>
                 <TableCell>
-                  <div className="flex items-center gap-2">
+                  <div
+                    className="flex items-center gap-2"
+                    onClick={stopRowClick}
+                  >
                     <Chip
                       size="sm"
                       variant="flat"
@@ -273,16 +291,18 @@ function LocalDevsTable({
                   </div>
                 </TableCell>
                 <TableCell>
-                  <ToggleEnableButton
-                    dev={d}
-                    isLoading={
-                      togglePatch.isPending &&
-                      togglePatch.variables?.devId === d.id
-                    }
-                    onToggle={() =>
-                      togglePatch.mutate({ devId: d.id, enabled: !d.is_enabled })
-                    }
-                  />
+                  <div onClick={stopRowClick}>
+                    <ToggleEnableButton
+                      dev={d}
+                      isLoading={
+                        togglePatch.isPending &&
+                        togglePatch.variables?.devId === d.id
+                      }
+                      onToggle={() =>
+                        togglePatch.mutate({ devId: d.id, enabled: !d.is_enabled })
+                      }
+                    />
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -306,7 +326,6 @@ function HostAccountModal({
   const [pubkey, setPubkey] = useState("");
   const [touched, setTouched] = useState(false);
 
-  // Reinicializa los campos cada vez que se abre con un dev distinto.
   const openKey = dev ? dev.id : -1;
   const [lastKey, setLastKey] = useState<number>(-1);
   if (openKey !== lastKey) {

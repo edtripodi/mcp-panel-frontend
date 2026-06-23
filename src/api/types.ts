@@ -321,6 +321,57 @@ export interface FixJobsListResponse {
   count: number;
 }
 
+// ---- Caller introspection (/me) -------------------------------------
+
+export interface MeResponse {
+  dev: {
+    id: number;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_enabled: boolean;
+    auth_provider: string;
+  };
+  is_admin: boolean;
+  can_manage: boolean;
+  /** Para admin: `["*"]` (sentinel). Para no-admin: filtra grants
+   *  `scope_type='global' && scope_id='*'`. */
+  global_capabilities: string[];
+  memberships_count: number;
+}
+
+// ---- Effective capabilities por scope -------------------------------
+
+export interface DevCapability {
+  capability: string;
+  scope_type: string;
+  scope_id: string;
+  /** De dónde sale la capability: "team_default" | "grant" | "admin" |
+   *  "kind_default" | etc. Puede no venir en respuestas simplificadas. */
+  source?: string;
+  /** Si esta capability viene de un grant, el id del grant para drill-down. */
+  grant_id?: number;
+  /** ISO-8601 UTC. Solo si la capability viene de un grant temporal. */
+  expires_at?: string | null;
+}
+
+// ---- Grants ---------------------------------------------------------
+
+export interface Grant {
+  id: number;
+  dev_id: number;
+  dev?: PlanActor;
+  capability: string;
+  scope_type: string;
+  scope_id: string;
+  /** ISO-8601 UTC. null = permanente. */
+  expires_at: string | null;
+  created_at: string;
+  /** Id del dev que creó el grant. */
+  granted_by_dev_id?: number;
+  granted_by?: PlanActor;
+}
+
 // ---- Metrics --------------------------------------------------------
 //
 // Workload counters por dev/team y LLM usage. Endpoints
