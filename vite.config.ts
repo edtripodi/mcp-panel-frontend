@@ -32,6 +32,15 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: true,
         },
+        // El brief del MCP vive en `/brief/...` (top-level, fuera de
+        // `/api/`). Para que la página /catalog lo renderice en dev,
+        // proxyeamos al mismo backend. En prod el nginx público debería
+        // hacer lo mismo.
+        "/brief": {
+          target: mgmtTarget,
+          changeOrigin: true,
+          secure: true,
+        },
       },
     },
     build: {

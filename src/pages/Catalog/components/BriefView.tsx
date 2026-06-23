@@ -40,7 +40,29 @@ export function BriefView({ kind, slug }: BriefViewProps) {
   if (isLoading) return <Spinner size="sm" label="Cargando brief…" />;
   if (error) return <ApiErrorMessage error={error} />;
 
-  const body = unwrapBrief(data ?? "");
+  const raw = data ?? "";
+  // Si el nginx público no proxyea `/brief/*` al MCP, devuelve el
+  // index.html del SPA. Detectamos ese caso para no renderizar el HTML
+  // crudo y avisar de la limitación.
+  const looksLikeHtmlFallback = /^\s*<!doctype html/i.test(raw)
+    || /^\s*<html/i.test(raw);
+  if (looksLikeHtmlFallback) {
+    return (
+      <div className="rounded-md border border-warning-200 bg-warning-50 p-3 space-y-1">
+        <p className="text-sm text-warning-700 font-medium">
+          Brief no accesible desde el panel.
+        </p>
+        <p className="text-xs text-default-600">
+          El endpoint <code>/brief/{kind}/{"{slug}"}</code> del MCP no está
+          expuesto por el proxy público (solo <code>/api/management/*</code>
+          {" "}está). Pedile al admin del MCP que lo proxyee para habilitar
+          esta vista.
+        </p>
+      </div>
+    );
+  }
+
+  const body = unwrapBrief(raw);
   if (!body) {
     return (
       <p className="text-default-500 text-sm">
