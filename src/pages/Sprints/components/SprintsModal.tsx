@@ -13,6 +13,7 @@ function getSize(view: SprintsModalView): "2xl" | "3xl" {
 }
 
 export function SprintsModal({ view, onClose }: SprintsModalProps) {
+  const isDetail = view?.kind === "detail";
   return (
     <Modal
       isOpen={view !== null}
@@ -20,7 +21,13 @@ export function SprintsModal({ view, onClose }: SprintsModalProps) {
       size={getSize(view)}
       scrollBehavior="inside"
     >
-      <ModalContent className="max-h-[90vh] flex flex-col overflow-hidden">
+      <ModalContent
+        className={
+          isDetail
+            ? "h-[85vh] flex flex-col overflow-hidden"
+            : "max-h-[90vh] flex flex-col overflow-hidden"
+        }
+      >
         {view?.kind === "create" && (
           <SprintCreateForm onSuccess={onClose} onCancel={onClose} />
         )}

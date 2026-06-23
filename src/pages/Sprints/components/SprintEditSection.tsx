@@ -100,14 +100,13 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
   const handleReset = () => setForm(buildInitialForm(sprint));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <p className="text-xs font-semibold text-default-500 uppercase">
         Editar sprint
       </p>
       {isClosed && (
         <p className="text-xs text-warning-600">
-          Este sprint está {sprint.status}. La mayoría de los backends
-          rechazan PATCH cuando no está active — guardar va a fallar.
+          Sprint {sprint.status} — PATCH probablemente sea rechazado.
         </p>
       )}
       <Input
@@ -121,33 +120,30 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
         size="sm"
         variant="bordered"
         label="Objetivo (markdown)"
-        minRows={3}
+        minRows={2}
+        maxRows={4}
         value={form.goal_md}
         onValueChange={(v) => setField("goal_md", v)}
       />
-      <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4">
-        <div className="col-span-4 md:col-span-4 xl:col-span-6">
-          <DatePicker
-            size="sm"
-            variant="bordered"
-            label="Inicio"
-            granularity="minute"
-            hourCycle={24}
-            value={form.startsAt}
-            onChange={(v) => setField("startsAt", v)}
-          />
-        </div>
-        <div className="col-span-4 md:col-span-4 xl:col-span-6">
-          <DatePicker
-            size="sm"
-            variant="bordered"
-            label="Fin"
-            granularity="minute"
-            hourCycle={24}
-            value={form.endsAt}
-            onChange={(v) => setField("endsAt", v)}
-          />
-        </div>
+      <div className="grid grid-cols-2 gap-2">
+        <DatePicker
+          size="sm"
+          variant="bordered"
+          label="Inicio"
+          granularity="minute"
+          hourCycle={24}
+          value={form.startsAt}
+          onChange={(v) => setField("startsAt", v)}
+        />
+        <DatePicker
+          size="sm"
+          variant="bordered"
+          label="Fin"
+          granularity="minute"
+          hourCycle={24}
+          value={form.endsAt}
+          onChange={(v) => setField("endsAt", v)}
+        />
       </div>
       <Switch
         size="sm"

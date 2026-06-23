@@ -132,6 +132,80 @@ export interface ServiceConsumersResponse {
   consumers: ServiceConsumer[];
 }
 
+// ---- TimeWatch ------------------------------------------------------
+//
+// Endpoints bajo `/api/management/time/*` + `/api/management/metrics/devs/
+// {id}/timesheet`. Track 4/5 del MCP (heartbeats opt-in del CLI; el panel
+// expone config + transparencia + timesheet).
+
+export type TimeWatchVisibility = "self" | "team" | "org";
+
+export interface TimeWatchScopeOverride {
+  scope_type: ScopeType;
+  scope_id: string;
+  enabled: boolean;
+}
+
+export interface TimeWatchConfig {
+  dev_id: number;
+  /** Master switch — si false, el CLI no appendea heartbeats. */
+  enabled: boolean;
+  visibility: TimeWatchVisibility;
+  idle_threshold_seconds: number;
+  daily_cap_seconds: number;
+  /** Whitelist de sources. Único valor real hoy: "agent_hook". */
+  sources_allowed: string[];
+  scope_overrides: TimeWatchScopeOverride[];
+  /** ISO-8601 UTC. null = no en pausa. */
+  pause_until: string | null;
+}
+
+export interface TimeWatchTotals {
+  active_seconds: number;
+  sessions: number;
+  pending_heartbeats: number;
+}
+
+export interface TimeWatchSession {
+  id: number;
+  scope_id: string;
+  scope_type?: ScopeType | null;
+  total_active_seconds: number;
+  related_plan_id: number | null;
+  attribution_source: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+}
+
+export interface TimeWatchTodayResponse {
+  /** YYYY-MM-DD (UTC, no ARG). */
+  day_utc: string;
+  totals: TimeWatchTotals;
+  sessions: TimeWatchSession[];
+}
+
+export interface TimesheetDayEntry {
+  /** YYYY-MM-DD (UTC). */
+  date: string;
+  sessions: number;
+  active_seconds: number;
+}
+
+export interface TimesheetTotals {
+  days_with_sessions: number;
+  sessions: number;
+  active_seconds: number;
+}
+
+export interface TimesheetResponse {
+  target: { id: number; email: string };
+  /** ISO-8601 week, e.g. "2026-W21". */
+  week_iso: string;
+  totals: TimesheetTotals;
+  by_day: TimesheetDayEntry[];
+  source: string;
+}
+
 /** Item de respuesta de `GET /api/management/search` (full-text del catálogo
  *  + workflows). El backend no tiene doc — shape espejado del tool
  *  `search_catalog`. Los kinds posibles son los del catálogo

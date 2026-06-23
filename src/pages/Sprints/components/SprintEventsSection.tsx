@@ -35,13 +35,17 @@ function kindColor(
 }
 
 export function SprintEventsSection({ sprintId }: SprintEventsSectionProps) {
+  // El endpoint puede devolver array directo o wrapper `{items, ...}`
+  // (mismo patrón que /audit y /plans). Normalizamos.
   const { data, isLoading, error } = useQuery({
     queryKey: ["getSprintEvents", sprintId],
-    queryFn: async () => (
-      await mcp.get<SprintEvent[]>(
-        `/api/management/sprints/${sprintId}/events`,
-      )
-    ).data,
+    queryFn: async () => {
+      const raw = (await mcp.get<
+        SprintEvent[] | { items?: SprintEvent[]; results?: SprintEvent[] }
+      >(`/api/management/sprints/${sprintId}/events`)).data;
+      if (Array.isArray(raw)) return raw;
+      return raw?.items ?? raw?.results ?? [];
+    },
     enabled: sprintId > 0,
   });
 
@@ -58,12 +62,9 @@ export function SprintEventsSection({ sprintId }: SprintEventsSectionProps) {
   }
 
   return (
-    <ul className="space-y-2">
+    <ul className="divide-y divide-default-200">
       {events.map((e) => (
-        <li
-          key={e.id}
-          className="border border-default-200 rounded-md p-3 space-y-1"
-        >
+        <li key={e.id} className="py-2 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Chip size="sm" variant="flat" color={kindColor(e.kind)}>
               {kindLabel(e.kind)}
@@ -73,14 +74,19 @@ export function SprintEventsSection({ sprintId }: SprintEventsSectionProps) {
             </span>
             {e.actor && (
               <span className="text-xs text-default-500">
-                · por {e.actor.name ?? e.actor.email}
+                · {e.actor.name ?? e.actor.email}
               </span>
             )}
           </div>
           {e.payload_json != null && (
-            <pre className="bg-default-100 rounded-md p-2 text-xs overflow-x-auto whitespace-pre">
-              {JSON.stringify(e.payload_json, null, 2)}
-            </pre>
+            <details className="text-xs">
+              <summary className="cursor-pointer text-default-500 select-none">
+                Ver payload
+              </summary>
+              <pre className="bg-default-100 rounded-md p-2 mt-1 overflow-x-auto whitespace-pre">
+                {JSON.stringify(e.payload_json, null, 2)}
+              </pre>
+            </details>
           )}
         </li>
       ))}

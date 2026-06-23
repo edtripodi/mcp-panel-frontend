@@ -48,29 +48,21 @@ export function SprintLinkedPlansSection({
   }
 
   return (
-    <ul className="space-y-2">
+    <ul className="divide-y divide-default-200">
       {plans.map((p) => (
-        <li
-          key={p.id}
-          className="border border-default-200 rounded-md p-3"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="text-xs text-default-500">#{p.id}</code>
-            <span className="text-sm">{p.title}</span>
-            <Chip size="sm" variant="flat" color="default">
-              {PLAN_KIND_LABELS[p.kind] ?? p.kind}
-            </Chip>
-            <Chip
-              size="sm"
-              variant="flat"
-              color={STATUS_COLOR[p.status as PlanStatus] ?? "default"}
-            >
-              {PLAN_STATUS_LABELS[p.status] ?? p.status}
-            </Chip>
-          </div>
-          <p className="text-xs text-default-500 mt-1">
-            {p.scope_type}:{p.scope_id}
-          </p>
+        <li key={p.id} className="py-2 flex flex-wrap items-center gap-2">
+          <code className="text-xs text-default-500">#{p.id}</code>
+          <span className="text-sm flex-1 min-w-0 truncate">{p.title}</span>
+          <Chip size="sm" variant="flat" color="default">
+            {PLAN_KIND_LABELS[p.kind] ?? p.kind}
+          </Chip>
+          <Chip
+            size="sm"
+            variant="flat"
+            color={STATUS_COLOR[p.status as PlanStatus] ?? "default"}
+          >
+            {PLAN_STATUS_LABELS[p.status] ?? p.status}
+          </Chip>
         </li>
       ))}
     </ul>
