@@ -15,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@heroui/table";
-import { Check } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import {
   type DateValue,
   getLocalTimeZone,
@@ -24,8 +24,11 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
-import type { TimeWatchConfig, TimeWatchVisibility } from "../../../api/types";
+import type {
+  ScopeType, TimeWatchConfig, TimeWatchScopeOverride, TimeWatchVisibility,
+} from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { SelectScope } from "../../../components/SelectScope";
 
 type TimeUnit = "s" | "m" | "h";
 
@@ -113,6 +116,56 @@ export function TimeConfigSection() {
     const t = setTimeout(() => mutation.reset(), 3000);
     return () => clearTimeout(t);
   }, [mutation.isSuccess, mutation]);
+
+  // Mutation dedicada para scope_overrides — patch parcial sin tocar el
+  // resto del form. PATCH semantics: el backend espera la lista completa
+  // ya editada (no diff).
+  const overridesMutation = useMutation({
+    mutationFn: async (next: TimeWatchScopeOverride[]) =>
+      (await mcp.patch<TimeWatchConfig>(
+        "/api/management/time/config",
+        { scope_overrides: next },
+      )).data,
+    onSuccess: (resp) => {
+      qc.setQueryData(["getTimeConfig"], resp);
+    },
+  });
+
+  // Sub-form inline para agregar un override nuevo. Un único useState
+  // discriminado (regla 6) — `null` = colapsado.
+  const [addOverride, setAddOverride] = useState<
+    | null
+    | { scopeType: ScopeType | ""; scopeId: string; enabled: boolean }
+  >(null);
+
+  const handleRemoveOverride = (idx: number) => {
+    if (!data) return;
+    const next = data.scope_overrides.filter((_, i) => i !== idx);
+    overridesMutation.mutate(next);
+  };
+
+  const handleAddOverride = () => {
+    if (!data || !addOverride) return;
+    if (!addOverride.scopeType || !addOverride.scopeId) return;
+    // Evitamos duplicados sobre el mismo (scope_type, scope_id).
+    const exists = data.scope_overrides.some(
+      (o) =>
+        o.scope_type === addOverride.scopeType
+        && o.scope_id === addOverride.scopeId,
+    );
+    if (exists) return;
+    const next: TimeWatchScopeOverride[] = [
+      ...data.scope_overrides,
+      {
+        scope_type: addOverride.scopeType as ScopeType,
+        scope_id: addOverride.scopeId,
+        enabled: addOverride.enabled,
+      },
+    ];
+    overridesMutation.mutate(next, {
+      onSuccess: () => setAddOverride(null),
+    });
+  };
 
   const handleSubmit = () => {
     if (!form || !data) return;
@@ -281,10 +334,6 @@ export function TimeConfigSection() {
                   <p className="text-sm font-medium text-foreground">
                     Overrides por scope
                   </p>
-                  <p className="text-xs text-default-500">
-                    Edit todavía no implementado en el panel — usá{" "}
-                    <code>mcp_time scope</code> desde el CLI.
-                  </p>
                   {data.scope_overrides.length === 0 ? (
                     <p className="text-default-500 text-sm">
                       Sin overrides configurados.
@@ -304,6 +353,7 @@ export function TimeConfigSection() {
                       <TableHeader>
                         <TableColumn>Scope</TableColumn>
                         <TableColumn>Estado</TableColumn>
+                        <TableColumn aria-label="Acciones">{""}</TableColumn>
                       </TableHeader>
                       <TableBody>
                         {data.scope_overrides.filter(Boolean).map((o, i) => (
@@ -322,11 +372,91 @@ export function TimeConfigSection() {
                                 {o.enabled ? "habilitado" : "deshabilitado"}
                               </Chip>
                             </TableCell>
+                            <TableCell>
+                              <Button
+                                size="sm"
+                                variant="light"
+                                color="danger"
+                                isIconOnly
+                                aria-label={`Eliminar override ${o.scope_type}:${o.scope_id}`}
+                                isDisabled={overridesMutation.isPending}
+                                onPress={() => handleRemoveOverride(i)}
+                              >
+                                <X size={14} />
+                              </Button>
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
                     </Table>
                   )}
+
+                  {addOverride === null ? (
+                    <Button
+                      size="sm"
+                      variant="flat"
+                      startContent={<Plus size={14} />}
+                      onPress={() =>
+                        setAddOverride({
+                          scopeType: "", scopeId: "", enabled: false,
+                        })}
+                      className="self-start"
+                    >
+                      Agregar override
+                    </Button>
+                  ) : (
+                    <div className="flex flex-col gap-3 rounded-md border border-divider p-3">
+                      <SelectScope
+                        scopeType={addOverride.scopeType}
+                        scopeId={addOverride.scopeId}
+                        onChange={({ scope_type, scope_id }) =>
+                          setAddOverride((p) =>
+                            p ? { ...p, scopeType: scope_type, scopeId: scope_id } : p)}
+                        includeNone={false}
+                        isRequired
+                        label="Scope a overridear"
+                      />
+                      <div className="flex items-center gap-3 h-10 px-3 rounded-medium border-2 border-default-200">
+                        <Switch
+                          size="sm"
+                          isSelected={addOverride.enabled}
+                          onValueChange={(v) =>
+                            setAddOverride((p) => (p ? { ...p, enabled: v } : p))}
+                        />
+                        <span className="text-sm text-foreground">
+                          Tracking {addOverride.enabled
+                            ? "habilitado en este scope"
+                            : "apagado en este scope"}
+                        </span>
+                      </div>
+                      {overridesMutation.isError && (
+                        <ApiErrorMessage error={overridesMutation.error} />
+                      )}
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="light"
+                          onPress={() => setAddOverride(null)}
+                          isDisabled={overridesMutation.isPending}
+                        >
+                          Cancelar
+                        </Button>
+                        <Button
+                          size="sm"
+                          color="primary"
+                          variant="flat"
+                          isDisabled={
+                            !addOverride.scopeType || !addOverride.scopeId
+                          }
+                          isLoading={overridesMutation.isPending}
+                          onPress={handleAddOverride}
+                        >
+                          Agregar
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
                   <p className="text-xs text-default-400 border-l-2 border-default-200 pl-2 leading-relaxed">
                     Excepciones por scope (service/FE específico): permiten
                     apagar o forzar el tracking en un nodo puntual sin tocar
