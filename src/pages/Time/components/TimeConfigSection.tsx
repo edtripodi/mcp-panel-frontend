@@ -1,14 +1,19 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody, CardHeader } from "@heroui/card";
 import { Chip } from "@heroui/chip";
+import { DatePicker } from "@heroui/date-picker";
 import { Divider } from "@heroui/divider";
 import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import { Switch } from "@heroui/switch";
+import { Check } from "lucide-react";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
+import {
+  type DateValue, getLocalTimeZone, parseAbsoluteToLocal,
+} from "@internationalized/date";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
@@ -17,42 +22,48 @@ import type {
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 
+type TimeUnit = "s" | "m" | "h";
+
+const UNIT_TO_SECONDS: Record<TimeUnit, number> = { s: 1, m: 60, h: 3600 };
+
+const UNIT_OPTIONS: { key: TimeUnit; label: string }[] = [
+  { key: "s", label: "Segundos" },
+  { key: "m", label: "Minutos" },
+  { key: "h", label: "Horas" },
+];
+
 interface FormState {
   enabled: boolean;
   visibility: TimeWatchVisibility;
-  idle_threshold_seconds: number;
-  daily_cap_seconds: number;
-  pause_until: string;
+  idleValue: number;
+  idleUnit: TimeUnit;
+  capValue: number;
+  capUnit: TimeUnit;
+  pauseUntil: DateValue | null;
+}
+
+function safeParseDateTime(iso: string | null | undefined): DateValue | null {
+  if (!iso) return null;
+  try { return parseAbsoluteToLocal(iso); } catch { return null; }
+}
+
+function dateValueToIso(v: DateValue | null): string | null {
+  if (!v) return null;
+  return v.toDate(getLocalTimeZone()).toISOString();
 }
 
 function configToForm(c: TimeWatchConfig): FormState {
+  // El backend siempre devuelve segundos. Default unit = "s" (no
+  // adivinamos minutos/horas: el user puede cambiarlo si quiere).
   return {
     enabled: c.enabled,
     visibility: c.visibility,
-    idle_threshold_seconds: c.idle_threshold_seconds,
-    daily_cap_seconds: c.daily_cap_seconds,
-    pause_until: c.pause_until ?? "",
+    idleValue: c.idle_threshold_seconds,
+    idleUnit: "s",
+    capValue: c.daily_cap_seconds,
+    capUnit: "s",
+    pauseUntil: safeParseDateTime(c.pause_until),
   };
-}
-
-/** El backend espera ISO-8601 UTC. El <Input type="datetime-local"> devuelve
- *  "YYYY-MM-DDTHH:MM" en LOCAL TZ — lo serializamos a UTC via `new Date()`. */
-function localDatetimeToIso(local: string): string | null {
-  if (!local.trim()) return null;
-  const d = new Date(local);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-/** Convierte un ISO UTC a "YYYY-MM-DDTHH:MM" en LOCAL TZ para el input. */
-function isoToLocalDatetime(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T`
-    + `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  );
 }
 
 export function TimeConfigSection() {
@@ -86,14 +97,25 @@ export function TimeConfigSection() {
     },
   });
 
+  // Auto-clear del chip "Guardado" tras 3s. Sin esto el banner queda
+  // pegado para siempre (TanStack mantiene isSuccess hasta el próximo
+  // mutate/reset).
+  useEffect(() => {
+    if (!mutation.isSuccess) return;
+    const t = setTimeout(() => mutation.reset(), 3000);
+    return () => clearTimeout(t);
+  }, [mutation.isSuccess, mutation]);
+
   const handleSubmit = () => {
     if (!form || !data) return;
     const payload: Partial<TimeWatchConfig> = {
       enabled: form.enabled,
       visibility: form.visibility,
-      idle_threshold_seconds: form.idle_threshold_seconds,
-      daily_cap_seconds: form.daily_cap_seconds,
-      pause_until: localDatetimeToIso(form.pause_until),
+      idle_threshold_seconds:
+        Math.max(0, Math.round(form.idleValue * UNIT_TO_SECONDS[form.idleUnit])),
+      daily_cap_seconds:
+        Math.max(0, Math.round(form.capValue * UNIT_TO_SECONDS[form.capUnit])),
+      pause_until: dateValueToIso(form.pauseUntil),
     };
     mutation.mutate(payload);
   };
@@ -155,56 +177,47 @@ export function TimeConfigSection() {
                 <SelectItem key="team">Mi team</SelectItem>
                 <SelectItem key="org">Toda la org</SelectItem>
               </Select>
-              <Input
-                size="sm"
-                variant="bordered"
-                type="number"
-                label="Umbral de inactividad (segundos)"
+              <DurationInput
+                label="Umbral de inactividad"
                 description="Tras cuánto sin actividad se cierra una sesión."
-                value={String(form.idle_threshold_seconds)}
-                onValueChange={(v) =>
-                  patchKey("idle_threshold_seconds", Number(v) || 0)}
-                min={60}
-                step={60}
+                value={form.idleValue}
+                unit={form.idleUnit}
+                onValueChange={(v) => patchKey("idleValue", v)}
+                onUnitChange={(u) => patchKey("idleUnit", u)}
                 className="col-span-4 md:col-span-4 xl:col-span-6"
               />
-              <Input
-                size="sm"
-                variant="bordered"
-                type="number"
-                label="Tope diario (segundos)"
+              <DurationInput
+                label="Tope diario"
                 description="Máximo de tiempo activo a registrar por día."
-                value={String(form.daily_cap_seconds)}
-                onValueChange={(v) =>
-                  patchKey("daily_cap_seconds", Number(v) || 0)}
-                min={3600}
-                step={3600}
+                value={form.capValue}
+                unit={form.capUnit}
+                onValueChange={(v) => patchKey("capValue", v)}
+                onUnitChange={(u) => patchKey("capUnit", u)}
                 className="col-span-4 md:col-span-4 xl:col-span-6"
               />
-              <Input
-                size="sm"
-                variant="bordered"
-                type="datetime-local"
-                label="Pausar hasta"
-                description={
-                  data.pause_until
-                    ? "El tracking está pausado hasta este momento."
-                    : "Si no se setea, el tracking corre sin pausa."
-                }
-                value={form.pause_until
-                  ? isoToLocalDatetime(localDatetimeToIso(form.pause_until)
-                    ?? form.pause_until)
-                  : ""}
-                onValueChange={(v) => patchKey("pause_until", v)}
-                className="col-span-4 md:col-span-6 xl:col-span-9"
-              />
+              <div className="col-span-4 md:col-span-8 xl:col-span-9">
+                <DatePicker
+                  size="sm"
+                  variant="bordered"
+                  label="Pausar hasta"
+                  granularity="minute"
+                  hourCycle={24}
+                  value={form.pauseUntil}
+                  onChange={(v) => patchKey("pauseUntil", v)}
+                  description={
+                    data.pause_until
+                      ? "El tracking está pausado hasta este momento."
+                      : "Si no se setea, el tracking corre sin pausa."
+                  }
+                />
+              </div>
               <Button
                 size="sm"
                 variant="flat"
                 color="warning"
                 isDisabled={!data.pause_until}
                 onPress={handleResumeNow}
-                className="col-span-4 md:col-span-2 xl:col-span-3 self-end"
+                className="col-span-4 md:col-span-8 xl:col-span-3 self-end"
               >
                 Reanudar ahora
               </Button>
@@ -300,7 +313,17 @@ export function TimeConfigSection() {
 
             {mutation.isError && <ApiErrorMessage error={mutation.error} />}
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-3">
+              {mutation.isSuccess && (
+                <Chip
+                  size="sm"
+                  variant="flat"
+                  color="success"
+                  startContent={<Check size={14} />}
+                >
+                  Configuración guardada
+                </Chip>
+              )}
               <Button
                 size="sm"
                 color="primary"
@@ -315,5 +338,58 @@ export function TimeConfigSection() {
         )}
       </CardBody>
     </Card>
+  );
+}
+
+interface DurationInputProps {
+  label: string;
+  description: string;
+  value: number;
+  unit: TimeUnit;
+  onValueChange: (next: number) => void;
+  onUnitChange: (next: TimeUnit) => void;
+  className?: string;
+}
+
+/** Input numérico + selector de unidad (s/m/h). El valor se mantiene tal
+ *  cual al cambiar la unidad: la conversión a segundos ocurre solo al
+ *  serializar el payload, así el usuario no ve saltos confusos en el
+ *  número. */
+function DurationInput({
+  label, description, value, unit,
+  onValueChange, onUnitChange, className,
+}: DurationInputProps) {
+  return (
+    <div className={`flex flex-col gap-1 ${className ?? ""}`}>
+      <div className="flex items-end gap-2">
+        <Input
+          size="sm"
+          variant="bordered"
+          type="number"
+          label={label}
+          value={String(value)}
+          onValueChange={(v) => onValueChange(Number(v) || 0)}
+          min={0}
+          step={1}
+          className="flex-1"
+        />
+        <Select
+          size="sm"
+          variant="bordered"
+          aria-label={`Unidad de ${label}`}
+          selectedKeys={new Set([unit])}
+          onSelectionChange={(keys) => {
+            const u = Array.from(keys)[0] as TimeUnit | undefined;
+            if (u) onUnitChange(u);
+          }}
+          className="w-32 flex-shrink-0"
+        >
+          {UNIT_OPTIONS.map((opt) => (
+            <SelectItem key={opt.key}>{opt.label}</SelectItem>
+          ))}
+        </Select>
+      </div>
+      <p className="text-xs text-default-500">{description}</p>
+    </div>
   );
 }
