@@ -7,8 +7,10 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { SprintsFilters } from "./components/SprintsFilters";
 import { SprintsGantt } from "./components/SprintsGantt";
 import { SprintsModal } from "./components/SprintsModal";
+import { SprintsViewTabs } from "./components/SprintsViewTabs";
 import {
-  EMPTY_SPRINTS_FILTERS, type SprintsFiltersState,
+  EMPTY_SPRINTS_FILTERS, SPRINTS_VIEW_STATUSES,
+  type SprintsFiltersState, type SprintsView,
 } from "./types/filters";
 import type { SprintsModalView } from "./types/modalView";
 import { filtersFromUrl, filtersToUrl } from "./utils/serializeFilters";
@@ -36,6 +38,20 @@ export function SprintsPage() {
   const handleResetFilters = useCallback(() => {
     setSp(filtersToUrl(EMPTY_SPRINTS_FILTERS), { replace: true });
   }, [setSp]);
+
+  const handleChangeView = useCallback((next: SprintsView) => {
+    const current = filtersFromUrl(sp);
+    const allowed = SPRINTS_VIEW_STATUSES[next] as readonly string[];
+    // Si el status seleccionado no aplica a la nueva vista, se limpia
+    // (evita "filtro fantasma" que devuelve lista vacía sin feedback).
+    const nextStatus = current.status && allowed.includes(current.status)
+      ? current.status
+      : "";
+    setSp(
+      filtersToUrl({ ...current, view: next, status: nextStatus }),
+      { replace: true },
+    );
+  }, [setSp, sp]);
 
   // Crear sprint requiere MANAGE_SPRINT (o admin). El back hard-gatea —
   // acá solo escondemos el botón.
@@ -72,6 +88,12 @@ export function SprintsPage() {
               filters={filters}
               onPatch={handlePatchFilters}
               onReset={handleResetFilters}
+            />
+          </div>
+          <div className="flex-shrink-0">
+            <SprintsViewTabs
+              value={filters.view}
+              onChange={handleChangeView}
             />
           </div>
           <div className="flex-1 min-h-0">

@@ -1,6 +1,7 @@
 import { Button } from "@heroui/button";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import {
   memo, useCallback, useEffect, useMemo, useRef, useState,
 } from "react";
@@ -8,10 +9,12 @@ import {
   scopeTypeLabel, sprintStatusLabel,
 } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
-import type { SprintLite } from "../../../api/types";
+import type { SprintLite, Team } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
-import type { SprintsFiltersState } from "../types/filters";
+import {
+  SPRINTS_VIEW_STATUSES, type SprintsFiltersState,
+} from "../types/filters";
 import {
   autoGranularity, buildGanttRange, buildMonthBand, buildTicks,
   type GanttGranularity, type GanttRange,
@@ -19,11 +22,14 @@ import {
 } from "../utils/ganttScale";
 import { filtersToServerParams } from "../utils/serializeFilters";
 
-const LEFT_COL_WIDTH = 280;
+const LEFT_COL_WIDTH = 300;
 const ROW_HEIGHT = 36;
+const TEAM_HEADER_HEIGHT = 30;
 const HEADER_MONTH_HEIGHT = 22;
 const HEADER_TICK_HEIGHT = 26;
 const HEADER_TOTAL_HEIGHT = HEADER_MONTH_HEIGHT + HEADER_TICK_HEIGHT;
+const INDENT_PX = 16;
+const ROW_BASE_PADDING_PX = 8;
 
 const STATUS_DOT_COLOR: Record<string, string> = {
   active: "bg-success",
@@ -46,6 +52,25 @@ function barClass(status: string): string {
   return BAR_BG[status] ?? BAR_BG.closed;
 }
 
+interface SprintRow {
+  kind: "sprint";
+  sprint: SprintLite;
+  depth: number;
+  hasChildren: boolean;
+  isExpanded: boolean;
+  topPx: number;
+  heightPx: number;
+}
+interface TeamHeaderRow {
+  kind: "team_header";
+  teamSlug: string;
+  teamName: string;
+  count: number;
+  topPx: number;
+  heightPx: number;
+}
+type GanttRow = SprintRow | TeamHeaderRow;
+
 export interface SprintsGanttProps {
   filters: SprintsFiltersState;
   onSelectSprint: (sprintId: number) => void;
@@ -56,6 +81,16 @@ export function SprintsGantt({
 }: SprintsGanttProps) {
   const [granularity, setGranularity] =
     useState<GanttGranularity | "auto">("auto");
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+
+  const handleToggleExpand = useCallback((sprintId: number) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(sprintId)) next.delete(sprintId);
+      else next.add(sprintId);
+      return next;
+    });
+  }, []);
 
   const mineOnly = filters.mineOnly;
   const params = filtersToServerParams(filters);
@@ -75,9 +110,25 @@ export function SprintsGantt({
     staleTime: 60_000,
   });
 
+  // Catálogo de teams para mostrar el name (no solo el slug) en los headers.
+  const { data: teamsData } = useQuery({
+    queryKey: ["getListarTeamsPicker"],
+    queryFn: async () => (
+      await mcp.get<Team[]>("/api/management/teams")
+    ).data,
+    staleTime: 60_000,
+  });
+  const teamNameBySlug = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const t of (teamsData ?? []).filter(Boolean)) {
+      m.set(t.slug, t.name);
+    }
+    return m;
+  }, [teamsData]);
+
   const sprints: SprintLite[] = useMemo(() => {
     const raw = (data ?? []).filter(Boolean);
-    const filtered = !mineOnly ? raw : raw.filter((s) => {
+    let arr = !mineOnly ? raw : raw.filter((s) => {
       if (filters.status && s.status !== filters.status) return false;
       if (filters.scopeType && s.scope_type !== filters.scopeType) return false;
       if (filters.scopeId && s.scope_id !== filters.scopeId) return false;
@@ -85,7 +136,11 @@ export function SprintsGantt({
           && s.owner_team_role_slug !== filters.ownerTeamSlug) return false;
       return true;
     });
-    return [...filtered].sort((a, b) => {
+    // Filtro client-side autorizado: el endpoint acepta un único `status`,
+    // y la vista parte el dataset en {draft,active} vs {closed,cancelled}.
+    const allowed = new Set<string>(SPRINTS_VIEW_STATUSES[filters.view]);
+    arr = arr.filter((s) => allowed.has(s.status));
+    return [...arr].sort((a, b) => {
       const sa = new Date(a.starts_at).getTime();
       const sb = new Date(b.starts_at).getTime();
       if (Number.isFinite(sa) && Number.isFinite(sb) && sa !== sb) {
@@ -119,6 +174,90 @@ export function SprintsGantt({
   const ticks = useMemo(() => buildTicks(range), [range]);
   const todayLeft = useMemo(() => nowLeftPx(range), [range]);
   const todayVisible = todayLeft >= 0 && todayLeft <= range.totalWidthPx;
+
+  // Construcción del árbol: agrupamos los root sprints por owner_team y
+  // colgamos los hijos debajo del padre (si está expandido). Children con
+  // parent_sprint_id que apunta fuera del dataset visible se promueven a
+  // root para no perderlos.
+  const rows: GanttRow[] = useMemo(() => {
+    const byId = new Map<number, SprintLite>();
+    for (const s of sprints) byId.set(s.id, s);
+
+    const childrenByParent = new Map<number, SprintLite[]>();
+    const rootSprints: SprintLite[] = [];
+    for (const s of sprints) {
+      if (s.parent_sprint_id != null && byId.has(s.parent_sprint_id)) {
+        const list = childrenByParent.get(s.parent_sprint_id) ?? [];
+        list.push(s);
+        childrenByParent.set(s.parent_sprint_id, list);
+      } else {
+        rootSprints.push(s);
+      }
+    }
+
+    const sortByStart = (a: SprintLite, b: SprintLite) => {
+      const ta = new Date(a.starts_at).getTime();
+      const tb = new Date(b.starts_at).getTime();
+      if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) {
+        return ta - tb;
+      }
+      return a.id - b.id;
+    };
+
+    const groupedByTeam = new Map<string, SprintLite[]>();
+    for (const r of rootSprints) {
+      const slug = r.owner_team_role_slug || "—";
+      const list = groupedByTeam.get(slug) ?? [];
+      list.push(r);
+      groupedByTeam.set(slug, list);
+    }
+
+    const teamSlugs = [...groupedByTeam.keys()].sort((a, b) => {
+      const na = teamNameBySlug.get(a) ?? a;
+      const nb = teamNameBySlug.get(b) ?? b;
+      return na.localeCompare(nb, "es");
+    });
+
+    const acc: GanttRow[] = [];
+    let y = 0;
+
+    const pushSprintRecursive = (s: SprintLite, depth: number) => {
+      const children = childrenByParent.get(s.id) ?? [];
+      const hasChildren = children.length > 0;
+      const isExpanded = hasChildren && expanded.has(s.id);
+      acc.push({
+        kind: "sprint",
+        sprint: s,
+        depth,
+        hasChildren,
+        isExpanded,
+        topPx: y,
+        heightPx: ROW_HEIGHT,
+      });
+      y += ROW_HEIGHT;
+      if (isExpanded) {
+        for (const c of [...children].sort(sortByStart)) {
+          pushSprintRecursive(c, depth + 1);
+        }
+      }
+    };
+
+    for (const slug of teamSlugs) {
+      const roots = (groupedByTeam.get(slug) ?? []).slice().sort(sortByStart);
+      acc.push({
+        kind: "team_header",
+        teamSlug: slug,
+        teamName: teamNameBySlug.get(slug) ?? slug,
+        count: roots.length,
+        topPx: y,
+        heightPx: TEAM_HEADER_HEIGHT,
+      });
+      y += TEAM_HEADER_HEIGHT;
+      for (const r of roots) pushSprintRecursive(r, 0);
+    }
+
+    return acc;
+  }, [sprints, expanded, teamNameBySlug]);
 
   // Sync vertical scroll entre los dos paneles (izq fijo / der timeline).
   const leftScrollRef = useRef<HTMLDivElement>(null);
@@ -166,12 +305,15 @@ export function SprintsGantt({
     );
   }
 
-  const totalRowsHeight = sprints.length * ROW_HEIGHT;
+  const totalRowsHeight = rows.length === 0
+    ? 0
+    : rows[rows.length - 1].topPx + rows[rows.length - 1].heightPx;
+  const sprintCount = sprints.length;
 
   return (
     <div className="flex flex-col h-full border border-divider rounded-md bg-content1 overflow-hidden">
       <Toolbar
-        count={sprints.length}
+        count={sprintCount}
         granularity={granularity}
         resolved={resolvedGranularity}
         onGranularity={setGranularity}
@@ -196,12 +338,22 @@ export function SprintsGantt({
             onScroll={handleLeftScroll}
             className="flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
-            {sprints.map((s) => (
-              <SprintLeftCell
-                key={s.id}
-                sprint={s}
-                onSelect={onSelectSprint}
-              />
+            {rows.map((row) => (
+              row.kind === "team_header"
+                ? (
+                  <TeamHeaderLeftCell
+                    key={`team-${row.teamSlug}`}
+                    row={row}
+                  />
+                )
+                : (
+                  <SprintLeftCell
+                    key={`sprint-${row.sprint.id}`}
+                    row={row}
+                    onSelect={onSelectSprint}
+                    onToggleExpand={handleToggleExpand}
+                  />
+                )
             ))}
           </div>
         </div>
@@ -280,14 +432,22 @@ export function SprintsGantt({
                 />
               )}
 
-              {sprints.map((s, idx) => (
-                <SprintBarRow
-                  key={s.id}
-                  sprint={s}
-                  topPx={idx * ROW_HEIGHT}
-                  range={range}
-                  onSelect={onSelectSprint}
-                />
+              {rows.map((row) => (
+                row.kind === "team_header"
+                  ? (
+                    <TeamHeaderRightBand
+                      key={`team-band-${row.teamSlug}`}
+                      row={row}
+                    />
+                  )
+                  : (
+                    <SprintBarRow
+                      key={`bar-${row.sprint.id}`}
+                      row={row}
+                      range={range}
+                      onSelect={onSelectSprint}
+                    />
+                  )
               ))}
             </div>
           </div>
@@ -345,48 +505,109 @@ function Toolbar({
   );
 }
 
+interface TeamHeaderLeftCellProps {
+  row: TeamHeaderRow;
+}
+
+const TeamHeaderLeftCell = memo(function TeamHeaderLeftCell({
+  row,
+}: TeamHeaderLeftCellProps) {
+  return (
+    <div
+      className="w-full border-b border-divider/60 bg-default-100/60 px-3 flex items-center gap-2"
+      style={{ height: row.heightPx }}
+      title={`${row.teamName} · ${row.teamSlug}`}
+    >
+      <span className="text-xs font-semibold uppercase tracking-wide text-default-600 truncate">
+        {row.teamName}
+      </span>
+      <span className="text-[10px] text-default-500 flex-shrink-0">
+        ({row.count})
+      </span>
+    </div>
+  );
+});
+
+interface TeamHeaderRightBandProps {
+  row: TeamHeaderRow;
+}
+
+const TeamHeaderRightBand = memo(function TeamHeaderRightBand({
+  row,
+}: TeamHeaderRightBandProps) {
+  return (
+    <div
+      className="absolute left-0 right-0 bg-default-100/60 border-b border-divider/60 pointer-events-none"
+      style={{ top: row.topPx, height: row.heightPx }}
+    />
+  );
+});
+
 interface SprintLeftCellProps {
-  sprint: SprintLite;
+  row: SprintRow;
   onSelect: (id: number) => void;
+  onToggleExpand: (id: number) => void;
 }
 
 const SprintLeftCell = memo(function SprintLeftCell({
-  sprint, onSelect,
+  row, onSelect, onToggleExpand,
 }: SprintLeftCellProps) {
+  const { sprint, depth, hasChildren, isExpanded } = row;
+  const indentPx = ROW_BASE_PADDING_PX + depth * INDENT_PX;
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(sprint.id)}
-      className="w-full text-left border-b border-divider/40 hover:bg-default-100 px-3 flex items-center gap-2"
-      style={{ height: ROW_HEIGHT }}
+    <div
+      className="w-full border-b border-divider/40 hover:bg-default-100 flex items-center"
+      style={{ height: row.heightPx, paddingLeft: indentPx, paddingRight: 8 }}
       title={`${sprintStatusLabel(sprint.status)} · ${sprint.title}`}
     >
+      {hasChildren
+        ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleExpand(sprint.id);
+            }}
+            aria-label={isExpanded ? "Contraer sub-sprints" : "Expandir sub-sprints"}
+            aria-expanded={isExpanded}
+            className="w-5 h-5 flex items-center justify-center rounded text-default-500 hover:text-foreground hover:bg-default-200 flex-shrink-0"
+          >
+            {isExpanded
+              ? <ChevronDown size={14} />
+              : <ChevronRight size={14} />}
+          </button>
+        )
+        : <span className="w-5 h-5 flex-shrink-0" aria-hidden />}
       <span
-        className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${dotClass(sprint.status)}`}
+        className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ml-1 ${dotClass(sprint.status)}`}
         aria-label={sprintStatusLabel(sprint.status)}
       />
-      <div className="flex flex-col min-w-0 flex-1">
+      <button
+        type="button"
+        onClick={() => onSelect(sprint.id)}
+        className="flex flex-col min-w-0 flex-1 ml-2 text-left"
+      >
         <span className="text-xs font-medium text-foreground truncate">
           {sprint.title}
         </span>
         <span className="text-[10px] text-default-500 truncate">
           {scopeTypeLabel(sprint.scope_type)} · {sprint.owner_team_role_slug}
         </span>
-      </div>
-    </button>
+      </button>
+    </div>
   );
 });
 
 interface SprintBarRowProps {
-  sprint: SprintLite;
-  topPx: number;
+  row: SprintRow;
   range: GanttRange;
   onSelect: (id: number) => void;
 }
 
 const SprintBarRow = memo(function SprintBarRow({
-  sprint, topPx, range, onSelect,
+  row, range, onSelect,
 }: SprintBarRowProps) {
+  const { sprint, topPx, heightPx } = row;
   const leftPx = isoToLeftPx(sprint.starts_at, range);
   const widthPx = rangeWidthPx(sprint.starts_at, sprint.ends_at, range);
   const tooltipText =
@@ -398,7 +619,7 @@ const SprintBarRow = memo(function SprintBarRow({
   return (
     <div
       className="absolute left-0 right-0 border-b border-divider/40"
-      style={{ top: topPx, height: ROW_HEIGHT }}
+      style={{ top: topPx, height: heightPx }}
     >
       <button
         type="button"
@@ -413,7 +634,7 @@ const SprintBarRow = memo(function SprintBarRow({
           left: leftPx,
           width: widthPx,
           top: 6,
-          height: ROW_HEIGHT - 12,
+          height: heightPx - 12,
         }}
       />
     </div>
