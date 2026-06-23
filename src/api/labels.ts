@@ -94,6 +94,30 @@ export function noteStatusLabel(slug: string): string {
   return (NOTE_STATUS_LABELS as Record<string, string>)[slug] ?? slug;
 }
 
+// ---- Sprints: status labels + color ---------------------------------
+
+export const SPRINT_STATUS_VALUES = ["active", "closed", "cancelled"] as const;
+
+export const SPRINT_STATUS_LABELS: Record<string, string> = {
+  active: "Activos",
+  closed: "Cerrados",
+  cancelled: "Cancelados",
+};
+
+export function sprintStatusLabel(slug: string): string {
+  return SPRINT_STATUS_LABELS[slug] ?? slug;
+}
+
+export type SprintChipColor =
+  | "default" | "success" | "warning" | "danger" | "primary";
+
+export function sprintStatusColor(status: string): SprintChipColor {
+  if (status === "active") return "success";
+  if (status === "closed") return "default";
+  if (status === "cancelled") return "warning";
+  return "default";
+}
+
 // ---- Audit: action labels + color heuristic --------------------------
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {

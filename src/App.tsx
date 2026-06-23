@@ -4,12 +4,14 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { Layout } from "./components/Layout";
 import { AuditPage } from "./pages/Audit/AuditPage";
+import { CatalogPage } from "./pages/Catalog/CatalogPage";
 import { ConfigPage } from "./pages/Config/ConfigPage";
 import { DevsPage } from "./pages/Devs/DevsPage";
 import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
 import { PlansPage } from "./pages/Plans/PlansPage";
+import { SprintsPage } from "./pages/Sprints/SprintsPage";
 import { TeamsPage } from "./pages/Teams/TeamsPage";
 import { ThemeProvider } from "./lib/theme";
 
@@ -35,7 +37,9 @@ export function App() {
                   <Route path="/teams" element={<TeamsPage />} />
                   <Route path="/grants" element={<GrantsPage />} />
                   <Route path="/plans" element={<PlansPage />} />
+                  <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />
+                  <Route path="/catalog" element={<CatalogPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />
                   <Route path="/config" element={<ConfigPage />} />

@@ -117,6 +117,21 @@ export interface FrontendProjectLite {
   consumes: string[];
 }
 
+/** Item de la lista de consumers (FE projects que consumen un service).
+ *  Shape de `GET /api/management/services/{slug}/consumers`. */
+export interface ServiceConsumer {
+  slug: string;
+  name: string;
+  stack: string | null;
+}
+
+export interface ServiceConsumersResponse {
+  service_slug: string;
+  service_name: string;
+  total: number;
+  consumers: ServiceConsumer[];
+}
+
 // ---- Plans / Tasks / Bugs / Directives ------------------------------
 //
 // Endpoints `/api/management/plans*` del servicio mcp.
@@ -532,6 +547,18 @@ export interface SprintLite {
   closed_reason_md: string | null;
   created_at: string;
   closed_at: string | null;
+}
+
+/** Eventos del audit log propio del Sprint
+ *  (`GET /api/management/sprints/{slug_or_id}/events`). Schema libre del
+ *  `payload_json` per-kind — tratar como info opcional. */
+export interface SprintEvent {
+  id: number;
+  actor: PlanActor | null;
+  /** `created` / `closed` / `cancelled` / `updated` / `plan_linked` / etc. */
+  kind: string;
+  payload_json: unknown | null;
+  created_at: string;
 }
 
 // ---- Audit log ------------------------------------------------------
