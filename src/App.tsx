@@ -9,7 +9,7 @@ import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
 import { PlansPage } from "./pages/Plans/PlansPage";
-import { TeamsPage } from "./pages/TeamsPage";
+import { TeamsPage } from "./pages/Teams/TeamsPage";
 import { ThemeProvider } from "./lib/theme";
 
 const qc = new QueryClient({

@@ -3,10 +3,8 @@ import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { mcp } from "../../../api/managementClient";
-import type {
-  LlmUsageGlobal, MeResponse, WorkspaceResponse,
-} from "../../../api/types";
-import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import type { LlmUsageGlobal } from "../../../api/types";
+import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { WorkloadCard } from "../../Devs/components/cards/WorkloadCard";
 import { formatUsd } from "../utils/formatDuration";
 import { StatCard } from "./StatCard";
@@ -16,26 +14,9 @@ import { StatCard } from "./StatCard";
  *  admin/can_manage, el gasto global del gateway LLM. Para drill-downs
  *  específicos (por dev / por team / detalle LLM) están las otras tabs. */
 export function GeneralMetricsView() {
-  const { data: me } = useQuery({
-    queryKey: ["getWhoami"],
-    queryFn: async () => (
-      await mcp.get<MeResponse>("/api/management/me")
-    ).data,
-    staleTime: 60_000,
-  });
+  const { me, workspace: ws, isAdmin, canManage } = useWorkspace();
 
-  const {
-    data: ws, isLoading: wsLoading, error: wsError,
-  } = useQuery({
-    queryKey: ["getMeWorkspace"],
-    queryFn: async () => (
-      await mcp.get<WorkspaceResponse>("/api/management/me/workspace")
-    ).data,
-    // El back marca ttl_seconds=300; cacheamos acorde.
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const canSeeGlobalLlm = Boolean(me?.is_admin || me?.can_manage);
+  const canSeeGlobalLlm = isAdmin || canManage;
   const { data: llm } = useQuery({
     queryKey: ["getLlmUsageGlobal"],
     queryFn: async () => (
@@ -43,16 +24,6 @@ export function GeneralMetricsView() {
     ).data,
     enabled: canSeeGlobalLlm,
   });
-
-  if (wsLoading) return <Spinner size="sm" label="Cargando workspace…" />;
-  if (wsError) return <ApiErrorMessage error={wsError} />;
-  if (!ws) {
-    return (
-      <p className="text-default-500 text-sm">
-        No se pudo armar el workspace.
-      </p>
-    );
-  }
 
   const teamsCount = (ws.teams ?? []).length;
   const activeSprints = (ws.active_sprints ?? []).filter(Boolean);
@@ -109,9 +80,8 @@ export function GeneralMetricsView() {
       </Card>
 
       {/* Workload propio (mismo card que en Devs) */}
-      {me?.dev?.id ? (
-        <WorkloadCard devId={me.dev.id} />
-      ) : null}
+      <WorkloadCard devId={me.id} />
+
 
       {/* LLM global — gating por admin/can_manage para evitar 403 ruidoso */}
       {canSeeGlobalLlm && (

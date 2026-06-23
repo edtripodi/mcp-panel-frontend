@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { mcp } from "../../../api/managementClient";
-import type { LocalDev, MeResponse } from "../../../api/types";
+import type { LocalDev } from "../../../api/types";
+import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { EffectiveCapabilitiesCard } from "./cards/EffectiveCapabilitiesCard";
 import { GrantsCard } from "./cards/GrantsCard";
 import { IdentityCard } from "./cards/IdentityCard";
@@ -15,18 +14,11 @@ export interface DevDetailProps {
 /** Composición agnóstica del contenedor. Vive arriba como un modal aquí pero
  *  puede embeberse en una página completa sin cambios. */
 export function DevDetail({ dev }: DevDetailProps) {
-  const { data: me } = useQuery({
-    queryKey: ["getWhoami"],
-    queryFn: async () => (
-      await mcp.get<MeResponse>("/api/management/me")
-    ).data,
-    staleTime: 60_000,
-  });
-
-  const isSelf = me?.dev.id === dev.id;
+  const { me, isAdmin, canManage } = useWorkspace();
+  const isSelf = me.id === dev.id;
   // /devs/{id}/usage gatea por MANAGE_DEVS / admin. Si el caller no es admin
   // ni miembro tech_lead, esconder evita 403 ruidoso. El back hard-gatea igual.
-  const canSeeLlm = Boolean(me?.is_admin || me?.can_manage || isSelf);
+  const canSeeLlm = isAdmin || canManage || isSelf;
 
   return (
     <div className="space-y-4">

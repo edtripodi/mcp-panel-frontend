@@ -17,6 +17,7 @@ import { Plus, Power, PowerOff, Server, UserPlus } from "lucide-react";
 import { mcp } from "../../api/managementClient";
 import { HostAccount, LocalDev } from "../../api/types";
 import { SSOUsersPicker } from "../../components/SSOUsersPicker";
+import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { DevDetailModal } from "./components/DevDetailModal";
 
 const DEFAULT_HOST = "sbx19";
@@ -79,6 +80,8 @@ export function DevsPage() {
   });
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
+  const { has } = useWorkspace();
+  const canManageDevs = has("manage_devs");
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
@@ -90,15 +93,17 @@ export function DevsPage() {
             detalle (capabilities, memberships, grants, workload).
           </p>
         </div>
-        <Button
-          size="sm"
-          color="primary"
-          variant="flat"
-          startContent={<Plus size={16} />}
-          onPress={() => setKey("isAddOpen", true)}
-        >
-          Agregar dev
-        </Button>
+        {canManageDevs && (
+          <Button
+            size="sm"
+            color="primary"
+            variant="flat"
+            startContent={<Plus size={16} />}
+            onPress={() => setKey("isAddOpen", true)}
+          >
+            Agregar dev
+          </Button>
+        )}
       </header>
 
       <Card shadow="sm" className="flex-1 min-h-0">
@@ -140,6 +145,8 @@ function LocalDevsTable({
 }) {
   const qc = useQueryClient();
   const [hostDev, setHostDev] = useState<LocalDev | null>(null);
+  const { has } = useWorkspace();
+  const canManageDevs = has("manage_devs");
 
   const params = showDisabled ? {} : { enabled: "true" };
   const { data, isLoading, error } = useQuery({
@@ -273,35 +280,39 @@ function LocalDevsTable({
                     >
                       {hostChip(d.host_account).label}
                     </Chip>
-                    <Tooltip
-                      content="Gestionar cuenta de host (.19): crear/editar dev_user + clave pública"
-                      placement="left"
-                    >
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        radius="full"
-                        variant="light"
-                        onPress={() => setHostDev(d)}
-                        aria-label="Gestionar host"
+                    {canManageDevs && (
+                      <Tooltip
+                        content="Gestionar cuenta de host (.19): crear/editar dev_user + clave pública"
+                        placement="left"
                       >
-                        <Server size={15} />
-                      </Button>
-                    </Tooltip>
+                        <Button
+                          isIconOnly
+                          size="sm"
+                          radius="full"
+                          variant="light"
+                          onPress={() => setHostDev(d)}
+                          aria-label="Gestionar host"
+                        >
+                          <Server size={15} />
+                        </Button>
+                      </Tooltip>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell>
                   <div onClick={stopRowClick}>
-                    <ToggleEnableButton
-                      dev={d}
-                      isLoading={
-                        togglePatch.isPending &&
-                        togglePatch.variables?.devId === d.id
-                      }
-                      onToggle={() =>
-                        togglePatch.mutate({ devId: d.id, enabled: !d.is_enabled })
-                      }
-                    />
+                    {canManageDevs && (
+                      <ToggleEnableButton
+                        dev={d}
+                        isLoading={
+                          togglePatch.isPending &&
+                          togglePatch.variables?.devId === d.id
+                        }
+                        onToggle={() =>
+                          togglePatch.mutate({ devId: d.id, enabled: !d.is_enabled })
+                        }
+                      />
+                    )}
                   </div>
                 </TableCell>
               </TableRow>

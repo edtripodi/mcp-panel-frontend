@@ -1,11 +1,9 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
-import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { mcp } from "../../api/managementClient";
-import type { MeResponse } from "../../api/types";
+import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { GrantsFilters } from "./components/GrantsFilters";
 import { GrantsModal } from "./components/GrantsModal";
 import { GrantsTable } from "./components/GrantsTable";
@@ -41,14 +39,8 @@ export function GrantsPage() {
 
   // Para mostrar/ocultar el botón "Otorgar". El backend hard-gatea por
   // MANAGE_GRANTS — esto es solo UX.
-  const { data: me } = useQuery({
-    queryKey: ["getWhoami"],
-    queryFn: async () => (
-      await mcp.get<MeResponse>("/api/management/me")
-    ).data,
-    staleTime: 60_000,
-  });
-  const canCreate = Boolean(me?.is_admin || me?.can_manage);
+  const { has } = useWorkspace();
+  const canCreate = has("manage_grants");
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
