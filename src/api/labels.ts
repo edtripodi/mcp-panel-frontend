@@ -4,7 +4,7 @@
  *  data-driven. Acá sólo lo estático: scope_type, plan_status y plan_kind
  *  son enums fijos del modelo del MCP. */
 import type {
-  NoteStatus, PlanKind, PlanPriority, PlanStatus, ScopeType,
+  AuditAction, NoteStatus, PlanKind, PlanPriority, PlanStatus, ScopeType,
 } from "./types";
 
 export interface ScopeTypeLabel {
@@ -92,4 +92,44 @@ export const NOTE_STATUS_LABELS: Record<NoteStatus, string> = {
 
 export function noteStatusLabel(slug: string): string {
   return (NOTE_STATUS_LABELS as Record<string, string>)[slug] ?? slug;
+}
+
+// ---- Audit: action labels + color heuristic --------------------------
+
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  create_team_role: "Crear team",
+  update_team_role: "Editar team",
+  delete_team_role: "Borrar team",
+  add_member: "Agregar miembro",
+  remove_member: "Quitar miembro",
+  bulk_add_members: "Alta masiva de miembros",
+  grant_capability: "Otorgar capability",
+  revoke_grant: "Revocar grant",
+  claim_task: "Claim de task",
+};
+
+export function auditActionLabel(slug: string): string {
+  return (AUDIT_ACTION_LABELS as Record<string, string>)[slug] ?? slug;
+}
+
+export type AuditChipColor =
+  | "default" | "success" | "warning" | "danger" | "primary";
+
+/** Categoría visual del action — heurística por prefijo para que actions
+ *  futuras del back caigan en una familia razonable sin tocar el FE. */
+export function auditActionColor(action: string): AuditChipColor {
+  if (
+    action.startsWith("delete_") ||
+    action.startsWith("remove_") ||
+    action === "revoke_grant"
+  ) return "danger";
+  if (
+    action.startsWith("create_") ||
+    action.startsWith("add_") ||
+    action.startsWith("bulk_add_") ||
+    action === "grant_capability"
+  ) return "success";
+  if (action.startsWith("update_")) return "warning";
+  if (action === "claim_task") return "primary";
+  return "default";
 }

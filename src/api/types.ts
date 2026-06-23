@@ -533,3 +533,45 @@ export interface SprintLite {
   created_at: string;
   closed_at: string | null;
 }
+
+// ---- Audit log ------------------------------------------------------
+//
+// Acciones administrativas que NO viven en PlanEvent. Endpoint
+// `GET /api/management/audit` (admin / MANAGE_DEVS / MANAGE_TEAMS).
+// Paginación cursor-based id-descendente; `payload_json` schema libre.
+
+export const AUDIT_ACTION_VALUES = [
+  "create_team_role",
+  "update_team_role",
+  "delete_team_role",
+  "add_member",
+  "remove_member",
+  "bulk_add_members",
+  "grant_capability",
+  "revoke_grant",
+  "claim_task",
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTION_VALUES)[number];
+
+export interface AuditEntry {
+  id: number;
+  /** Algunos eventos legacy pueden no resolver el actor (dev borrado). */
+  actor: PlanActor | null;
+  /** Catálogo abierto: tratamos strings desconocidos como válidos. */
+  action: AuditAction | string;
+  /** Tipo del objeto afectado (membership, team_role, grant, plan, etc.). */
+  target_type: string;
+  /** ID stringified del objeto afectado. */
+  target_id: string;
+  /** Per-action; schema NO estable, tratar como info opcional. */
+  payload_json: unknown | null;
+  created_at: string;
+}
+
+export interface AuditPage {
+  items: AuditEntry[];
+  /** ID del último item devuelto — el back acepta `?cursor=<id>` para la
+   *  página siguiente (orden id-desc). null = no hay más. */
+  next_cursor: string | null;
+}

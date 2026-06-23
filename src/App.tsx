@@ -3,11 +3,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { Layout } from "./components/Layout";
+import { AuditPage } from "./pages/Audit/AuditPage";
 import { DevsPage } from "./pages/Devs/DevsPage";
 import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
-import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { PlansPage } from "./pages/Plans/PlansPage";
 import { TeamsPage } from "./pages/TeamsPage";
 import { ThemeProvider } from "./lib/theme";
@@ -35,7 +35,7 @@ export function App() {
                   <Route path="/grants" element={<GrantsPage />} />
                   <Route path="/plans" element={<PlansPage />} />
                   <Route path="/notes" element={<NotesPage />} />
-                  <Route path="/audit" element={<PlaceholderPage title="Audit" />} />
+                  <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />
                 </Route>
               </Routes>

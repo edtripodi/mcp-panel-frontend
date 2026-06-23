@@ -5,7 +5,18 @@ import { Divider } from "@heroui/divider";
 import { Spinner } from "@heroui/spinner";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { Moon, Sun } from "lucide-react";
+import {
+  BarChart3,
+  ClipboardList,
+  KeyRound,
+  Moon,
+  ScrollText,
+  StickyNote,
+  Sun,
+  User,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { mcp } from "../api/managementClient";
 import { clearTokens, redirectToLogin } from "../auth/authClient";
@@ -26,14 +37,21 @@ interface MeResponse {
   memberships_count: number;
 }
 
-const NAV = [
-  { to: "/devs", label: "Devs", icon: "👤" },
-  { to: "/teams", label: "Teams", icon: "👥", adminOnly: true },
-  { to: "/grants", label: "Grants", icon: "🔑" },
-  { to: "/plans", label: "Plans", icon: "📋" },
-  { to: "/notes", label: "Notes", icon: "📝" },
-  { to: "/audit", label: "Audit", icon: "🔍", adminOnly: true },
-  { to: "/metrics", label: "Metrics", icon: "📊" },
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  adminOnly?: boolean;
+}
+
+const NAV: NavItem[] = [
+  { to: "/devs", label: "Devs", icon: User },
+  { to: "/teams", label: "Teams", icon: Users, adminOnly: true },
+  { to: "/grants", label: "Grants", icon: KeyRound },
+  { to: "/plans", label: "Plans", icon: ClipboardList },
+  { to: "/notes", label: "Notes", icon: StickyNote },
+  { to: "/audit", label: "Audit", icon: ScrollText },
+  { to: "/metrics", label: "Metrics", icon: BarChart3 },
 ];
 
 export function Layout() {
@@ -98,22 +116,25 @@ export function Layout() {
         </div>
         <Divider />
         <nav className="flex-1 p-2 space-y-1 overflow-auto">
-          {visibleNav.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
-                  isActive
-                    ? "bg-primary-100 text-primary font-medium"
-                    : "text-default-600 hover:bg-default-100"
-                }`
-              }
-            >
-              <span className="text-base">{n.icon}</span>
-              {n.label}
-            </NavLink>
-          ))}
+          {visibleNav.map((n) => {
+            const Icon = n.icon;
+            return (
+              <NavLink
+                key={n.to}
+                to={n.to}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
+                    isActive
+                      ? "bg-primary-100 text-primary font-medium"
+                      : "text-default-600 hover:bg-default-100"
+                  }`
+                }
+              >
+                <Icon size={16} />
+                {n.label}
+              </NavLink>
+            );
+          })}
         </nav>
         <Divider />
         {me?.dev && (
