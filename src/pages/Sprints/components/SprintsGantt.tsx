@@ -10,7 +10,7 @@ import {
 import { mcp } from "../../../api/managementClient";
 import type { SprintLite } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
-import { formatDate } from "../../Plans/utils/formatDateTime";
+import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import type { SprintsFiltersState } from "../types/filters";
 import {
   autoGranularity, buildGanttRange, buildMonthBand, buildTicks,
@@ -391,7 +391,8 @@ const SprintBarRow = memo(function SprintBarRow({
   const widthPx = rangeWidthPx(sprint.starts_at, sprint.ends_at, range);
   const tooltipText =
     `${sprint.title}\n` +
-    `${formatDate(sprint.starts_at)} → ${formatDate(sprint.ends_at)}\n` +
+    `Inicio: ${formatDateTime(sprint.starts_at)}\n` +
+    `Fin: ${formatDateTime(sprint.ends_at)}\n` +
     `${scopeTypeLabel(sprint.scope_type)}: ${sprint.scope_id}\n` +
     `#${sprint.id} · ${sprint.slug}`;
   return (
@@ -403,8 +404,9 @@ const SprintBarRow = memo(function SprintBarRow({
         type="button"
         onClick={() => onSelect(sprint.id)}
         title={tooltipText}
+        aria-label={tooltipText}
         className={
-          "absolute rounded-md border shadow-sm flex items-center px-2 text-[11px] font-medium truncate hover:brightness-110 " +
+          "absolute rounded-md border shadow-sm hover:brightness-110 " +
           barClass(sprint.status)
         }
         style={{
@@ -413,9 +415,7 @@ const SprintBarRow = memo(function SprintBarRow({
           top: 6,
           height: ROW_HEIGHT - 12,
         }}
-      >
-        <span className="truncate">{sprint.title}</span>
-      </button>
+      />
     </div>
   );
 });
