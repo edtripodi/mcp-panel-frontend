@@ -145,174 +145,165 @@ export function TimeConfigSection() {
           <ApiErrorMessage error={error} />
         ) : !form || !data ? null : (
           <>
-            <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-start">
-              {/* Workflow 1: master switch + visibility */}
-              <Field
-                label="Tracking habilitado"
-                description="Si está apagado, el CLI no envía heartbeats."
-                className="col-span-4 md:col-span-4 xl:col-span-5"
-              >
-                <div className="flex items-center gap-3 h-10 px-3 rounded-medium border-2 border-default-200 hover:border-default-400 transition">
-                  <Switch
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 md:gap-5 xl:gap-6 items-start">
+              {/* Columna izquierda — parámetros operacionales */}
+              <div className="flex flex-col gap-4">
+                <Field
+                  label="Tracking habilitado"
+                  description="Si está apagado, el CLI no envía heartbeats."
+                >
+                  <div className="flex items-center gap-3 h-10 px-3 rounded-medium border-2 border-default-200 hover:border-default-400 transition">
+                    <Switch
+                      size="sm"
+                      isSelected={form.enabled}
+                      onValueChange={(v) => patchKey("enabled", v)}
+                    />
+                    <span className="text-sm text-foreground">
+                      {form.enabled ? "Activo" : "Apagado"}
+                    </span>
+                  </div>
+                </Field>
+                <Field
+                  label="Visibilidad"
+                  description="Quién puede ver tu agregado."
+                >
+                  <Select
                     size="sm"
-                    isSelected={form.enabled}
-                    onValueChange={(v) => patchKey("enabled", v)}
-                  />
-                  <span className="text-sm text-foreground">
-                    {form.enabled ? "Activo" : "Apagado"}
-                  </span>
-                </div>
-              </Field>
-              <Field
-                label="Visibilidad"
-                description="Quién puede ver tu agregado."
-                className="col-span-4 md:col-span-4 xl:col-span-7"
-              >
-                <Select
-                  size="sm"
-                  variant="bordered"
-                  aria-label="Visibilidad"
-                  selectedKeys={new Set([form.visibility])}
-                  onSelectionChange={(keys) => {
-                    const v = Array.from(keys)[0] as TimeWatchVisibility;
-                    patchKey("visibility", v);
-                  }}
-                >
-                  <SelectItem key="self">Solo yo (self)</SelectItem>
-                  <SelectItem key="team">Mi team</SelectItem>
-                  <SelectItem key="org">Toda la org</SelectItem>
-                </Select>
-              </Field>
-
-              {/* Workflow 2: política operacional (idle + cap) */}
-              <DurationInput
-                label="Umbral de inactividad"
-                description="Tras cuánto sin actividad se cierra una sesión."
-                value={form.idleValue}
-                unit={form.idleUnit}
-                onValueChange={(v) => patchKey("idleValue", v)}
-                onUnitChange={(u) => patchKey("idleUnit", u)}
-                className="col-span-4 md:col-span-4 xl:col-span-6"
-              />
-              <DurationInput
-                label="Tope diario"
-                description="Máximo de tiempo activo a registrar por día."
-                value={form.capValue}
-                unit={form.capUnit}
-                onValueChange={(v) => patchKey("capValue", v)}
-                onUnitChange={(u) => patchKey("capUnit", u)}
-                className="col-span-4 md:col-span-4 xl:col-span-6"
-              />
-
-              {/* Workflow 3: pausa temporal opcional */}
-              <Field
-                label="Pausar hasta"
-                description={
-                  data.pause_until
-                    ? "El tracking está pausado hasta este momento."
-                    : "Si no se setea, el tracking corre sin pausa."
-                }
-                className="col-span-4 md:col-span-6 xl:col-span-9"
-              >
-                <DatePicker
-                  size="sm"
-                  variant="bordered"
-                  aria-label="Pausar hasta"
-                  granularity="minute"
-                  hourCycle={24}
-                  value={form.pauseUntil}
-                  onChange={(v) => patchKey("pauseUntil", v)}
+                    variant="bordered"
+                    aria-label="Visibilidad"
+                    selectedKeys={new Set([form.visibility])}
+                    onSelectionChange={(keys) => {
+                      const v = Array.from(keys)[0] as TimeWatchVisibility;
+                      patchKey("visibility", v);
+                    }}
+                  >
+                    <SelectItem key="self">Solo yo (self)</SelectItem>
+                    <SelectItem key="team">Mi team</SelectItem>
+                    <SelectItem key="org">Toda la org</SelectItem>
+                  </Select>
+                </Field>
+                <DurationInput
+                  label="Umbral de inactividad"
+                  description="Tras cuánto sin actividad se cierra una sesión."
+                  value={form.idleValue}
+                  unit={form.idleUnit}
+                  onValueChange={(v) => patchKey("idleValue", v)}
+                  onUnitChange={(u) => patchKey("idleUnit", u)}
                 />
-              </Field>
-              <div className="col-span-4 md:col-span-2 xl:col-span-3 flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-transparent select-none">
-                  &nbsp;
-                </span>
-                <Button
-                  size="sm"
-                  variant="flat"
-                  color="warning"
-                  isDisabled={!data.pause_until}
-                  onPress={handleResumeNow}
-                  className="h-10 w-full"
+                <DurationInput
+                  label="Tope diario"
+                  description="Máximo de tiempo activo a registrar por día."
+                  value={form.capValue}
+                  unit={form.capUnit}
+                  onValueChange={(v) => patchKey("capValue", v)}
+                  onUnitChange={(u) => patchKey("capUnit", u)}
+                />
+              </div>
+
+              {/* Columna derecha — pausa + info read-only */}
+              <div className="flex flex-col gap-4">
+                <Field
+                  label="Pausar hasta"
+                  description={
+                    data.pause_until
+                      ? "El tracking está pausado hasta este momento."
+                      : "Si no se setea, el tracking corre sin pausa."
+                  }
                 >
-                  Reanudar ahora
-                </Button>
+                  <div className="flex items-stretch gap-2">
+                    <DatePicker
+                      size="sm"
+                      variant="bordered"
+                      aria-label="Pausar hasta"
+                      granularity="minute"
+                      hourCycle={24}
+                      value={form.pauseUntil}
+                      onChange={(v) => patchKey("pauseUntil", v)}
+                      className="flex-1"
+                    />
+                    <Button
+                      size="sm"
+                      variant="flat"
+                      color="warning"
+                      isDisabled={!data.pause_until}
+                      onPress={handleResumeNow}
+                      className="h-10 flex-shrink-0"
+                    >
+                      Reanudar ahora
+                    </Button>
+                  </div>
+                </Field>
+
+                <section className="flex flex-col gap-2">
+                  <p className="text-sm font-medium text-foreground">
+                    Sources permitidas
+                  </p>
+                  {data.sources_allowed.length === 0 ? (
+                    <p className="text-default-500 text-sm">
+                      Ninguna source habilitada. El CLI no puede appendear.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {data.sources_allowed.filter(Boolean).map((s) => (
+                        <Chip key={s} size="sm" variant="flat">{s}</Chip>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="flex flex-col gap-2">
+                  <p className="text-sm font-medium text-foreground">
+                    Overrides por scope
+                  </p>
+                  <p className="text-xs text-default-500">
+                    Permiten apagar el tracking en un service/FE específico
+                    sin tocar el master switch. Edit todavía no implementado
+                    en el panel — usá `mcp_time scope` desde el CLI.
+                  </p>
+                  {data.scope_overrides.length === 0 ? (
+                    <p className="text-default-500 text-sm">
+                      Sin overrides configurados.
+                    </p>
+                  ) : (
+                    <Table
+                      aria-label="Scope overrides"
+                      removeWrapper
+                      classNames={{
+                        th: "text-left bg-default-100 text-default-700 font-semibold "
+                          + "uppercase text-xs tracking-wide",
+                        td: "text-left py-2",
+                        tr: "border-b border-default-200 last:border-b-0",
+                      }}
+                    >
+                      <TableHeader>
+                        <TableColumn>Scope</TableColumn>
+                        <TableColumn>Estado</TableColumn>
+                      </TableHeader>
+                      <TableBody>
+                        {data.scope_overrides.filter(Boolean).map((o, i) => (
+                          <TableRow key={`${o.scope_type}:${o.scope_id}:${i}`}>
+                            <TableCell>
+                              <code className="text-xs text-foreground">
+                                {o.scope_type}:{o.scope_id}
+                              </code>
+                            </TableCell>
+                            <TableCell>
+                              <Chip
+                                size="sm"
+                                variant="flat"
+                                color={o.enabled ? "success" : "default"}
+                              >
+                                {o.enabled ? "habilitado" : "deshabilitado"}
+                              </Chip>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </section>
               </div>
             </div>
-
-            <Divider />
-
-            <section className="flex flex-col gap-2">
-              <p className="text-xs font-semibold text-default-500 uppercase tracking-wide">
-                Sources permitidas
-              </p>
-              {data.sources_allowed.length === 0 ? (
-                <p className="text-default-500 text-sm">
-                  Ninguna source habilitada. El CLI no puede appendear.
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-1">
-                  {data.sources_allowed.filter(Boolean).map((s) => (
-                    <Chip key={s} size="sm" variant="flat">{s}</Chip>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <Divider />
-
-            <section className="flex flex-col gap-2">
-              <p className="text-xs font-semibold text-default-500 uppercase tracking-wide">
-                Overrides por scope
-              </p>
-              <p className="text-xs text-default-500">
-                Permiten apagar el tracking en un service/FE específico sin
-                tocar el master switch. Edit todavía no implementado en el
-                panel — usá `mcp_time scope` desde el CLI.
-              </p>
-              {data.scope_overrides.length === 0 ? (
-                <p className="text-default-500 text-sm">
-                  Sin overrides configurados.
-                </p>
-              ) : (
-                <Table
-                  aria-label="Scope overrides"
-                  removeWrapper
-                  classNames={{
-                    th: "text-left bg-default-100 text-default-700 font-semibold "
-                      + "uppercase text-xs tracking-wide",
-                    td: "text-left py-2",
-                    tr: "border-b border-default-200 last:border-b-0",
-                  }}
-                >
-                  <TableHeader>
-                    <TableColumn>Scope</TableColumn>
-                    <TableColumn>Estado</TableColumn>
-                  </TableHeader>
-                  <TableBody>
-                    {data.scope_overrides.filter(Boolean).map((o, i) => (
-                      <TableRow key={`${o.scope_type}:${o.scope_id}:${i}`}>
-                        <TableCell>
-                          <code className="text-xs text-foreground">
-                            {o.scope_type}:{o.scope_id}
-                          </code>
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            size="sm"
-                            variant="flat"
-                            color={o.enabled ? "success" : "default"}
-                          >
-                            {o.enabled ? "habilitado" : "deshabilitado"}
-                          </Chip>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </section>
 
             <Divider />
 
