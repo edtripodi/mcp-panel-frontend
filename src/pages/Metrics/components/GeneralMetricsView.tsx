@@ -14,9 +14,9 @@ import { StatCard } from "./StatCard";
  *  admin/can_manage, el gasto global del gateway LLM. Para drill-downs
  *  específicos (por dev / por team / detalle LLM) están las otras tabs. */
 export function GeneralMetricsView() {
-  const { me, workspace: ws, isAdmin, canManage } = useWorkspace();
+  const { me, workspace: ws, has } = useWorkspace();
 
-  const canSeeGlobalLlm = isAdmin || canManage;
+  const canSeeGlobalLlm = has("manage_devs") || has("manage_teams");
   const { data: llm } = useQuery({
     queryKey: ["getLlmUsageGlobal"],
     queryFn: async () => (

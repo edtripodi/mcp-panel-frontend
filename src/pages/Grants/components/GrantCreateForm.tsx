@@ -15,6 +15,7 @@ import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectCapability } from "../../../components/SelectCapability";
 import { SelectScope } from "../../../components/SelectScope";
+import { useWorkspace, type ScopeRef } from "../../../contexts/WorkspaceContext";
 
 interface FormState {
   devEmail: string;
@@ -64,12 +65,28 @@ export function GrantCreateForm({
     },
   });
 
+  // El servidor hard-gatea con MANAGE_GRANTS sobre el scope destino.
+  // Acá replicamos el check para feedback inmediato + esconder submit.
+  const { has } = useWorkspace();
+  const scopeRef: ScopeRef | null = (() => {
+    if (form.scopeType === "global") return { type: "global" };
+    if (form.scopeType === "service" && form.scopeId) {
+      return { type: "service", id: form.scopeId };
+    }
+    if (form.scopeType === "frontend_project" && form.scopeId) {
+      return { type: "frontend_project", id: form.scopeId };
+    }
+    return null;
+  })();
+  const canGrantHere = scopeRef ? has("manage_grants", scopeRef) : true;
+
   const valid =
     form.devEmail !== "" &&
     form.capability !== "" &&
     form.scopeType !== "" &&
     (form.scopeType === "global" || form.scopeId !== "") &&
-    (form.permanent || form.expiresDate !== "");
+    (form.permanent || form.expiresDate !== "") &&
+    canGrantHere;
 
   const handleSubmit = () => {
     if (!valid) return;
@@ -149,6 +166,12 @@ export function GrantCreateForm({
             />
           )}
         </div>
+        {scopeRef && !canGrantHere && (
+          <p className="text-xs text-danger">
+            No tenés <code>manage_grants</code> sobre este scope. Pedile a un
+            admin o al tech_lead del scope que te otorgue la capability.
+          </p>
+        )}
         {create.isError && <ApiErrorMessage error={create.error} />}
       </ModalBody>
       <ModalFooter>

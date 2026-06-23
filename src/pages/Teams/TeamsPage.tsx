@@ -3,6 +3,7 @@ import { Card, CardBody } from "@heroui/card";
 import { Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { TeamsFilters } from "./components/TeamsFilters";
 import { TeamsModal } from "./components/TeamsModal";
 import { TeamsTable } from "./components/TeamsTable";
@@ -36,6 +37,9 @@ export function TeamsPage() {
     setSp(filtersToUrl(EMPTY_TEAMS_FILTERS), { replace: true });
   }, [setSp]);
 
+  const { has } = useWorkspace();
+  const canManageTeams = has("manage_teams");
+
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
@@ -46,15 +50,17 @@ export function TeamsPage() {
             en Configuración.
           </p>
         </div>
-        <Button
-          size="sm"
-          color="primary"
-          variant="flat"
-          startContent={<Plus size={16} />}
-          onPress={() => setKey("modalView", { kind: "create" })}
-        >
-          Crear team
-        </Button>
+        {canManageTeams && (
+          <Button
+            size="sm"
+            color="primary"
+            variant="flat"
+            startContent={<Plus size={16} />}
+            onPress={() => setKey("modalView", { kind: "create" })}
+          >
+            Crear team
+          </Button>
+        )}
       </header>
 
       <Card shadow="sm" className="flex-1 min-h-0">

@@ -14,11 +14,11 @@ export interface DevDetailProps {
 /** Composición agnóstica del contenedor. Vive arriba como un modal aquí pero
  *  puede embeberse en una página completa sin cambios. */
 export function DevDetail({ dev }: DevDetailProps) {
-  const { me, isAdmin, canManage } = useWorkspace();
+  const { me, has } = useWorkspace();
   const isSelf = me.id === dev.id;
   // /devs/{id}/usage gatea por MANAGE_DEVS / admin. Si el caller no es admin
-  // ni miembro tech_lead, esconder evita 403 ruidoso. El back hard-gatea igual.
-  const canSeeLlm = isAdmin || canManage || isSelf;
+  // ni tiene manage_devs, esconder evita 403 ruidoso. El back hard-gatea igual.
+  const canSeeLlm = isSelf || has("manage_devs");
 
   return (
     <div className="space-y-4">
