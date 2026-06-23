@@ -7,7 +7,7 @@ import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { TimesheetResponse } from "../../../api/types";
@@ -34,6 +34,68 @@ function weekday(dateIso: string): string {
   });
 }
 
+// ---- ISO week helpers ------------------------------------------------
+//
+// El backend espera/devuelve `week_iso` como "YYYY-WNN" (ISO 8601). Para
+// navegar back/forward calculamos el lunes de la semana ISO actual, le
+// sumamos delta*7 días y volvemos a formatear. La aritmética es en UTC
+// para evitar saltos por DST.
+
+interface IsoWeek {
+  year: number;
+  week: number;
+}
+
+function parseIsoWeek(s: string): IsoWeek | null {
+  const m = s.match(/^(\d{4})-W(\d{2})$/);
+  if (!m) return null;
+  return { year: Number(m[1]), week: Number(m[2]) };
+}
+
+function formatIsoWeek(year: number, week: number): string {
+  return `${year}-W${week.toString().padStart(2, "0")}`;
+}
+
+/** Devuelve la fecha UTC del lunes de la semana ISO (year, week). */
+function mondayOfIsoWeek({ year, week }: IsoWeek): Date {
+  // Algoritmo: el jueves de la semana 1 del año ISO está en la misma
+  // semana que el 4 de enero. Sacamos ese jueves y retrocedemos al lunes.
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const dow = jan4.getUTCDay() || 7;
+  const week1Monday = new Date(jan4);
+  week1Monday.setUTCDate(jan4.getUTCDate() - (dow - 1));
+  const target = new Date(week1Monday);
+  target.setUTCDate(week1Monday.getUTCDate() + (week - 1) * 7);
+  return target;
+}
+
+function isoWeekOfDate(date: Date): IsoWeek {
+  const d = new Date(Date.UTC(
+    date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
+  ));
+  const dow = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dow);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(
+    ((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
+  );
+  return { year: d.getUTCFullYear(), week };
+}
+
+function currentIsoWeek(): string {
+  const { year, week } = isoWeekOfDate(new Date());
+  return formatIsoWeek(year, week);
+}
+
+function shiftIsoWeek(isoWeek: string, deltaWeeks: number): string {
+  const parsed = parseIsoWeek(isoWeek);
+  if (!parsed) return isoWeek;
+  const monday = mondayOfIsoWeek(parsed);
+  monday.setUTCDate(monday.getUTCDate() + deltaWeeks * 7);
+  const next = isoWeekOfDate(monday);
+  return formatIsoWeek(next.year, next.week);
+}
+
 export function TimesheetSection() {
   const { me, isAdmin } = useWorkspace();
   const qc = useQueryClient();
@@ -45,44 +107,86 @@ export function TimesheetSection() {
     parsedOverride !== null && Number.isFinite(parsedOverride) && parsedOverride > 0;
   const targetId = validOverride ? parsedOverride! : me.id;
 
+  // Semana ISO seleccionada (default: actual). El user navega ←/→ y la
+  // query se refetcha contra el param `week_iso` del backend.
+  const [selectedWeek, setSelectedWeek] = useState<string>(() => currentIsoWeek());
+  const isCurrentWeek = selectedWeek === currentIsoWeek();
+
   const { data, isLoading, error } = useQuery({
-    queryKey: ["getTimesheet", targetId],
+    queryKey: ["getTimesheet", targetId, selectedWeek],
     queryFn: async () => (
       await mcp.get<TimesheetResponse>(
         `/api/management/metrics/devs/${targetId}/timesheet`,
+        // Param `week` (no `week_iso` ni `week_offset` — verificados
+        // contra el backend). Formato "YYYY-WNN" ISO 8601.
+        { params: { week: selectedWeek } },
       )
     ).data,
     staleTime: 30_000,
   });
 
   const handleRefresh = () =>
-    qc.invalidateQueries({ queryKey: ["getTimesheet", targetId] });
+    qc.invalidateQueries({
+      queryKey: ["getTimesheet", targetId, selectedWeek],
+    });
+  const handleShiftWeek = (delta: number) =>
+    setSelectedWeek((curr) => shiftIsoWeek(curr, delta));
+  const handleResetWeek = () => setSelectedWeek(currentIsoWeek());
 
   const byDay = (data?.by_day ?? []).filter(Boolean);
 
   return (
     <Card shadow="sm">
-      <CardHeader className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1 flex-1 min-w-0">
           <h2 className="text-base font-semibold text-foreground">
-            Esta semana{data?.week_iso ? ` · ${data.week_iso}` : ""}
+            Timesheet semanal{data?.week_iso ? ` · ${data.week_iso}` : ` · ${selectedWeek}`}
           </h2>
           <p className="text-xs text-default-500">
-            Timesheet semanal agregado (Lun-Dom). Self por default;{" "}
+            Agregado por día (Lun-Dom). Self por default;{" "}
             {isAdmin
               ? "como admin podés inspeccionar otros devs."
               : "no tenés caps para ver otros devs."}
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="light"
-          isIconOnly
-          aria-label="Refrescar"
-          onPress={handleRefresh}
-        >
-          <RefreshCw size={14} />
-        </Button>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <Button
+            size="sm"
+            variant="light"
+            isIconOnly
+            aria-label="Semana anterior"
+            onPress={() => handleShiftWeek(-1)}
+          >
+            <ChevronLeft size={16} />
+          </Button>
+          <Button
+            size="sm"
+            variant="light"
+            isDisabled={isCurrentWeek}
+            onPress={handleResetWeek}
+          >
+            Hoy
+          </Button>
+          <Button
+            size="sm"
+            variant="light"
+            isIconOnly
+            aria-label="Semana siguiente"
+            isDisabled={isCurrentWeek}
+            onPress={() => handleShiftWeek(1)}
+          >
+            <ChevronRight size={16} />
+          </Button>
+          <Button
+            size="sm"
+            variant="light"
+            isIconOnly
+            aria-label="Refrescar"
+            onPress={handleRefresh}
+          >
+            <RefreshCw size={14} />
+          </Button>
+        </div>
       </CardHeader>
       <CardBody className="gap-4">
         {isAdmin && (
