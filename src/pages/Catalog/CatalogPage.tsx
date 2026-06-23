@@ -1,5 +1,5 @@
 import { Card, CardBody } from "@heroui/card";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { CatalogFilters } from "./components/CatalogFilters";
 import { CatalogModal } from "./components/CatalogModal";
@@ -41,6 +41,22 @@ export function CatalogPage() {
     setKey("modalView", { kind: "service", slug });
   const openFrontend = (slug: string) =>
     setKey("modalView", { kind: "frontend_project", slug });
+
+  // Deep-link desde el SearchPalette: `?open=<slug>` combinado con el `kind`
+  // actual abre el detail correspondiente y consume el param para que el
+  // estado de la URL quede limpio (los filtros siguen reflejándose).
+  useEffect(() => {
+    const openSlug = sp.get("open");
+    if (!openSlug) return;
+    if (filters.kind === "service") openService(openSlug);
+    else openFrontend(openSlug);
+    const next = new URLSearchParams(sp);
+    next.delete("open");
+    setSp(next, { replace: true });
+    // openService/openFrontend son estables (cierre sobre setState); el
+    // efecto se dispara solo cuando llega un `open` nuevo en la URL.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sp]);
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">

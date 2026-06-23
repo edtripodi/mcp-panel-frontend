@@ -132,6 +132,23 @@ export interface ServiceConsumersResponse {
   consumers: ServiceConsumer[];
 }
 
+/** Item de respuesta de `GET /api/management/search` (full-text del catálogo
+ *  + workflows). El backend no tiene doc — shape espejado del tool
+ *  `search_catalog`. Los kinds posibles son los del catálogo
+ *  (service_doc / app_doc / view_container_doc / endpoint_doc /
+ *  frontend_project_doc / workflow). */
+export interface SearchHit {
+  kind: string;
+  ref: string;
+  scope_type: string;
+  scope_id: string;
+  title: string;
+  snippet: string;
+  score: number;
+  /** Hint legible del tool MCP recomendado para abrir el item ("get_service_doc(...)" etc.) */
+  target_url_hint: string;
+}
+
 // ---- Plans / Tasks / Bugs / Directives ------------------------------
 //
 // Endpoints `/api/management/plans*` del servicio mcp.

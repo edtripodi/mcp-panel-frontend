@@ -18,10 +18,12 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { clearTokens, redirectToLogin } from "../auth/authClient";
 import { useWorkspace, WorkspaceProvider } from "../contexts/WorkspaceContext";
 import { useThemeMode } from "../lib/theme";
+import { SearchPalette } from "./SearchPalette";
 
 type NavRequires =
   | { adminOnly: true }
@@ -59,12 +61,31 @@ export function Layout() {
 function LayoutInner() {
   const { me, isAdmin, has } = useWorkspace();
   const { theme, toggle } = useThemeMode();
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const visibleNav = NAV.filter((n) => {
     if (!n.requires) return true;
     if ("adminOnly" in n.requires) return isAdmin;
     return has(n.requires.capability);
   });
+
+  // Cmd/Ctrl+K abre el palette desde cualquier página. El listener vive
+  // a nivel Layout (montado mientras el panel está autenticado).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const shortcutHint = typeof navigator !== "undefined"
+    && /Mac|iPhone|iPad/.test(navigator.platform)
+    ? "⌘K"
+    : "Ctrl+K";
 
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -76,6 +97,17 @@ function LayoutInner() {
           </Link>
         </div>
         <Divider />
+        <div className="px-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-default-500 bg-default-50 hover:bg-default-100 border border-divider transition min-h-11"
+          >
+            <Search size={14} />
+            <span className="flex-1 text-left">Buscar…</span>
+            <kbd className="text-xs text-default-400 font-mono">{shortcutHint}</kbd>
+          </button>
+        </div>
         <nav className="flex-1 p-2 space-y-1 overflow-auto">
           {visibleNav.map((n) => {
             const Icon = n.icon;
@@ -133,6 +165,10 @@ function LayoutInner() {
       <main className="flex-1 overflow-hidden bg-background">
         <Outlet />
       </main>
+      <SearchPalette
+        isOpen={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+      />
     </div>
   );
 }
