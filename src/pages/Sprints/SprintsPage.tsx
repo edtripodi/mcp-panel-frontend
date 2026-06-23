@@ -4,7 +4,6 @@ import { Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
-import { SprintCreateForm as _Form } from "./components/SprintCreateForm";
 import { SprintsFilters } from "./components/SprintsFilters";
 import { SprintsModal } from "./components/SprintsModal";
 import { SprintsTable } from "./components/SprintsTable";
@@ -13,9 +12,6 @@ import {
 } from "./types/filters";
 import type { SprintsModalView } from "./types/modalView";
 import { filtersFromUrl, filtersToUrl } from "./utils/serializeFilters";
-
-// Touch _Form import to avoid tree-shake noise — el form vive en el modal.
-void _Form;
 
 interface PageState {
   modalView: SprintsModalView;
