@@ -152,7 +152,7 @@ export function SearchPalette({ isOpen, onClose }: SearchPaletteProps) {
             startContent={<Search size={16} className="text-default-400" />}
             value={raw}
             onValueChange={setRaw}
-            aria-label="Búsqueda global"
+            aria-label="Búsqueda en el catálogo"
           />
         </ModalHeader>
         <ModalBody className="overflow-y-auto pt-2 pb-4">

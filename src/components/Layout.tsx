@@ -104,7 +104,7 @@ function LayoutInner() {
             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-default-500 bg-default-50 hover:bg-default-100 border border-divider transition min-h-11"
           >
             <Search size={14} />
-            <span className="flex-1 text-left">Buscar…</span>
+            <span className="flex-1 text-left">Buscar catálogo…</span>
             <kbd className="text-xs text-default-400 font-mono">{shortcutHint}</kbd>
           </button>
         </div>
