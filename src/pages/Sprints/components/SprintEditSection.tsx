@@ -71,7 +71,9 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
     },
   });
 
-  const isClosed = sprint.status !== "active";
+  // Solo los estados terminales bloquean la edición. `draft` es
+  // pre-active (sprint armándose); el backend acepta PATCH sobre él.
+  const isLocked = sprint.status === "closed" || sprint.status === "cancelled";
   const startsIso = toIso(form.startsAt);
   const endsIso = toIso(form.endsAt);
 
@@ -104,7 +106,7 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
       <p className="text-xs font-semibold text-default-500 uppercase">
         Editar sprint
       </p>
-      {isClosed && (
+      {isLocked && (
         <div className="rounded-md border border-warning-200 bg-warning-50 p-2 text-xs text-warning-700">
           Sprint {sprint.status} — la edición está bloqueada. Para cambiar
           algo, creá un sprint nuevo.
@@ -116,7 +118,7 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
         label="Título"
         value={form.title}
         onValueChange={(v) => setField("title", v)}
-        isDisabled={isClosed}
+        isDisabled={isLocked}
       />
       <Textarea
         size="sm"
@@ -126,7 +128,7 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
         maxRows={4}
         value={form.goal_md}
         onValueChange={(v) => setField("goal_md", v)}
-        isDisabled={isClosed}
+        isDisabled={isLocked}
       />
       <div className="grid grid-cols-2 gap-2">
         <DatePicker
@@ -137,7 +139,7 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
           hourCycle={24}
           value={form.startsAt}
           onChange={(v) => setField("startsAt", v)}
-          isDisabled={isClosed}
+          isDisabled={isLocked}
         />
         <DatePicker
           size="sm"
@@ -147,19 +149,19 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
           hourCycle={24}
           value={form.endsAt}
           onChange={(v) => setField("endsAt", v)}
-          isDisabled={isClosed}
+          isDisabled={isLocked}
         />
       </div>
       <Switch
         size="sm"
         isSelected={form.allowDirectPlanLink}
         onValueChange={(v) => setField("allowDirectPlanLink", v)}
-        isDisabled={isClosed}
+        isDisabled={isLocked}
       >
         <span className="text-xs">Permitir linkeo directo de plans</span>
       </Switch>
       <div className="flex items-center justify-end gap-2">
-        {dirty && !isClosed && (
+        {dirty && !isLocked && (
           <Button size="sm" variant="light" onPress={handleReset}>
             Descartar
           </Button>
@@ -168,7 +170,7 @@ export function SprintEditSection({ sprint }: SprintEditSectionProps) {
           size="sm"
           color="primary"
           variant="flat"
-          isDisabled={isClosed || !dirty || form.title.trim() === ""}
+          isDisabled={isLocked || !dirty || form.title.trim() === ""}
           isLoading={patch.isPending}
           onPress={handleSubmit}
         >

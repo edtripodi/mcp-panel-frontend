@@ -96,9 +96,12 @@ export function noteStatusLabel(slug: string): string {
 
 // ---- Sprints: status labels + color ---------------------------------
 
-export const SPRINT_STATUS_VALUES = ["active", "closed", "cancelled"] as const;
+export const SPRINT_STATUS_VALUES = [
+  "draft", "active", "closed", "cancelled",
+] as const;
 
 export const SPRINT_STATUS_LABELS: Record<string, string> = {
+  draft: "Borradores",
   active: "Activos",
   closed: "Cerrados",
   cancelled: "Cancelados",
@@ -113,6 +116,7 @@ export type SprintChipColor =
 
 export function sprintStatusColor(status: string): SprintChipColor {
   if (status === "active") return "success";
+  if (status === "draft") return "primary";
   if (status === "closed") return "default";
   if (status === "cancelled") return "warning";
   return "default";
