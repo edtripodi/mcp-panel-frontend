@@ -73,23 +73,26 @@ function LayoutInner() {
     return has(n.requires.capability);
   });
 
-  // Cmd/Ctrl+K abre el palette desde cualquier página. El listener vive
-  // a nivel Layout (montado mientras el panel está autenticado).
+  // Cmd/Ctrl+G abre el palette desde cualquier página. El listener vive a
+  // nivel Layout (montado mientras el panel está autenticado). Capturamos
+  // en fase capture + preventDefault + stopPropagation para suprimir
+  // "Find Next" del navegador antes que tome control.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+      if ((e.metaKey || e.ctrlKey) && (e.key === "g" || e.key === "G")) {
         e.preventDefault();
+        e.stopPropagation();
         setPaletteOpen((v) => !v);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
   }, []);
 
   const shortcutHint = typeof navigator !== "undefined"
     && /Mac|iPhone|iPad/.test(navigator.platform)
-    ? "⌘K"
-    : "Ctrl+K";
+    ? "⌘G"
+    : "Ctrl+G";
 
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -101,16 +104,14 @@ function LayoutInner() {
           </Link>
         </div>
         <Divider />
-        <div className="px-2 pt-2">
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-default-500 bg-default-50 hover:bg-default-100 border border-divider transition min-h-11"
-          >
-            <Search size={14} />
-            <span className="flex-1 text-left">Buscar catálogo…</span>
-            <kbd className="text-xs text-default-400 font-mono">{shortcutHint}</kbd>
-          </button>
+        <div className="px-4 pt-2 flex items-center justify-between gap-2 text-default-500">
+          <span className="inline-flex items-center gap-1.5 text-xs">
+            <Search size={12} />
+            Buscar catálogo
+          </span>
+          <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-divider bg-default-50">
+            {shortcutHint}
+          </kbd>
         </div>
         <nav className="flex-1 p-2 space-y-1 overflow-auto">
           {visibleNav.map((n) => {
