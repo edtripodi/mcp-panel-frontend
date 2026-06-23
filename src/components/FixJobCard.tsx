@@ -89,9 +89,7 @@ export function FixJobCard({
     enabled: expanded,
     staleTime: 60_000,
   });
-  const enrichedDiffStat = expanded && detailQuery.data?.diff_stat
-    ? detailQuery.data.diff_stat
-    : job.diff_stat;
+  const enrichedDiffStat = detailQuery.data?.diff_stat ?? job.diff_stat;
 
   return (
     <li className="border border-default-200 rounded-md p-3 space-y-2">
@@ -164,14 +162,14 @@ export function FixJobCard({
         )}
       </div>
 
-      {enrichedDiffStat && (
+      {expanded && enrichedDiffStat && (
         <div className="bg-default-50 rounded p-2 space-y-1">
           {enrichedDiffStat.commit_subject && (
             <p className="text-xs text-default-700 font-medium">
               {enrichedDiffStat.commit_subject}
             </p>
           )}
-          {expanded && (enrichedDiffStat.head_sha || enrichedDiffStat.base_sha) && (
+          {(enrichedDiffStat.head_sha || enrichedDiffStat.base_sha) && (
             <p className="text-xs text-default-500">
               {enrichedDiffStat.base_sha && (
                 <>
