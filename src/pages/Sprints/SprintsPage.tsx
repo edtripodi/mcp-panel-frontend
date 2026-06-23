@@ -5,8 +5,8 @@ import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { SprintsFilters } from "./components/SprintsFilters";
+import { SprintsGantt } from "./components/SprintsGantt";
 import { SprintsModal } from "./components/SprintsModal";
-import { SprintsTable } from "./components/SprintsTable";
 import {
   EMPTY_SPRINTS_FILTERS, type SprintsFiltersState,
 } from "./types/filters";
@@ -74,8 +74,8 @@ export function SprintsPage() {
               onReset={handleResetFilters}
             />
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto">
-            <SprintsTable
+          <div className="flex-1 min-h-0">
+            <SprintsGantt
               filters={filters}
               onSelectSprint={(id) =>
                 setKey("modalView", { kind: "detail", sprintId: id })}
