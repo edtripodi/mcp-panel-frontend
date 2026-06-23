@@ -6,14 +6,15 @@ import {
   memo, useCallback, useEffect, useMemo, useRef, useState,
 } from "react";
 import {
-  scopeTypeLabel, sprintStatusLabel,
+  scopeTypeLabel, SPRINT_STATUS_LABELS, sprintStatusLabel,
 } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
-import type { SprintLite, Team } from "../../../api/types";
+import type { SprintLite, SprintStatus, Team } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import {
-  SPRINTS_VIEW_STATUSES, type SprintsFiltersState,
+  SPRINTS_VIEW_STATUSES,
+  type SprintsFiltersState, type SprintsView,
 } from "../types/filters";
 import {
   autoGranularity, buildGanttRange, buildMonthBand, buildTicks,
@@ -66,28 +67,67 @@ interface TeamHeaderRow {
   teamSlug: string;
   teamName: string;
   count: number;
+  isCollapsed: boolean;
   topPx: number;
   heightPx: number;
+}
+
+const COLLAPSED_TEAMS_STORAGE_KEY = "mcp-panel:sprints-gantt-collapsed-teams";
+
+function loadCollapsedTeams(): Set<string> {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_TEAMS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((s): s is string => typeof s === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+function persistCollapsedTeams(set: Set<string>): void {
+  try {
+    localStorage.setItem(
+      COLLAPSED_TEAMS_STORAGE_KEY,
+      JSON.stringify([...set]),
+    );
+  } catch {
+    // localStorage puede fallar por quota o estar deshabilitado — no romper UI.
+  }
 }
 type GanttRow = SprintRow | TeamHeaderRow;
 
 export interface SprintsGanttProps {
   filters: SprintsFiltersState;
+  onPatchFilters: (patch: Partial<SprintsFiltersState>) => void;
   onSelectSprint: (sprintId: number) => void;
 }
 
 export function SprintsGantt({
-  filters, onSelectSprint,
+  filters, onPatchFilters, onSelectSprint,
 }: SprintsGanttProps) {
   const [granularity, setGranularity] =
     useState<GanttGranularity | "auto">("auto");
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [collapsedTeams, setCollapsedTeams] =
+    useState<Set<string>>(loadCollapsedTeams);
 
   const handleToggleExpand = useCallback((sprintId: number) => {
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(sprintId)) next.delete(sprintId);
       else next.add(sprintId);
+      return next;
+    });
+  }, []);
+
+  const handleToggleTeam = useCallback((slug: string) => {
+    setCollapsedTeams((prev) => {
+      const next = new Set(prev);
+      if (next.has(slug)) next.delete(slug);
+      else next.add(slug);
+      persistCollapsedTeams(next);
       return next;
     });
   }, []);
@@ -244,20 +284,24 @@ export function SprintsGantt({
 
     for (const slug of teamSlugs) {
       const roots = (groupedByTeam.get(slug) ?? []).slice().sort(sortByStart);
+      const isCollapsed = collapsedTeams.has(slug);
       acc.push({
         kind: "team_header",
         teamSlug: slug,
         teamName: teamNameBySlug.get(slug) ?? slug,
         count: roots.length,
+        isCollapsed,
         topPx: y,
         heightPx: TEAM_HEADER_HEIGHT,
       });
       y += TEAM_HEADER_HEIGHT;
-      for (const r of roots) pushSprintRecursive(r, 0);
+      if (!isCollapsed) {
+        for (const r of roots) pushSprintRecursive(r, 0);
+      }
     }
 
     return acc;
-  }, [sprints, expanded, teamNameBySlug]);
+  }, [sprints, expanded, collapsedTeams, teamNameBySlug]);
 
   // Sync vertical scroll entre los dos paneles (izq fijo / der timeline).
   const leftScrollRef = useRef<HTMLDivElement>(null);
@@ -326,12 +370,17 @@ export function SprintsGantt({
           style={{ width: LEFT_COL_WIDTH }}
         >
           <div
-            className="flex-shrink-0 border-b border-divider px-3 flex items-end pb-1"
+            className="flex-shrink-0 border-b border-divider px-3 flex items-center justify-between gap-2"
             style={{ height: HEADER_TOTAL_HEIGHT }}
           >
             <span className="text-xs uppercase tracking-wide text-default-500 font-semibold">
               Sprint
             </span>
+            <ViewStatusSegment
+              view={filters.view}
+              value={filters.status}
+              onChange={(s) => onPatchFilters({ status: s })}
+            />
           </div>
           <div
             ref={leftScrollRef}
@@ -344,6 +393,7 @@ export function SprintsGantt({
                   <TeamHeaderLeftCell
                     key={`team-${row.teamSlug}`}
                     row={row}
+                    onToggle={handleToggleTeam}
                   />
                 )
                 : (
@@ -507,24 +557,38 @@ function Toolbar({
 
 interface TeamHeaderLeftCellProps {
   row: TeamHeaderRow;
+  onToggle: (teamSlug: string) => void;
 }
 
 const TeamHeaderLeftCell = memo(function TeamHeaderLeftCell({
-  row,
+  row, onToggle,
 }: TeamHeaderLeftCellProps) {
   return (
-    <div
-      className="w-full border-b border-divider/60 bg-default-100/60 px-3 flex items-center gap-2"
+    <button
+      type="button"
+      onClick={() => onToggle(row.teamSlug)}
+      aria-expanded={!row.isCollapsed}
+      aria-label={
+        row.isCollapsed
+          ? `Expandir sprints de ${row.teamName}`
+          : `Contraer sprints de ${row.teamName}`
+      }
+      className="w-full border-b border-divider/60 bg-default-100/60 hover:bg-default-200/60 px-3 flex items-center gap-1.5 text-left"
       style={{ height: row.heightPx }}
       title={`${row.teamName} · ${row.teamSlug}`}
     >
+      <span className="w-4 h-4 flex items-center justify-center text-default-500 flex-shrink-0">
+        {row.isCollapsed
+          ? <ChevronRight size={14} />
+          : <ChevronDown size={14} />}
+      </span>
       <span className="text-xs font-semibold uppercase tracking-wide text-default-600 truncate">
         {row.teamName}
       </span>
       <span className="text-[10px] text-default-500 flex-shrink-0">
         ({row.count})
       </span>
-    </div>
+    </button>
   );
 });
 
@@ -640,3 +704,54 @@ const SprintBarRow = memo(function SprintBarRow({
     </div>
   );
 });
+
+interface ViewStatusSegmentProps {
+  view: SprintsView;
+  value: SprintStatus | "";
+  onChange: (next: SprintStatus | "") => void;
+}
+
+function ViewStatusSegment({
+  view, value, onChange,
+}: ViewStatusSegmentProps) {
+  const opts = useMemo<Array<{ key: SprintStatus | ""; label: string }>>(() => {
+    const statuses = SPRINTS_VIEW_STATUSES[view];
+    return [
+      { key: "", label: "Todos" },
+      ...statuses.map((s) => ({
+        key: s as SprintStatus,
+        label: SPRINT_STATUS_LABELS[s] ?? s,
+      })),
+    ];
+  }, [view]);
+  return (
+    <div
+      role="tablist"
+      aria-label="Filtrar por estado dentro de la vista"
+      className="flex items-center gap-0.5"
+    >
+      {opts.map((o) => {
+        const active = value === o.key;
+        const key = o.key || "all";
+        return (
+          <button
+            type="button"
+            key={key}
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(o.key)}
+            className={
+              "text-[10px] px-2 h-6 rounded-md transition " + (
+                active
+                  ? "bg-primary-100 text-primary-700 font-semibold"
+                  : "text-default-500 hover:bg-default-100"
+              )
+            }
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
