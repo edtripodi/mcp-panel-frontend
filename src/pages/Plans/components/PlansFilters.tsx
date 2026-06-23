@@ -31,13 +31,16 @@ export interface PlansFiltersProps {
   filters: PlansFilters;
   onPatch: (patch: Partial<PlansFilters>) => void;
   onReset: () => void;
+  /** Oculta el filtro "Tipo" del popover avanzado. Lo usa /bugs (donde el
+   *  kind queda lockeado a 'bug'). Default true. */
+  showKindFilter?: boolean;
 }
 
 /** Cantidad de filtros "avanzados" activos — para badge del botón. */
-function countAdvancedActive(f: PlansFilters): number {
+function countAdvancedActive(f: PlansFilters, includeKind: boolean): number {
   let n = 0;
   if (f.status) n++;
-  if (f.kinds.length > 0) n++;
+  if (includeKind && f.kinds.length > 0) n++;
   if (f.priority) n++;
   if (f.team_role_slug) n++;
   if (f.scope_type) n++;
@@ -47,8 +50,10 @@ function countAdvancedActive(f: PlansFilters): number {
 
 /** Barra de filtros: basic (input + switches) siempre visible; advanced
  *  (status / kind / scope / assignee) en popover. Grid 4/8/12 (regla 22). */
-export function PlansFilters({ filters, onPatch, onReset }: PlansFiltersProps) {
-  const advancedCount = countAdvancedActive(filters);
+export function PlansFilters({
+  filters, onPatch, onReset, showKindFilter = true,
+}: PlansFiltersProps) {
+  const advancedCount = countAdvancedActive(filters, showKindFilter);
   const showReset = hasActiveFilters(filters);
 
   return (
@@ -114,7 +119,11 @@ export function PlansFilters({ filters, onPatch, onReset }: PlansFiltersProps) {
             </Button>
           </PopoverTrigger>
           <PopoverContent className="p-4 w-[min(90vw,28rem)]">
-            <AdvancedFiltersPanel filters={filters} onPatch={onPatch} />
+            <AdvancedFiltersPanel
+              filters={filters}
+              onPatch={onPatch}
+              showKindFilter={showKindFilter}
+            />
           </PopoverContent>
         </Popover>
 
@@ -184,9 +193,11 @@ function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
 function AdvancedFiltersPanel({
   filters,
   onPatch,
+  showKindFilter,
 }: {
   filters: PlansFilters;
   onPatch: (patch: Partial<PlansFilters>) => void;
+  showKindFilter: boolean;
 }) {
   return (
     <div className="space-y-3 w-full">
@@ -202,13 +213,16 @@ function AdvancedFiltersPanel({
         ariaLabel="Filtrar por estado"
       />
 
-      <SelectTipoPlan
-        multi
-        label="Tipo"
-        value={filters.kinds}
-        onChange={(next) => onPatch({ kinds: next })}
-        ariaLabel="Filtrar por tipo"
-      />
+      {showKindFilter && (
+        <SelectTipoPlan
+          multi
+          label="Tipo"
+          value={filters.kinds}
+          onChange={(next) => onPatch({ kinds: next })}
+          ariaLabel="Filtrar por tipo"
+          hiddenKinds={filters.view === "finalized" ? undefined : ["bug"]}
+        />
+      )}
 
       <SelectPrioridad
         value={filters.priority}

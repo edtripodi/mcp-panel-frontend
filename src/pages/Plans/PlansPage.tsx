@@ -1,8 +1,9 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
-import { Bug, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import type { PlanKind } from "../../api/types";
 import { PlansFilters } from "./components/PlansFilters";
 import { PlansModal } from "./components/PlansModal";
 import { PlansTable } from "./components/PlansTable";
@@ -12,6 +13,21 @@ import type { PlansModalView } from "./types/modalView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "./utils/serializeFilters";
+
+/** Kinds no-bug. Lo usan los views que ocultan bugs (active / mine_*). */
+const NON_BUG_KINDS: PlanKind[] = ["plan", "task", "directive"];
+
+/** Calcula el override de kinds para `/plans`:
+ *  - `finalized`: respeta la elección del user (puede incluir bugs).
+ *  - resto de views: oculta bugs. Si el user no eligió kinds → manda
+ *    `['plan','task','directive']`; si eligió, intersecta para sacar 'bug'
+ *    (si queda vacío, cae al set no-bug para no terminar sin filtro). */
+function computeKindsOverride(filters: Filters): PlanKind[] | undefined {
+  if (filters.view === "finalized") return undefined;
+  if (filters.kinds.length === 0) return NON_BUG_KINDS;
+  const noBug = filters.kinds.filter((k) => k !== "bug");
+  return noBug.length > 0 ? noBug : NON_BUG_KINDS;
+}
 
 interface PageState {
   modalView: PlansModalView;
@@ -36,26 +52,19 @@ export function PlansPage() {
     setSp(filtersToUrl(EMPTY_FILTERS), { replace: true });
   }, [setSp]);
 
+  const kindsOverride = useMemo(() => computeKindsOverride(filters), [filters]);
+
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Plans</h1>
           <p className="text-sm text-default-500 mt-1">
-            Planes, tasks, bugs y directives del MCP. Vista global con filtros
-            (persistidos en la URL).
+            Planes, tasks y directives del MCP. Los bugs viven en su propia
+            sección. Vista global con filtros (persistidos en la URL).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            color="danger"
-            variant="flat"
-            startContent={<Bug size={16} />}
-            onPress={() => setKey("modalView", { kind: "report_bug" })}
-          >
-            Reportar bug
-          </Button>
           <Button
             size="sm"
             color="primary"
@@ -86,6 +95,7 @@ export function PlansPage() {
           <div className="flex-1 min-h-0 overflow-y-auto">
             <PlansTable
               filters={filters}
+              kindsOverride={kindsOverride}
               onSelectPlan={(id) =>
                 setKey("modalView", { kind: "detail", planId: id })}
             />

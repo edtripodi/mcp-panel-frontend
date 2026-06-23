@@ -8,6 +8,9 @@ interface BaseProps {
   isRequired?: boolean;
   isDisabled?: boolean;
   ariaLabel?: string;
+  /** Kinds a ocultar de la lista de opciones. Útil para filtros en vistas
+   *  que no aceptan cierto kind (ej. /plans esconde 'bug'). */
+  hiddenKinds?: PlanKind[];
 }
 
 interface SingleProps extends BaseProps {
@@ -30,7 +33,7 @@ export type SelectTipoPlanProps = SingleProps | MultiProps;
 
 interface TipoPlanItem { value: PlanKind; label: string }
 
-const ITEMS: TipoPlanItem[] = PLAN_KIND_VALUES.map((k) => ({
+const ALL_ITEMS: TipoPlanItem[] = PLAN_KIND_VALUES.map((k) => ({
   value: k, label: PLAN_KIND_LABELS[k],
 }));
 
@@ -39,14 +42,18 @@ const ITEMS: TipoPlanItem[] = PLAN_KIND_VALUES.map((k) => ({
 export function SelectTipoPlan(props: SelectTipoPlanProps) {
   const {
     label = "Tipo", description,
-    isDisabled = false, ariaLabel,
+    isDisabled = false, ariaLabel, hiddenKinds,
   } = props;
+
+  const items = hiddenKinds && hiddenKinds.length > 0
+    ? ALL_ITEMS.filter((i) => !hiddenKinds.includes(i.value))
+    : ALL_ITEMS;
 
   if (props.multi) {
     return (
       <Selector<TipoPlanItem>
         multi
-        items={ITEMS}
+        items={items}
         getKey={(i) => i.value}
         getPrimary={(i) => i.label}
         searchable={false}
@@ -67,7 +74,7 @@ export function SelectTipoPlan(props: SelectTipoPlanProps) {
 
   return (
     <Selector<TipoPlanItem>
-      items={ITEMS}
+      items={items}
       getKey={(i) => i.value}
       getPrimary={(i) => i.label}
       searchable={false}

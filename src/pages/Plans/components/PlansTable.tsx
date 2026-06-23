@@ -12,7 +12,7 @@ import { mcp } from "../../../api/managementClient";
 import {
   PLAN_KIND_LABELS, PLAN_PRIORITY_LABELS, PLAN_STATUS_LABELS,
 } from "../../../api/labels";
-import type { LocalDev, PlanLite, PlanPriority } from "../../../api/types";
+import type { LocalDev, PlanKind, PlanLite, PlanPriority } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { FINALIZED_STATUSES, type PlansFilters } from "../types/filters";
 import { assigneeLabel } from "../utils/assigneeLabel";
@@ -98,9 +98,16 @@ function filterOverdueMine(items: PlanLite[]): PlanLite[] {
 export interface PlansTableProps {
   filters: PlansFilters;
   onSelectPlan: (planId: number) => void;
+  /** Override del set de kinds enviado al server. Reemplaza `filters.kinds`
+   *  en el query param `kind_in`. Pensado para forzar el alcance a nivel
+   *  de página (BugsPage: `['bug']`) o por view (PlansPage excluye 'bug'
+   *  en active/mine_*). Si es `undefined` se usan `filters.kinds`. */
+  kindsOverride?: PlanKind[];
 }
 
-export function PlansTable({ filters, onSelectPlan }: PlansTableProps) {
+export function PlansTable({
+  filters, onSelectPlan, kindsOverride,
+}: PlansTableProps) {
   const isMineUrgent = filters.view === "mine_urgent";
   const isMineOverdue = filters.view === "mine_overdue";
   const isMine = isMineUrgent || isMineOverdue;
@@ -110,8 +117,13 @@ export function PlansTable({ filters, onSelectPlan }: PlansTableProps) {
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [accumulated, setAccumulated] = useState<PlanLite[]>([]);
 
-  // Hash de filtros como queryKey discriminator. Cambios resetean cursor.
-  const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
+  // Hash del scope efectivo del query (filtros + override) como queryKey
+  // discriminator. Cambios resetean cursor.
+  const overrideKey = kindsOverride ? kindsOverride.join(",") : "none";
+  const filterKey = useMemo(
+    () => `${JSON.stringify(filters)}|kinds:${overrideKey}`,
+    [filters, overrideKey],
+  );
 
   useEffect(() => {
     setCursor(undefined);
@@ -128,6 +140,7 @@ export function PlansTable({ filters, onSelectPlan }: PlansTableProps) {
       const params = filtersToServerParams(filters, {
         limit: PAGE_SIZE,
         cursor,
+        kindsOverride,
       });
       const raw = (await mcp.get<
         | PlanLite[]
@@ -145,12 +158,12 @@ export function PlansTable({ filters, onSelectPlan }: PlansTableProps) {
     queryKey: [
       "getMisPlans",
       filters.status || "any",
-      filters.kinds.join(",") || "any",
+      overrideKey !== "none" ? overrideKey : (filters.kinds.join(",") || "any"),
     ],
     queryFn: async () => {
       const params = filtersToServerParams(
         { ...filters, mine_only: true },
-        { limit: MINE_LIMIT },
+        { limit: MINE_LIMIT, kindsOverride },
       );
       const raw = (await mcp.get<
         | PlanLite[]

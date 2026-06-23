@@ -73,16 +73,22 @@ export function filtersToUrl(f: PlansFilters): URLSearchParams {
  *  - `kind_in` y `team_role_slugs` van como CSV (`?kind_in=bug,task`), NO
  *    como repeated keys (axios serializaría arrays con `?k=a&k=b`).
  *  - Valores inválidos se ignoran silenciosamente; no devuelve error.
- *  - `limit` clamped a 200 (default 50). */
+ *  - `limit` clamped a 200 (default 50).
+ *
+ *  `kindsOverride` (opcional): si se provee, reemplaza por completo a
+ *  `f.kinds` al armar `kind_in`. Lo usan /plans (para excluir bugs según
+ *  view) y /bugs (para fijar `['bug']`). */
 export function filtersToServerParams(
-  f: PlansFilters, extras: { limit: number; cursor?: string },
+  f: PlansFilters,
+  extras: { limit: number; cursor?: string; kindsOverride?: PlanKind[] },
 ): Record<string, string | number | boolean> {
   const params: Record<string, string | number | boolean> = {
     limit: extras.limit,
   };
   if (extras.cursor) params.cursor = extras.cursor;
   if (f.status) params.status = f.status;
-  if (f.kinds.length > 0) params.kind_in = f.kinds.join(",");
+  const effectiveKinds = extras.kindsOverride ?? f.kinds;
+  if (effectiveKinds.length > 0) params.kind_in = effectiveKinds.join(",");
   if (f.priority) params.priority = f.priority;
   if (f.team_role_slug) params.team_role_slugs = f.team_role_slug;
   if (f.scope_type) params.scope_type = f.scope_type;

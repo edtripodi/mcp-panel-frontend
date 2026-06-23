@@ -5,6 +5,7 @@ import { Divider } from "@heroui/divider";
 import { Tooltip } from "@heroui/tooltip";
 import {
   BarChart3,
+  Bug,
   ClipboardList,
   Clock,
   KeyRound,
@@ -43,6 +44,7 @@ const NAV: NavItem[] = [
   { to: "/teams", label: "Teams", icon: Users, requires: { capability: "manage_teams" } },
   { to: "/grants", label: "Grants", icon: KeyRound, requires: { capability: "manage_grants" } },
   { to: "/plans", label: "Plans", icon: ClipboardList },
+  { to: "/bugs", label: "Bugs", icon: Bug },
   { to: "/sprints", label: "Sprints", icon: Target },
   { to: "/notes", label: "Notes", icon: StickyNote },
   { to: "/catalog", label: "Catálogo", icon: Library },
