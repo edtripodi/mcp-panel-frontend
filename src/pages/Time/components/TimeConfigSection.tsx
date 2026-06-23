@@ -7,10 +7,11 @@ import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import { Switch } from "@heroui/switch";
-import { Check } from "lucide-react";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
+import { Tooltip } from "@heroui/tooltip";
+import { Check, Info } from "lucide-react";
 import {
   type DateValue, getLocalTimeZone, parseAbsoluteToLocal,
 } from "@internationalized/date";
@@ -151,6 +152,7 @@ export function TimeConfigSection() {
                 <Field
                   label="Tracking habilitado"
                   description="Si está apagado, el CLI no envía heartbeats."
+                  hint="Master switch global. Para una pausa puntual sin perder configuración usá 'Pausar hasta'; para excluir un service/FE específico usá scope overrides."
                 >
                   <div className="flex items-center gap-3 h-10 px-3 rounded-medium border-2 border-default-200 hover:border-default-400 transition">
                     <Switch
@@ -166,6 +168,7 @@ export function TimeConfigSection() {
                 <Field
                   label="Visibilidad"
                   description="Quién puede ver tu agregado."
+                  hint="'Solo yo' es el máximo privacy. 'Mi team' lo expone a miembros del owner team del scope. 'Toda la org' lo hace visible a cualquier dev autenticado. Bajar la visibilidad purga retroactivamente file_path y tool_name de TUS heartbeats — el cambio es irreversible."
                 >
                   <Select
                     size="sm"
@@ -185,6 +188,7 @@ export function TimeConfigSection() {
                 <DurationInput
                   label="Umbral de inactividad"
                   description="Tras cuánto sin actividad se cierra una sesión."
+                  hint="Si el CLI no detecta actividad (tool-call, prompt, edit) durante este intervalo, cierra la sesión actual. Default 300s (5 min). Subilo si trabajás con pausas largas para reflexionar; bajálo si querés sesiones más granulares."
                   value={form.idleValue}
                   unit={form.idleUnit}
                   onValueChange={(v) => patchKey("idleValue", v)}
@@ -193,6 +197,7 @@ export function TimeConfigSection() {
                 <DurationInput
                   label="Tope diario"
                   description="Máximo de tiempo activo a registrar por día."
+                  hint="Cap defensivo: si por algún motivo el CLI siguiera enviando más allá de esto, el server descarta el excedente. Default 36000s (10h). Pensado para evitar conteos absurdos por bugs del hook, no como meta de trabajo."
                   value={form.capValue}
                   unit={form.capUnit}
                   onValueChange={(v) => patchKey("capValue", v)}
@@ -209,6 +214,7 @@ export function TimeConfigSection() {
                       ? "El tracking está pausado hasta este momento."
                       : "Si no se setea, el tracking corre sin pausa."
                   }
+                  hint="Pausa programada: durante este intervalo el CLI no envía heartbeats aunque el master switch esté ON. Útil para vacaciones o licencias sin tener que recordar reactivar el tracking. Reanudar ahora limpia el campo y retoma el tracking inmediatamente."
                 >
                   <div className="flex items-stretch gap-2">
                     <DatePicker
@@ -227,7 +233,7 @@ export function TimeConfigSection() {
                       color="warning"
                       isDisabled={!data.pause_until}
                       onPress={handleResumeNow}
-                      className="h-10 flex-shrink-0"
+                      className="flex-shrink-0"
                     >
                       Reanudar ahora
                     </Button>
@@ -235,9 +241,31 @@ export function TimeConfigSection() {
                 </Field>
 
                 <section className="flex flex-col gap-2">
-                  <p className="text-sm font-medium text-foreground">
-                    Sources permitidas
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-sm font-medium text-foreground">
+                      Sources permitidas
+                    </p>
+                    <Tooltip
+                      content={
+                        <span className="max-w-xs block text-xs">
+                          Whitelist de fuentes que pueden appendear
+                          heartbeats. Único soportado hoy:
+                          {" "}<code>agent_hook</code> (SessionStart hook de
+                          Claude Code). En el futuro podrían sumarse IDEs o
+                          procesos custom; hoy se gestiona desde la DB.
+                        </span>
+                      }
+                      placement="top"
+                    >
+                      <span
+                        tabIndex={0}
+                        aria-label="Ayuda: sources permitidas"
+                        className="text-default-400 hover:text-foreground cursor-help"
+                      >
+                        <Info size={14} />
+                      </span>
+                    </Tooltip>
+                  </div>
                   {data.sources_allowed.length === 0 ? (
                     <p className="text-default-500 text-sm">
                       Ninguna source habilitada. El CLI no puede appendear.
@@ -252,13 +280,35 @@ export function TimeConfigSection() {
                 </section>
 
                 <section className="flex flex-col gap-2">
-                  <p className="text-sm font-medium text-foreground">
-                    Overrides por scope
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-sm font-medium text-foreground">
+                      Overrides por scope
+                    </p>
+                    <Tooltip
+                      content={
+                        <span className="max-w-xs block text-xs">
+                          Excepciones por scope (service/FE específico):
+                          permiten apagar o forzar el tracking en un nodo
+                          puntual sin tocar el master switch. Ejemplo: dejar
+                          tracking ON globalmente pero apagarlo en un
+                          repo personal. Hoy se editan desde el CLI con
+                          {" "}<code>mcp_time scope</code>.
+                        </span>
+                      }
+                      placement="top"
+                    >
+                      <span
+                        tabIndex={0}
+                        aria-label="Ayuda: overrides por scope"
+                        className="text-default-400 hover:text-foreground cursor-help"
+                      >
+                        <Info size={14} />
+                      </span>
+                    </Tooltip>
+                  </div>
                   <p className="text-xs text-default-500">
-                    Permiten apagar el tracking en un service/FE específico
-                    sin tocar el master switch. Edit todavía no implementado
-                    en el panel — usá `mcp_time scope` desde el CLI.
+                    Edit todavía no implementado en el panel — usá
+                    {" "}<code>mcp_time scope</code> desde el CLI.
                   </p>
                   {data.scope_overrides.length === 0 ? (
                     <p className="text-default-500 text-sm">
@@ -353,6 +403,9 @@ export function TimeConfigSection() {
 interface FieldProps {
   label: string;
   description?: string;
+  /** Texto extendido. Aparece como tooltip al hover del icono Info al
+   *  lado del label. Para detalle que no entra en `description`. */
+  hint?: string;
   className?: string;
   children: React.ReactNode;
 }
@@ -360,10 +413,28 @@ interface FieldProps {
 /** Wrapper de form-field uniforme: label arriba (~20px), control en el
  *  medio, descripción abajo. Garantiza que todos los campos de la sección
  *  compartan la misma estructura vertical y queden alineados por fila. */
-function Field({ label, description, className, children }: FieldProps) {
+function Field({
+  label, description, hint, className, children,
+}: FieldProps) {
   return (
     <div className={`flex flex-col gap-1.5 ${className ?? ""}`}>
-      <label className="text-sm font-medium text-foreground">{label}</label>
+      <div className="flex items-center gap-1.5">
+        <label className="text-sm font-medium text-foreground">{label}</label>
+        {hint && (
+          <Tooltip
+            content={<span className="max-w-xs block text-xs">{hint}</span>}
+            placement="top"
+          >
+            <span
+              tabIndex={0}
+              aria-label={`Ayuda: ${label}`}
+              className="text-default-400 hover:text-foreground cursor-help"
+            >
+              <Info size={14} />
+            </span>
+          </Tooltip>
+        )}
+      </div>
       {children}
       {description && (
         <p className="text-xs text-default-500">{description}</p>
@@ -375,6 +446,7 @@ function Field({ label, description, className, children }: FieldProps) {
 interface DurationInputProps {
   label: string;
   description: string;
+  hint?: string;
   value: number;
   unit: TimeUnit;
   onValueChange: (next: number) => void;
@@ -387,11 +459,16 @@ interface DurationInputProps {
  *  serializar el payload, así el usuario no ve saltos confusos en el
  *  número. */
 function DurationInput({
-  label, description, value, unit,
+  label, description, hint, value, unit,
   onValueChange, onUnitChange, className,
 }: DurationInputProps) {
   return (
-    <Field label={label} description={description} className={className}>
+    <Field
+      label={label}
+      description={description}
+      hint={hint}
+      className={className}
+    >
       <div className="flex items-stretch gap-2">
         <Input
           size="sm"
