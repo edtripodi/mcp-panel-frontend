@@ -1,5 +1,4 @@
 import { Button } from "@heroui/button";
-import { Chip } from "@heroui/chip";
 import { Divider } from "@heroui/divider";
 import {
   ModalBody, ModalFooter, ModalHeader,
@@ -12,6 +11,7 @@ import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { TeamAddMemberForm } from "./TeamAddMemberForm";
 import { TeamDeleteSection } from "./TeamDeleteSection";
 import { TeamDetailHeader } from "./TeamDetailHeader";
+import { TeamEditSection } from "./TeamEditSection";
 import { TeamMembersTable } from "./TeamMembersTable";
 
 export interface TeamDetailProps {
@@ -62,19 +62,7 @@ export function TeamDetail({ slug, onClose }: TeamDetailProps) {
           <ApiErrorMessage error={teamError} />
         ) : (
           <>
-            {team?.default_capabilities &&
-              team.default_capabilities.length > 0 && (
-                <section>
-                  <p className="text-xs font-semibold text-default-500 uppercase mb-1">
-                    Default capabilities
-                  </p>
-                  <div className="flex flex-wrap gap-1">
-                    {team.default_capabilities.filter(Boolean).map((c) => (
-                      <Chip key={c} size="sm" variant="flat">{c}</Chip>
-                    ))}
-                  </div>
-                </section>
-              )}
+            {team && <TeamEditSection team={team} />}
 
             <Divider />
 

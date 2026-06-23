@@ -5,8 +5,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Select, SelectItem } from "@heroui/select";
 import { Switch } from "@heroui/switch";
 import { Tooltip } from "@heroui/tooltip";
-import { useQuery } from "@tanstack/react-query";
-import { Filter, Search, X } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Download, Filter, Search, X } from "lucide-react";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import { SelectScope } from "../../../components/SelectScope";
@@ -14,7 +14,18 @@ import { SelectState } from "../../../components/SelectState";
 import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
 import { mcp } from "../../../api/managementClient";
 import type { Team } from "../../../api/types";
+import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { hasActiveFilters, type PlansFilters } from "../types/filters";
+import { filtersToServerParams } from "../utils/serializeFilters";
+
+interface ProgressLogsReportResponse {
+  /** URL presigned al XLSX en S3 (TTL corto). */
+  url: string;
+  /** Cantidad de progress_entry exportados. */
+  rows?: number;
+  /** Expira en segundos. */
+  expires_in?: number;
+}
 
 export interface PlansFiltersProps {
   filters: PlansFilters;
@@ -82,7 +93,7 @@ export function PlansFilters({ filters, onPatch, onReset }: PlansFiltersProps) {
         </Tooltip>
       </div>
 
-      {/* Botón avanzado + limpiar */}
+      {/* Botón avanzado + export + limpiar */}
       <div className="col-span-4 md:col-span-8 xl:col-span-3 flex flex-wrap items-center justify-end gap-2">
         <Popover placement="bottom-end" backdrop="opaque">
           <PopoverTrigger>
@@ -107,6 +118,8 @@ export function PlansFilters({ filters, onPatch, onReset }: PlansFiltersProps) {
           </PopoverContent>
         </Popover>
 
+        <ExportXlsxButton filters={filters} />
+
         {showReset && (
           <Button
             size="sm"
@@ -120,6 +133,49 @@ export function PlansFilters({ filters, onPatch, onReset }: PlansFiltersProps) {
         )}
       </div>
     </div>
+  );
+}
+
+// ---- Export XLSX (progress-logs) ------------------------------------
+
+function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
+  const exportReport = useMutation({
+    mutationFn: async () => {
+      // El body acepta los mismos filtros que /plans para acotar el export.
+      // Si el endpoint los ignora, el server hace dump completo (fine).
+      const { limit: _limit, cursor: _cursor, ...body } =
+        filtersToServerParams(filters, { limit: 0 });
+      return (
+        await mcp.post<ProgressLogsReportResponse>(
+          "/api/management/reports/progress-logs", body,
+        )
+      ).data;
+    },
+    onSuccess: (res) => {
+      if (res?.url) window.open(res.url, "_blank", "noopener,noreferrer");
+    },
+  });
+
+  return (
+    <Popover placement="bottom-end">
+      <PopoverTrigger>
+        <Button
+          size="sm"
+          variant="flat"
+          color="default"
+          startContent={<Download size={14} />}
+          isLoading={exportReport.isPending}
+          onPress={() => exportReport.mutate()}
+        >
+          Exportar XLSX
+        </Button>
+      </PopoverTrigger>
+      {exportReport.isError && (
+        <PopoverContent className="p-3 max-w-sm">
+          <ApiErrorMessage error={exportReport.error} />
+        </PopoverContent>
+      )}
+    </Popover>
   );
 }
 

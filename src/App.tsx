@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { Layout } from "./components/Layout";
 import { AuditPage } from "./pages/Audit/AuditPage";
+import { ConfigPage } from "./pages/Config/ConfigPage";
 import { DevsPage } from "./pages/Devs/DevsPage";
 import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
@@ -37,6 +38,7 @@ export function App() {
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />
+                  <Route path="/config" element={<ConfigPage />} />
                 </Route>
               </Routes>
             </AuthProvider>

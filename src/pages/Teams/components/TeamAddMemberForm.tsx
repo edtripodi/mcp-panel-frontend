@@ -1,130 +1,155 @@
 import { Button } from "@heroui/button";
-import { Select, SelectItem } from "@heroui/select";
+import { Chip } from "@heroui/chip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { UserPlus2 } from "lucide-react";
+import { UserPlus2, X } from "lucide-react";
 import { useState } from "react";
-import { SCOPE_TYPE_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { ScopeType } from "../../../api/types";
-import { VALID_SCOPE_TYPES } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
-import { ScopeIdPicker } from "../../../components/ScopeIdPicker";
 import { SelectAssignee } from "../../../components/SelectAssignee";
+import { SelectScope } from "../../../components/SelectScope";
 
 interface FormState {
-  dev_email: string;
-  scope_type: string;
-  /** Multi: una membership se crea por cada scope_id elegido. */
-  scope_ids: string[];
+  pickerEmail: string;
+  /** Emails ya agregados al batch (orden de inserción). */
+  emails: string[];
+  scopeType: ScopeType | "";
+  scopeId: string;
 }
 
 const EMPTY_FORM: FormState = {
-  dev_email: "", scope_type: "service", scope_ids: [],
+  pickerEmail: "", emails: [], scopeType: "service", scopeId: "",
 };
+
+interface BulkResponse {
+  added: number;
+  skipped: number;
+  skipped_reasons?: Record<string, string>;
+  team_role_slug?: string;
+  scope?: string;
+}
+
+const SKIP_REASON_LABELS: Record<string, string> = {
+  dev_not_found: "Dev no encontrado",
+  already_member: "Ya era miembro",
+};
+
+function skipReasonLabel(reason: string): string {
+  return SKIP_REASON_LABELS[reason] ?? reason;
+}
 
 export interface TeamAddMemberFormProps {
   teamSlug: string;
 }
 
-/** Fan-out por scope_id: una membership por cada elemento del array.
- *  `promise.allSettled` separa éxitos y fallos para no abortar el batch
- *  cuando un scope ya estaba dado de alta (UNIQUE constraint del back). */
+/** Multi-dev × single-scope con POST /teams/{slug}/members/bulk.
+ *
+ *  El backend skipea silenciosamente devs inexistentes o ya miembros y
+ *  devuelve `skipped_reasons` por email — los exponemos en UI para que
+ *  el admin sepa qué pasó con cada uno. */
 export function TeamAddMemberForm({ teamSlug }: TeamAddMemberFormProps) {
   const qc = useQueryClient();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const setField = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setForm((p) => ({ ...p, [k]: v }));
 
-  const addMember = useMutation({
-    mutationFn: async (body: FormState) => {
-      type CallResult = { scope_id: string; ok: boolean; error?: unknown };
-      const results = await Promise.allSettled(
-        body.scope_ids.map((scope_id): Promise<CallResult> =>
-          mcp.post(`/api/management/teams/${teamSlug}/members`, {
-            dev_email: body.dev_email,
-            scope_type: body.scope_type,
-            scope_id,
-          })
-            .then(() => ({ scope_id, ok: true }))
-            .catch((err: unknown) => ({ scope_id, ok: false, error: err })),
-        ),
-      );
-      const flat: CallResult[] = results.map((r) =>
-        r.status === "fulfilled"
-          ? r.value
-          : { scope_id: "?", ok: false, error: r.reason },
-      );
-      const failed = flat.filter((x) => !x.ok);
-      if (failed.length === flat.length && flat.length > 0) {
-        throw failed[0].error ?? new Error("add_member_failed");
-      }
-      return { added: flat.filter((x) => x.ok).length, total: flat.length };
-    },
-    onSuccess: () => {
+  const [lastResult, setLastResult] = useState<BulkResponse | null>(null);
+
+  const bulkAdd = useMutation({
+    mutationFn: async (body: {
+      scope_type: string; scope_id: string; dev_emails: string[];
+    }) => (
+      await mcp.post<BulkResponse>(
+        `/api/management/teams/${teamSlug}/members/bulk`, body,
+      )
+    ).data,
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["getListarTeamMembers", teamSlug] });
       qc.invalidateQueries({ queryKey: ["getListarTeams"] });
-      setForm(EMPTY_FORM);
+      setLastResult(res);
+      // Limpio sólo la lista de emails — el scope se queda por si querés
+      // sumar otra tanda al mismo scope.
+      setForm((p) => ({ ...p, emails: [], pickerEmail: "" }));
     },
   });
 
+  const addEmailToBatch = (email: string) => {
+    const e = email.trim().toLowerCase();
+    if (!e || form.emails.includes(e)) {
+      setField("pickerEmail", "");
+      return;
+    }
+    setForm((p) => ({ ...p, pickerEmail: "", emails: [...p.emails, e] }));
+  };
+
+  const removeEmail = (email: string) => {
+    setField("emails", form.emails.filter((e) => e !== email));
+  };
+
   const canSubmit =
-    form.dev_email !== "" &&
-    form.scope_ids.length > 0 &&
-    !addMember.isPending;
+    form.emails.length > 0 &&
+    form.scopeType !== "" &&
+    (form.scopeType === "global" || form.scopeId !== "") &&
+    !bulkAdd.isPending;
+
+  const handleSubmit = () => {
+    if (!canSubmit) return;
+    bulkAdd.mutate({
+      scope_type: form.scopeType as string,
+      scope_id: form.scopeType === "global" ? "*" : form.scopeId,
+      dev_emails: form.emails,
+    });
+  };
 
   return (
     <div className="space-y-3">
       <p className="text-xs font-semibold text-default-500 uppercase">
-        Agregar member
+        Agregar members (bulk)
       </p>
       <p className="text-xs text-default-500">
-        El member debe ser un dev habilitado del MCP. Si no aparece en el
-        listado, primero pre-aprobalo en la sección Devs.
+        Buscá cada dev, sumalo al batch y disparalo todo de una contra el
+        mismo scope. Los devs que ya sean miembros o no existan se omiten
+        sin error — vas a ver el detalle abajo.
       </p>
+
       <SelectAssignee
-        value={form.dev_email}
-        onChange={(email) => setField("dev_email", email)}
+        value={form.pickerEmail}
+        onChange={addEmailToBatch}
+        label="Agregar dev al batch"
+        placeholder="Buscá por nombre o email…"
+      />
+
+      {form.emails.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {form.emails.map((e) => (
+            <Chip
+              key={e}
+              size="sm"
+              variant="flat"
+              onClose={() => removeEmail(e)}
+              endContent={<X size={12} />}
+            >
+              {e}
+            </Chip>
+          ))}
+        </div>
+      )}
+
+      <SelectScope
+        scopeType={form.scopeType}
+        scopeId={form.scopeId}
+        onChange={({ scope_type, scope_id }) =>
+          setForm((p) => ({ ...p, scopeType: scope_type, scopeId: scope_id }))}
+        includeNone={false}
         isRequired
+        label="Scope"
       />
-      <Select
-        size="sm"
-        variant="bordered"
-        label="Tipo de scope"
-        description={
-          SCOPE_TYPE_LABELS[form.scope_type as ScopeType]?.description
-          ?? "Sobre qué tipo de recurso opera el miembro."
-        }
-        selectedKeys={new Set([form.scope_type])}
-        onSelectionChange={(keys) => {
-          const k = Array.from(keys)[0] as string | undefined;
-          if (k) {
-            setField("scope_type", k);
-            // global → fija ["*"]; otros se resetean.
-            setField("scope_ids", k === "global" ? ["*"] : []);
-          }
-        }}
-      >
-        {VALID_SCOPE_TYPES.map((s) => (
-          <SelectItem key={s} textValue={SCOPE_TYPE_LABELS[s].label}>
-            <div className="flex flex-col">
-              <span>{SCOPE_TYPE_LABELS[s].label}</span>
-              <span className="text-xs text-default-400">{s}</span>
-            </div>
-          </SelectItem>
-        ))}
-      </Select>
-      <ScopeIdPicker
-        scopeType={form.scope_type}
-        value={form.scope_ids}
-        onChange={(ids) => setField("scope_ids", ids)}
-      />
+
       <div className="flex items-center justify-between">
         <p className="text-xs text-default-500">
-          {form.scope_ids.length > 1
-            ? `Se crearán ${form.scope_ids.length} memberships (una por scope).`
-            : form.scope_ids.length === 1
-              ? "Se creará 1 membership."
-              : ""}
+          {form.emails.length > 0
+            ? `${form.emails.length} dev${form.emails.length === 1 ? "" : "s"} en el batch.`
+            : "Sumá al menos un dev al batch."}
         </p>
         <Button
           size="sm"
@@ -132,13 +157,46 @@ export function TeamAddMemberForm({ teamSlug }: TeamAddMemberFormProps) {
           variant="flat"
           startContent={<UserPlus2 size={16} />}
           isDisabled={!canSubmit}
-          isLoading={addMember.isPending}
-          onPress={() => addMember.mutate(form)}
+          isLoading={bulkAdd.isPending}
+          onPress={handleSubmit}
         >
-          Agregar
+          Agregar batch
         </Button>
       </div>
-      {addMember.isError && <ApiErrorMessage error={addMember.error} />}
+
+      {bulkAdd.isError && <ApiErrorMessage error={bulkAdd.error} />}
+
+      {lastResult && (
+        <div className="border border-default-200 rounded-md p-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip size="sm" variant="flat" color="success">
+              {lastResult.added} agregados
+            </Chip>
+            {lastResult.skipped > 0 && (
+              <Chip size="sm" variant="flat" color="warning">
+                {lastResult.skipped} skipeados
+              </Chip>
+            )}
+          </div>
+          {lastResult.skipped_reasons &&
+            Object.keys(lastResult.skipped_reasons).length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-default-500">Detalle de skips:</p>
+                <ul className="text-xs text-default-600 space-y-0.5">
+                  {Object.entries(lastResult.skipped_reasons).map(
+                    ([email, reason]) => (
+                      <li key={email} className="flex flex-wrap items-center gap-1">
+                        <code>{email}</code>
+                        <span className="text-default-400">→</span>
+                        <span>{skipReasonLabel(reason)}</span>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </div>
+            )}
+        </div>
+      )}
     </div>
   );
 }

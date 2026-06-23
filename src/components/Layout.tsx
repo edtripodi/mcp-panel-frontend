@@ -9,6 +9,7 @@ import {
   KeyRound,
   Moon,
   Search,
+  Settings,
   StickyNote,
   Sun,
   User,
@@ -40,6 +41,7 @@ const NAV: NavItem[] = [
   { to: "/notes", label: "Notes", icon: StickyNote },
   { to: "/audit", label: "Audit", icon: Search, requires: { adminOnly: true } },
   { to: "/metrics", label: "Metrics", icon: BarChart3 },
+  { to: "/config", label: "Config", icon: Settings, requires: { capability: "manage_teams" } },
 ];
 
 export function Layout() {

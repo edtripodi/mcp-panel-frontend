@@ -10,6 +10,7 @@ import { mcp } from "../../../api/managementClient";
 import { useTeamKinds } from "../../../api/teamKinds";
 import type { Team, TeamKind } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { ChipsOverflow } from "../../../components/ChipsOverflow";
 import { slugify } from "../utils/slugify";
 
 interface FormState {
@@ -150,13 +151,9 @@ export function TeamCreateForm({
             setField("extra_capabilities", next);
           }}
           renderValue={(items) => (
-            <div className="flex flex-wrap gap-1">
-              {items.map((it) => (
-                <Chip key={String(it.key)} size="sm" variant="flat">
-                  {String(it.key)}
-                </Chip>
-              ))}
-            </div>
+            <ChipsOverflow
+              values={items.map((it) => String(it.key))}
+            />
           )}
         >
           {(capabilities ?? []).filter(Boolean).map((c) => {
