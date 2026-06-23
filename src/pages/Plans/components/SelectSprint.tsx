@@ -1,9 +1,8 @@
-import { Select, SelectItem } from "@heroui/select";
 import { useQuery } from "@tanstack/react-query";
 import { SCOPE_TYPE_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { ScopeType, SprintLite } from "../../../api/types";
-import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { Selector } from "../../../components/Selector";
 import { formatDate } from "../utils/formatDateTime";
 
 export interface SelectSprintProps {
@@ -60,37 +59,24 @@ export function SelectSprint({
   );
 
   return (
-    <div className="space-y-1">
-      <Select
-        size="sm"
-        variant="bordered"
-        label={label}
-        isLoading={isLoading}
-        isRequired={isRequired}
-        isDisabled={isDisabled}
-        selectedKeys={value !== null ? new Set([String(value)]) : new Set()}
-        onSelectionChange={(keys) => {
-          const k = Array.from(keys)[0] as string | undefined;
-          onChange(k ? Number(k) : null);
-        }}
-        description={effectiveDesc}
-        aria-label={label}
-      >
-        {shown.map((s) => (
-          <SelectItem key={String(s.id)} textValue={s.title}>
-            <div className="flex flex-col">
-              <span className="text-sm">{s.title}</span>
-              <span className="text-xs text-default-500">
-                #{s.id} ·{" "}
-                {SCOPE_TYPE_LABELS[s.scope_type as ScopeType]?.label
-                  ?? s.scope_type}:{s.scope_id} · hasta{" "}
-                {formatDate(s.ends_at)}
-              </span>
-            </div>
-          </SelectItem>
-        ))}
-      </Select>
-      {error && <ApiErrorMessage error={error} variant="inline" />}
-    </div>
+    <Selector<SprintLite>
+      items={shown}
+      isLoading={isLoading}
+      error={error}
+      getKey={(s) => String(s.id)}
+      getPrimary={(s) => s.title}
+      getSecondary={(s) =>
+        `#${s.id} · `
+        + `${SCOPE_TYPE_LABELS[s.scope_type as ScopeType]?.label ?? s.scope_type}`
+        + `:${s.scope_id} · hasta ${formatDate(s.ends_at)}`
+      }
+      searchable={false}
+      value={value !== null ? String(value) : ""}
+      onChange={(v) => onChange(v ? Number(v) : null)}
+      label={label}
+      description={effectiveDesc}
+      isRequired={isRequired}
+      isDisabled={isDisabled}
+    />
   );
 }

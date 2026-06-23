@@ -1,12 +1,12 @@
 import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
-import { useQuery } from "@tanstack/react-query";
-import { SCOPE_TYPE_LABELS } from "../api/labels";
 import { mcp } from "../api/managementClient";
+import { SCOPE_TYPE_LABELS } from "../api/labels";
 import type {
   FrontendProjectLite, ScopeType, ServiceLite,
 } from "../api/types";
 import { VALID_SCOPE_TYPES } from "../api/types";
+import { Selector } from "./Selector";
 
 export interface SelectScopeProps {
   scopeType: ScopeType | "";
@@ -23,7 +23,11 @@ export interface SelectScopeProps {
 
 /** Selector estandarizado de scope_type + scope_id. Single-value. Para
  *  `service` y `frontend_project` muestra el catálogo en cascada; para
- *  `cross` permite input libre; `global` fija `scope_id="*"`. */
+ *  `cross` permite input libre; `global` fija `scope_id="*"`.
+ *
+ *  El select de scope_type se mantiene "a mano" (no usa Selector) porque
+ *  los items son string-enum y no aportaba simplificar. Los sub-pickers
+ *  catálogo sí pasan por Selector. */
 export function SelectScope({
   scopeType, scopeId, onChange,
   includeNone = true,
@@ -62,17 +66,46 @@ export function SelectScope({
       </Select>
 
       {scopeType === "service" && (
-        <ServiceSingleSelect
+        <Selector<ServiceLite>
+          query={{
+            key: ["getListarServicesPicker"],
+            fn: async () => (
+              await mcp.get<ServiceLite[]>("/api/management/services")
+            ).data,
+            staleTime: 60_000,
+          }}
+          getKey={(s) => s.slug}
+          getPrimary={(s) => s.name}
+          getSecondary={(s) => s.slug}
+          getSearchText={(s) => `${s.name} (${s.slug})`}
           value={scopeId}
           onChange={(v) => onChange({ scope_type: "service", scope_id: v })}
+          label="Servicio"
           isRequired={isRequired}
+          ariaLabel="Servicio"
         />
       )}
       {scopeType === "frontend_project" && (
-        <FrontendProjectSingleSelect
+        <Selector<FrontendProjectLite>
+          query={{
+            key: ["getListarFrontendProjectsPicker"],
+            fn: async () => (
+              await mcp.get<FrontendProjectLite[]>(
+                "/api/management/frontend_projects",
+              )
+            ).data,
+            staleTime: 60_000,
+          }}
+          getKey={(p) => p.slug}
+          getPrimary={(p) => p.name}
+          getSecondary={(p) => p.slug}
+          getSearchText={(p) => `${p.name} (${p.slug})`}
           value={scopeId}
-          onChange={(v) => onChange({ scope_type: "frontend_project", scope_id: v })}
+          onChange={(v) =>
+            onChange({ scope_type: "frontend_project", scope_id: v })}
+          label="Frontend"
           isRequired={isRequired}
+          ariaLabel="Frontend"
         />
       )}
       {scopeType === "cross" && (
@@ -87,79 +120,5 @@ export function SelectScope({
         />
       )}
     </div>
-  );
-}
-
-function ServiceSingleSelect({
-  value, onChange, isRequired,
-}: { value: string; onChange: (slug: string) => void; isRequired?: boolean }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ["getListarServicesPicker"],
-    queryFn: async () => (
-      await mcp.get<ServiceLite[]>("/api/management/services")
-    ).data,
-    staleTime: 60_000,
-  });
-  const services = (data ?? []).filter(Boolean);
-  return (
-    <Select
-      size="sm"
-      variant="bordered"
-      label="Servicio"
-      isLoading={isLoading}
-      isRequired={isRequired}
-      selectedKeys={value ? new Set([value]) : new Set()}
-      onSelectionChange={(keys) => {
-        const k = Array.from(keys)[0] as string | undefined;
-        onChange(k ?? "");
-      }}
-      aria-label="Servicio"
-    >
-      {services.map((s) => (
-        <SelectItem key={s.slug} textValue={`${s.name} (${s.slug})`}>
-          <div className="flex flex-col">
-            <span className="text-sm">{s.name}</span>
-            <span className="text-xs text-default-500">{s.slug}</span>
-          </div>
-        </SelectItem>
-      ))}
-    </Select>
-  );
-}
-
-function FrontendProjectSingleSelect({
-  value, onChange, isRequired,
-}: { value: string; onChange: (slug: string) => void; isRequired?: boolean }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ["getListarFrontendProjectsPicker"],
-    queryFn: async () => (
-      await mcp.get<FrontendProjectLite[]>("/api/management/frontend_projects")
-    ).data,
-    staleTime: 60_000,
-  });
-  const projects = (data ?? []).filter(Boolean);
-  return (
-    <Select
-      size="sm"
-      variant="bordered"
-      label="Frontend"
-      isLoading={isLoading}
-      isRequired={isRequired}
-      selectedKeys={value ? new Set([value]) : new Set()}
-      onSelectionChange={(keys) => {
-        const k = Array.from(keys)[0] as string | undefined;
-        onChange(k ?? "");
-      }}
-      aria-label="Frontend"
-    >
-      {projects.map((p) => (
-        <SelectItem key={p.slug} textValue={`${p.name} (${p.slug})`}>
-          <div className="flex flex-col">
-            <span className="text-sm">{p.name}</span>
-            <span className="text-xs text-default-500">{p.slug}</span>
-          </div>
-        </SelectItem>
-      ))}
-    </Select>
   );
 }

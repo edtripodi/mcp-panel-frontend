@@ -1,6 +1,6 @@
-import { Select, SelectItem } from "@heroui/select";
 import { PLAN_PRIORITY_LABELS } from "../api/labels";
 import { PLAN_PRIORITY_VALUES, type PlanPriority } from "../api/types";
+import { Selector } from "./Selector";
 
 export interface SelectPrioridadProps {
   /** Valor seleccionado. "" = sin selección (válido si `includeNone`). */
@@ -19,6 +19,12 @@ export interface SelectPrioridadProps {
   ariaLabel?: string;
 }
 
+interface PrioridadItem { value: PlanPriority; label: string }
+
+const ITEMS: PrioridadItem[] = PLAN_PRIORITY_VALUES.map((p) => ({
+  value: p, label: PLAN_PRIORITY_LABELS[p],
+}));
+
 /** Selector estandarizado de PlanPriority. Reusable entre Plans y Notas
  *  (ambos comparten el mismo enum). */
 export function SelectPrioridad({
@@ -32,28 +38,20 @@ export function SelectPrioridad({
   ariaLabel,
 }: SelectPrioridadProps) {
   return (
-    <Select
-      size="sm"
-      variant="bordered"
+    <Selector<PrioridadItem>
+      items={ITEMS}
+      getKey={(i) => i.value}
+      getPrimary={(i) => i.label}
+      searchable={false}
+      value={value}
+      onChange={(v) => onChange((v ?? "") as PlanPriority | "")}
+      includeNone={includeNone}
+      noneLabel={noneLabel}
       label={label}
       description={description}
       isRequired={isRequired}
       isDisabled={isDisabled}
-      selectedKeys={value ? new Set([value]) : new Set()}
-      onSelectionChange={(keys) => {
-        const k = Array.from(keys)[0] as PlanPriority | "" | undefined;
-        onChange((k ?? "") as PlanPriority | "");
-      }}
-      aria-label={ariaLabel ?? label}
-    >
-      <>
-        {includeNone && <SelectItem key="">{noneLabel}</SelectItem>}
-        {PLAN_PRIORITY_VALUES.map((p) => (
-          <SelectItem key={p} textValue={PLAN_PRIORITY_LABELS[p]}>
-            {PLAN_PRIORITY_LABELS[p]}
-          </SelectItem>
-        ))}
-      </>
-    </Select>
+      ariaLabel={ariaLabel}
+    />
   );
 }

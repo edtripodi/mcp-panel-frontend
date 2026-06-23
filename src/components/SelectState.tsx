@@ -1,6 +1,6 @@
-import { Select, SelectItem } from "@heroui/select";
 import { PLAN_STATUS_LABELS } from "../api/labels";
 import { PLAN_STATUS_VALUES, type PlanStatus } from "../api/types";
+import { Selector } from "./Selector";
 
 export interface SelectStateProps {
   /** Valor seleccionado. "" = sin selección (válido si `includeNone`). */
@@ -18,6 +18,12 @@ export interface SelectStateProps {
   ariaLabel?: string;
 }
 
+interface StateItem { value: PlanStatus; label: string }
+
+const ITEMS: StateItem[] = PLAN_STATUS_VALUES.map((s) => ({
+  value: s, label: PLAN_STATUS_LABELS[s],
+}));
+
 /** Selector estandarizado de PlanStatus. Cubre los 8 estados:
  *  draft, open, in_progress, ready_review, need_human, done, fixed, cancelled. */
 export function SelectState({
@@ -31,28 +37,20 @@ export function SelectState({
   ariaLabel,
 }: SelectStateProps) {
   return (
-    <Select
-      size="sm"
-      variant="bordered"
+    <Selector<StateItem>
+      items={ITEMS}
+      getKey={(i) => i.value}
+      getPrimary={(i) => i.label}
+      searchable={false}
+      value={value}
+      onChange={(v) => onChange((v ?? "") as PlanStatus | "")}
+      includeNone={includeNone}
+      noneLabel={noneLabel}
       label={label}
       description={description}
       isRequired={isRequired}
       isDisabled={isDisabled}
-      selectedKeys={value ? new Set([value]) : new Set()}
-      onSelectionChange={(keys) => {
-        const k = Array.from(keys)[0] as PlanStatus | "" | undefined;
-        onChange((k ?? "") as PlanStatus | "");
-      }}
-      aria-label={ariaLabel ?? label}
-    >
-      <>
-        {includeNone && <SelectItem key="">{noneLabel}</SelectItem>}
-        {PLAN_STATUS_VALUES.map((s) => (
-          <SelectItem key={s} textValue={PLAN_STATUS_LABELS[s]}>
-            {PLAN_STATUS_LABELS[s]}
-          </SelectItem>
-        ))}
-      </>
-    </Select>
+      ariaLabel={ariaLabel}
+    />
   );
 }

@@ -1,7 +1,6 @@
-import { Select, SelectItem } from "@heroui/select";
-import { useQuery } from "@tanstack/react-query";
 import { mcp } from "../api/managementClient";
 import type { Team } from "../api/types";
+import { Selector } from "./Selector";
 
 export interface SelectTeamProps {
   /** Slug del team seleccionado. "" = sin selección. */
@@ -30,42 +29,29 @@ export function SelectTeam({
   isDisabled = false,
   ariaLabel,
 }: SelectTeamProps) {
-  const { data, isLoading } = useQuery({
-    queryKey: ["getListarTeamsPicker"],
-    queryFn: async () => (
-      await mcp.get<Team[]>("/api/management/teams")
-    ).data,
-    staleTime: 60_000,
-  });
-  const teams = (data ?? []).filter(Boolean);
-
   return (
-    <Select
-      size="sm"
-      variant="bordered"
+    <Selector<Team>
+      query={{
+        key: ["getListarTeamsPicker"],
+        fn: async () => (
+          await mcp.get<Team[]>("/api/management/teams")
+        ).data,
+        staleTime: 60_000,
+      }}
+      getKey={(t) => t.slug}
+      getPrimary={(t) => t.name}
+      getSecondary={(t) => t.slug}
+      getSearchText={(t) => `${t.name} (${t.slug})`}
+      searchable={false}
+      value={value}
+      onChange={onChange}
+      includeNone={includeNone}
+      noneLabel={noneLabel}
       label={label}
       description={description}
-      isLoading={isLoading}
       isRequired={isRequired}
       isDisabled={isDisabled}
-      selectedKeys={value ? new Set([value]) : new Set()}
-      onSelectionChange={(keys) => {
-        const k = Array.from(keys)[0] as string | undefined;
-        onChange(k ?? "");
-      }}
-      aria-label={ariaLabel ?? label}
-    >
-      <>
-        {includeNone && <SelectItem key="">{noneLabel}</SelectItem>}
-        {teams.map((t) => (
-          <SelectItem key={t.slug} textValue={`${t.name} (${t.slug})`}>
-            <div className="flex flex-col">
-              <span className="text-sm">{t.name}</span>
-              <span className="text-xs text-default-500">{t.slug}</span>
-            </div>
-          </SelectItem>
-        ))}
-      </>
-    </Select>
+      ariaLabel={ariaLabel}
+    />
   );
 }

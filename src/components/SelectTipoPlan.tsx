@@ -1,7 +1,6 @@
-import { Chip } from "@heroui/chip";
-import { Select, SelectItem } from "@heroui/select";
 import { PLAN_KIND_LABELS } from "../api/labels";
 import { PLAN_KIND_VALUES, type PlanKind } from "../api/types";
+import { Selector } from "./Selector";
 
 interface BaseProps {
   label?: string;
@@ -29,44 +28,35 @@ interface MultiProps extends BaseProps {
 
 export type SelectTipoPlanProps = SingleProps | MultiProps;
 
+interface TipoPlanItem { value: PlanKind; label: string }
+
+const ITEMS: TipoPlanItem[] = PLAN_KIND_VALUES.map((k) => ({
+  value: k, label: PLAN_KIND_LABELS[k],
+}));
+
 /** Selector estandarizado de PlanKind (directive/plan/task/bug). Soporta
- *  single (forms required) o multi (filtros). */
+ *  single (forms required) o multi (filtros con chips). */
 export function SelectTipoPlan(props: SelectTipoPlanProps) {
   const {
-    label = "Tipo", description, isDisabled, ariaLabel,
+    label = "Tipo", description,
+    isDisabled = false, ariaLabel,
   } = props;
 
   if (props.multi) {
     return (
-      <Select
-        size="sm"
-        variant="bordered"
+      <Selector<TipoPlanItem>
+        multi
+        items={ITEMS}
+        getKey={(i) => i.value}
+        getPrimary={(i) => i.label}
+        searchable={false}
+        value={props.value}
+        onChange={(vals) => props.onChange(vals as PlanKind[])}
         label={label}
         description={description}
         isDisabled={isDisabled}
-        selectionMode="multiple"
-        selectedKeys={new Set(props.value)}
-        onSelectionChange={(keys) => {
-          const next = Array.from(keys as Iterable<string>) as PlanKind[];
-          props.onChange(next);
-        }}
-        renderValue={(items) => (
-          <div className="flex flex-wrap gap-1">
-            {items.map((it) => (
-              <Chip key={String(it.key)} size="sm" variant="flat">
-                {PLAN_KIND_LABELS[it.key as PlanKind] ?? String(it.key)}
-              </Chip>
-            ))}
-          </div>
-        )}
-        aria-label={ariaLabel ?? label}
-      >
-        {PLAN_KIND_VALUES.map((k) => (
-          <SelectItem key={k} textValue={PLAN_KIND_LABELS[k]}>
-            {PLAN_KIND_LABELS[k]}
-          </SelectItem>
-        ))}
-      </Select>
+        ariaLabel={ariaLabel}
+      />
     );
   }
 
@@ -74,29 +64,22 @@ export function SelectTipoPlan(props: SelectTipoPlanProps) {
     value, onChange, includeNone = false, noneLabel = "Todos",
     isRequired = false,
   } = props;
+
   return (
-    <Select
-      size="sm"
-      variant="bordered"
+    <Selector<TipoPlanItem>
+      items={ITEMS}
+      getKey={(i) => i.value}
+      getPrimary={(i) => i.label}
+      searchable={false}
+      value={value}
+      onChange={(v) => onChange((v ?? "") as PlanKind | "")}
+      includeNone={includeNone}
+      noneLabel={noneLabel}
       label={label}
       description={description}
       isRequired={isRequired}
       isDisabled={isDisabled}
-      selectedKeys={value ? new Set([value]) : new Set()}
-      onSelectionChange={(keys) => {
-        const k = Array.from(keys)[0] as PlanKind | "" | undefined;
-        onChange((k ?? "") as PlanKind | "");
-      }}
-      aria-label={ariaLabel ?? label}
-    >
-      <>
-        {includeNone && <SelectItem key="">{noneLabel}</SelectItem>}
-        {PLAN_KIND_VALUES.map((k) => (
-          <SelectItem key={k} textValue={PLAN_KIND_LABELS[k]}>
-            {PLAN_KIND_LABELS[k]}
-          </SelectItem>
-        ))}
-      </>
-    </Select>
+      ariaLabel={ariaLabel}
+    />
   );
 }

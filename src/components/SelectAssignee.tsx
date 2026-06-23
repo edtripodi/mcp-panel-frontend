@@ -1,7 +1,6 @@
-import { Autocomplete, AutocompleteItem } from "@heroui/autocomplete";
-import { useQuery } from "@tanstack/react-query";
 import { mcp } from "../api/managementClient";
 import type { LocalDev } from "../api/types";
+import { Selector } from "./Selector";
 
 export interface SelectAssigneeProps {
   /** Email del dev seleccionado. Submitea el caller. */
@@ -21,16 +20,8 @@ export interface SelectAssigneeProps {
 }
 
 /** Autocomplete estandarizado de devs locales del MCP (tabla `dev`).
- *  Reemplaza a `LocalDevAutocomplete` con la API unificada de los demás
- *  selectores (label/description/isRequired/etc.).
- *
- *  El filtrado es client-side via `defaultItems` + `useFilter` interno de
- *  HeroUI/react-aria — NO controlamos `inputValue` para evitar la
- *  race-condition donde el `textValue` del item seleccionado se interpreta
- *  como nueva búsqueda y vacía la lista.
- *
- *  CLAUDE.md regla 24: `isVirtualized={false}` para evitar el bug visual
- *  con items que tienen `description`. */
+ *  Filtra server-side por `enabled`/`team` y client-side excluye service
+ *  accounts por default. */
 export function SelectAssignee({
   value, onChange,
   label = "Dev",
@@ -41,51 +32,35 @@ export function SelectAssignee({
   includeDisabled = false,
   includeServiceAccounts = false,
 }: SelectAssigneeProps) {
-  const params: Record<string, string> = {};
-  if (!includeDisabled) params.enabled = "true";
-  if (teamSlug) params.team = teamSlug;
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["getListarLocalDevsAutocomplete", includeDisabled, teamSlug],
-    queryFn: async () => (
-      await mcp.get<LocalDev[]>("/api/management/devs", { params })
-    ).data,
-  });
-
-  const all: LocalDev[] = (data ?? []).filter(Boolean);
-  const items = includeServiceAccounts
-    ? all
-    : all.filter(
-        (d) => !(d.auth_provider === "legacy" && d.email?.endsWith?.("@service.local")),
-      );
-
   return (
-    <Autocomplete
-      size="sm"
-      variant="bordered"
+    <Selector<LocalDev>
+      query={{
+        key: ["getListarLocalDevsAutocomplete", includeDisabled,
+          teamSlug ?? "", includeServiceAccounts],
+        fn: async () => {
+          const params: Record<string, string> = {};
+          if (!includeDisabled) params.enabled = "true";
+          if (teamSlug) params.team = teamSlug;
+          const all = (await mcp.get<LocalDev[]>("/api/management/devs",
+            { params })).data ?? [];
+          return includeServiceAccounts
+            ? all
+            : all.filter(
+                (d) => !(d.auth_provider === "legacy"
+                  && d.email?.endsWith?.("@service.local")),
+              );
+        },
+      }}
+      getKey={(d) => d.email}
+      getPrimary={(d) => d.name ?? "Dev sin nombre"}
+      getSecondary={(d) => d.email}
+      getSearchText={(d) => `${d.name ?? d.email} (${d.email})`}
+      value={value}
+      onChange={onChange}
       label={label}
       description={description}
       placeholder={placeholder}
-      isLoading={isLoading}
-      isVirtualized={false}
-      defaultItems={items}
-      selectedKey={value || null}
-      onSelectionChange={(key) => onChange(key ? String(key) : "")}
       isRequired={isRequired}
-      aria-label={label}
-    >
-      {(d: LocalDev) => (
-        <AutocompleteItem
-          key={d.email}
-          textValue={`${d.name ?? d.email} (${d.email})`}
-          description={d.auth_provider === "sso" ? "SSO" : d.auth_provider}
-        >
-          <div className="flex flex-col">
-            <span className="text-sm">{d.name ?? "—"}</span>
-            <span className="text-xs text-default-500">{d.email}</span>
-          </div>
-        </AutocompleteItem>
-      )}
-    </Autocomplete>
+    />
   );
 }

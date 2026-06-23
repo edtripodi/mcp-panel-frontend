@@ -1,4 +1,4 @@
-import { Select, SelectItem } from "@heroui/select";
+import { Selector } from "./Selector";
 
 /** Tipos de target conocidos del audit log (otros endpoints también
  *  pueden referirse a estos). Source-of-truth FE: el back acepta strings
@@ -36,6 +36,12 @@ export interface SelectTargetTypeProps {
   isDisabled?: boolean;
 }
 
+interface TargetTypeItem { value: TargetType; label: string }
+
+const ITEMS: TargetTypeItem[] = TARGET_TYPE_VALUES.map((t) => ({
+  value: t, label: TARGET_TYPE_LABELS[t],
+}));
+
 /** Selector estandarizado de target_type. Mismo contrato que el resto:
  *  `includeNone` para filtros, `isRequired` para forms. */
 export function SelectTargetType({
@@ -48,28 +54,19 @@ export function SelectTargetType({
   isDisabled = false,
 }: SelectTargetTypeProps) {
   return (
-    <Select
-      size="sm"
-      variant="bordered"
+    <Selector<TargetTypeItem>
+      items={ITEMS}
+      getKey={(i) => i.value}
+      getPrimary={(i) => i.label}
+      searchable={false}
+      value={value}
+      onChange={onChange}
+      includeNone={includeNone}
+      noneLabel={noneLabel}
       label={label}
       description={description}
       isRequired={isRequired}
       isDisabled={isDisabled}
-      selectedKeys={value ? new Set([value]) : new Set()}
-      onSelectionChange={(keys) => {
-        const k = Array.from(keys)[0] as string | undefined;
-        onChange(k ?? "");
-      }}
-      aria-label={label}
-    >
-      <>
-        {includeNone && <SelectItem key="">{noneLabel}</SelectItem>}
-        {TARGET_TYPE_VALUES.map((t) => (
-          <SelectItem key={t} textValue={TARGET_TYPE_LABELS[t]}>
-            {TARGET_TYPE_LABELS[t]}
-          </SelectItem>
-        ))}
-      </>
-    </Select>
+    />
   );
 }
