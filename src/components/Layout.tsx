@@ -2,15 +2,13 @@ import { Avatar } from "@heroui/avatar";
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Divider } from "@heroui/divider";
-import { Spinner } from "@heroui/spinner";
 import { Tooltip } from "@heroui/tooltip";
-import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
   ClipboardList,
   KeyRound,
   Moon,
-  ScrollText,
+  Search,
   StickyNote,
   Sun,
   User,
@@ -18,92 +16,49 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { mcp } from "../api/managementClient";
 import { clearTokens, redirectToLogin } from "../auth/authClient";
+import { useWorkspace, WorkspaceProvider } from "../contexts/WorkspaceContext";
 import { useThemeMode } from "../lib/theme";
 
-interface MeResponse {
-  dev: {
-    id: number;
-    name: string;
-    email: string;
-    is_admin: boolean;
-    is_enabled: boolean;
-    auth_provider: string;
-  };
-  is_admin: boolean;
-  can_manage: boolean;
-  global_capabilities: string[];
-  memberships_count: number;
-}
+type NavRequires =
+  | { adminOnly: true }
+  | { capability: string };
 
-interface NavItem {
+type NavItem = {
   to: string;
   label: string;
   icon: LucideIcon;
-  adminOnly?: boolean;
-}
+  /** Si se omite: visible para cualquier dev con `canManage`. */
+  requires?: NavRequires;
+};
 
 const NAV: NavItem[] = [
-  { to: "/devs", label: "Devs", icon: User },
-  { to: "/teams", label: "Teams", icon: Users, adminOnly: true },
-  { to: "/grants", label: "Grants", icon: KeyRound },
+  { to: "/devs", label: "Devs", icon: User, requires: { capability: "manage_devs" } },
+  { to: "/teams", label: "Teams", icon: Users, requires: { capability: "manage_teams" } },
+  { to: "/grants", label: "Grants", icon: KeyRound, requires: { capability: "manage_grants" } },
   { to: "/plans", label: "Plans", icon: ClipboardList },
   { to: "/notes", label: "Notes", icon: StickyNote },
-  { to: "/audit", label: "Audit", icon: ScrollText },
+  { to: "/audit", label: "Audit", icon: Search, requires: { adminOnly: true } },
   { to: "/metrics", label: "Metrics", icon: BarChart3 },
 ];
 
 export function Layout() {
-  // Regla 5: useQuery dentro del componente, no en hook custom.
-  const { data: me, isLoading } = useQuery({
-    queryKey: ["getWhoami"],
-    queryFn: async () => (await mcp.get<MeResponse>("/api/management/me")).data,
-    staleTime: 5 * 60 * 1000,
-  });
+  return (
+    <WorkspaceProvider>
+      <LayoutInner />
+    </WorkspaceProvider>
+  );
+}
+
+function LayoutInner() {
+  const { me, isAdmin, has } = useWorkspace();
   const { theme, toggle } = useThemeMode();
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-background">
-        <Spinner size="sm" label="Cargando perfil…" />
-      </div>
-    );
-  }
-
-  // Si el dev no tiene capabilities de management, mostramos pantalla
-  // "no tenés permisos" en vez de la UI completa.
-  if (me && !me.can_manage) {
-    return (
-      <div className="flex flex-col items-center justify-center h-screen gap-4 max-w-lg mx-auto px-6 text-center bg-background">
-        <Avatar
-          name={me.dev?.name ?? "?"}
-          className="bg-primary text-white"
-          size="lg"
-        />
-        <h1 className="text-2xl font-semibold text-foreground">
-          Hola, {me.dev?.name ?? "—"}
-        </h1>
-        <p className="text-default-500">
-          Tu cuenta está autenticada pero no tiene permisos para
-          administrar el MCP. Si necesitás acceso, contactá a un admin.
-        </p>
-        <Chip size="sm" color="default" variant="flat">
-          {me.dev?.email ?? "—"} · {me.dev?.auth_provider ?? "—"}
-        </Chip>
-        <Button
-          size="sm"
-          variant="bordered"
-          onPress={() => { clearTokens(); redirectToLogin(false); }}
-        >
-          Cerrar sesión
-        </Button>
-      </div>
-    );
-  }
-
-  const visibleNav = (me?.is_admin ? NAV : NAV.filter((n) => !n.adminOnly))
-    .filter(Boolean);
+  const visibleNav = NAV.filter((n) => {
+    if (!n.requires) return true;
+    if ("adminOnly" in n.requires) return isAdmin;
+    return has(n.requires.capability);
+  });
 
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -137,20 +92,16 @@ export function Layout() {
           })}
         </nav>
         <Divider />
-        {me?.dev && (
-          <div className="px-3 py-3 flex items-center gap-2">
-            <Avatar name={me.dev.name} size="sm" />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{me.dev.name}</p>
-              <p className="text-xs text-default-500 truncate">
-                {me.dev.email}
-              </p>
-            </div>
-            {me.is_admin && (
-              <Chip size="sm" color="warning" variant="flat">admin</Chip>
-            )}
+        <div className="px-3 py-3 flex items-center gap-2">
+          <Avatar name={me.name} size="sm" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium truncate">{me.name}</p>
+            <p className="text-xs text-default-500 truncate">{me.email}</p>
           </div>
-        )}
+          {isAdmin && (
+            <Chip size="sm" color="warning" variant="flat">admin</Chip>
+          )}
+        </div>
         <div className="px-2 pb-2 flex gap-2">
           <Tooltip content={`Cambiar a modo ${theme === "dark" ? "claro" : "oscuro"}`}>
             <Button
