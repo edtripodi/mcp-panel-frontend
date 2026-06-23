@@ -18,9 +18,6 @@ export function LlmUsageCard({ devId }: LlmUsageCardProps) {
     queryFn: async () => (
       await mcp.get<DevLlmUsageRow>(`/api/management/devs/${devId}/usage`)
     ).data,
-    // LiteLLM async update — refresh moderado.
-    refetchInterval: 120_000,
-    refetchIntervalInBackground: false,
   });
 
   return (

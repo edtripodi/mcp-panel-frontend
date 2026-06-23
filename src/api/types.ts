@@ -340,6 +340,33 @@ export interface MeResponse {
   memberships_count: number;
 }
 
+// ---- Workspace bootstrap (/me/workspace) ----------------------------
+//
+// Single round-trip que reemplaza 5-7 llamadas: identity + teams + caps
+// + services accesibles + sprints activos del caller + count de assignments.
+// El back marca `ttl_seconds=300` para invitar a cachear.
+
+export interface WorkspaceTeamMembership {
+  team_role_slug: string;
+  scope_id: string;
+}
+
+export interface WorkspaceServiceAccess {
+  slug: string;
+  consumers: string[];
+}
+
+export interface WorkspaceResponse {
+  me: { id: number; is_admin: boolean };
+  teams: WorkspaceTeamMembership[];
+  /** Mapa "scope_type:scope_id" → lista de capability slugs. */
+  effective_capabilities: Record<string, string[]>;
+  services: WorkspaceServiceAccess[];
+  active_sprints: SprintLite[];
+  assignments: { plans_count: number };
+  ttl_seconds: number;
+}
+
 // ---- Effective capabilities por scope -------------------------------
 
 export interface DevCapability {
@@ -359,17 +386,37 @@ export interface DevCapability {
 
 export interface Grant {
   id: number;
-  dev_id: number;
+  /** Algunos endpoints embeben el dev (`{id, email, name}`), otros solo
+   *  exponen el id. Mantenemos ambos opcionales. */
   dev?: PlanActor;
+  dev_id?: number;
   capability: string;
   scope_type: string;
   scope_id: string;
   /** ISO-8601 UTC. null = permanente. */
   expires_at: string | null;
+  /** Server-side flag: compara `expires_at` vs now UTC. Default false si
+   *  `expires_at == null`. */
+  is_expired?: boolean;
   created_at: string;
   /** Id del dev que creó el grant. */
   granted_by_dev_id?: number;
   granted_by?: PlanActor;
+}
+
+/** Response del POST /grants. El back devuelve el grant + un campo `action`
+ *  que indica si fue create o update (idempotente). */
+export interface GrantCreateResponse extends Grant {
+  action: "created" | "updated";
+}
+
+/** Response del DELETE /grants/{id}. */
+export interface GrantRevokeResponse {
+  revoked: boolean;
+  id: number;
+  dev_email: string;
+  capability: string;
+  scope: string;
 }
 
 // ---- Metrics --------------------------------------------------------

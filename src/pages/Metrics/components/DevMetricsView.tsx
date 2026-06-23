@@ -41,10 +41,6 @@ export function DevMetricsView({
       await mcp.get<DevMetrics>(`/api/management/metrics/devs/${devId}`)
     ).data,
     enabled: devId != null,
-    // Workload counters cambian con cada claim/assign — refrescamos
-    // periódicamente para que el dashboard no quede stale.
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
   });
 
   return (

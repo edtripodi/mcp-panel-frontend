@@ -147,7 +147,7 @@ function LocalDevsTable({
     queryFn: async () => (
       await mcp.get<LocalDev[]>("/api/management/devs", { params })
     ).data,
-    refetchInterval: 10_000,
+    staleTime: 5 * 60 * 1000,
   });
 
   const togglePatch = useMutation({

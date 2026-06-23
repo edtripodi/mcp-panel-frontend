@@ -22,8 +22,6 @@ export function TeamMetricsView({
       await mcp.get<TeamMetrics>(`/api/management/metrics/teams/${teamSlug}`)
     ).data,
     enabled: teamSlug !== "",
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
   });
 
   return (

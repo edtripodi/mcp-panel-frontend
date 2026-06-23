@@ -16,8 +16,6 @@ export function WorkloadCard({ devId }: WorkloadCardProps) {
     queryFn: async () => (
       await mcp.get<DevMetrics>(`/api/management/metrics/devs/${devId}`)
     ).data,
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
   });
 
   return (

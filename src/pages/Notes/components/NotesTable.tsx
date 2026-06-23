@@ -35,9 +35,6 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     queryFn: async () => (
       await mcp.get<Note[]>("/api/management/notes", { params })
     ).data,
-    // Refetch automático moderado: las notes son personal-feed.
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
   });
 
   // Filtros client-side autorizados (el endpoint de notes solo soporta

@@ -24,9 +24,6 @@ export function LlmUsageView() {
     queryFn: async () => (
       await mcp.get<LlmUsageGlobal>("/api/management/llm/usage")
     ).data,
-    // LiteLLM actualiza spend async — refrescamos cada 2 min.
-    refetchInterval: 120_000,
-    refetchIntervalInBackground: false,
   });
 
   if (isLoading) return <Spinner size="sm" label="Cargando gasto LLM…" />;

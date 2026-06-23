@@ -159,11 +159,6 @@ export function PlansTable({ filters, onSelectPlan }: PlansTableProps) {
       return annotateOverdue(normalizePlansResponse(raw).items);
     },
     enabled: isMine,
-    // Refetch automático cuando vivís en la vista "mis planes": el estado
-    // cambia rápido (claims ajenos, deadlines que vencen, fixes del bot)
-    // y queremos que el feed se mantenga fresco sin reload manual.
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
   });
 
   const isLoading = isMine ? mineQuery.isLoading : restQuery.isLoading;

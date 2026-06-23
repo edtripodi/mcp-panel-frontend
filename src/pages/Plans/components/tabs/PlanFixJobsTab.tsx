@@ -69,20 +69,6 @@ export function PlanFixJobsTab({ plan }: PlanFixJobsTabProps) {
         params: { service_slug: plan.scope_id, limit: 50 },
       })
     ).data,
-    // Si hay corridas activas (queued/running/verifying), refetch cada 10s
-    // para que el user vea el avance del bot sin reload. Cuando todas las
-    // corridas relevantes terminaron, deja de pollear.
-    refetchInterval: (query) => {
-      const items = (query.state.data?.fix_jobs ?? [])
-        .filter((j) => j && j.plan_id === plan.id);
-      const hasActive = items.some(
-        (j) => j.status === "queued"
-          || j.status === "running"
-          || j.status === "verifying",
-      );
-      return hasActive ? 10_000 : false;
-    },
-    refetchIntervalInBackground: false,
   });
 
   if (isLoading) return <Spinner size="sm" label="Cargando corridas del bot…" />;

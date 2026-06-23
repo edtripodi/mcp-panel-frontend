@@ -3,6 +3,7 @@ import { Divider } from "@heroui/divider";
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DevMetricsView } from "./components/DevMetricsView";
+import { GeneralMetricsView } from "./components/GeneralMetricsView";
 import { LlmUsageView } from "./components/LlmUsageView";
 import { MetricsViewTabs } from "./components/MetricsViewTabs";
 import { TeamMetricsView } from "./components/TeamMetricsView";
@@ -17,9 +18,10 @@ interface PageStateUrl {
 function readUrlState(sp: URLSearchParams): PageStateUrl {
   const rawView = sp.get("view") ?? "";
   const view: MetricsView =
+    rawView === "dev" ? "dev" :
     rawView === "team" ? "team" :
     rawView === "llm" ? "llm" :
-    "dev";
+    "general";
   return {
     view,
     devEmail: sp.get("dev") ?? "",
@@ -29,7 +31,7 @@ function readUrlState(sp: URLSearchParams): PageStateUrl {
 
 function writeUrlState(s: PageStateUrl): URLSearchParams {
   const sp = new URLSearchParams();
-  if (s.view !== "dev") sp.set("view", s.view);
+  if (s.view !== "general") sp.set("view", s.view);
   if (s.devEmail) sp.set("dev", s.devEmail);
   if (s.teamSlug) sp.set("team", s.teamSlug);
   return sp;
@@ -63,6 +65,7 @@ export function MetricsPage() {
           </div>
           <Divider className="flex-shrink-0" />
           <div className="flex-1 min-h-0 overflow-y-auto">
+            {state.view === "general" && <GeneralMetricsView />}
             {state.view === "dev" && (
               <DevMetricsView
                 devEmail={state.devEmail}

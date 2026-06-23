@@ -27,9 +27,9 @@ interface MeResponse {
 }
 
 const NAV = [
-  { to: "/devs", label: "Devs", icon: "👤", adminOnly: true },
+  { to: "/devs", label: "Devs", icon: "👤" },
   { to: "/teams", label: "Teams", icon: "👥", adminOnly: true },
-  { to: "/grants", label: "Grants", icon: "🔑", adminOnly: true },
+  { to: "/grants", label: "Grants", icon: "🔑" },
   { to: "/plans", label: "Plans", icon: "📋" },
   { to: "/notes", label: "Notes", icon: "📝" },
   { to: "/audit", label: "Audit", icon: "🔍", adminOnly: true },
