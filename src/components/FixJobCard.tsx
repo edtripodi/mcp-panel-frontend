@@ -228,6 +228,20 @@ export function FixJobCard({
       {expanded && detailQuery.isError && (
         <ApiErrorMessage error={detailQuery.error} variant="inline" />
       )}
+      {expanded
+        && !detailQuery.isLoading
+        && !detailQuery.isError
+        && !enrichedDiffStat && (
+        <p className="text-xs text-default-500 bg-default-50 rounded p-2">
+          {job.outcome === "needs_human"
+            ? "El bot decidió que esta corrida necesita intervención humana — no se generó diff."
+            : job.outcome === "no_fix_needed"
+              ? "El bot concluyó que no hacía falta fix — no se generó diff."
+              : job.status === "queued" || job.status === "running"
+                ? "Corrida aún en curso — el diff aparecerá cuando el bot termine."
+                : "Esta corrida no produjo un diff."}
+        </p>
+      )}
     </li>
   );
 }
