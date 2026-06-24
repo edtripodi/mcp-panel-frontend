@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { Chip } from "@heroui/chip";
@@ -17,8 +17,32 @@ import { Plus, Power, PowerOff, Server, UserPlus } from "lucide-react";
 import { mcp } from "../../api/managementClient";
 import { HostAccount, LocalDev } from "../../api/types";
 import { SSOUsersPicker } from "../../components/SSOUsersPicker";
+import { TableColumnsMenu } from "../../components/TableColumnsMenu";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../lib/tableColumns";
 import { DevDetailModal } from "./components/DevDetailModal";
+
+type DevsColumnKey =
+  | "name"
+  | "email"
+  | "provider"
+  | "status"
+  | "host"
+  | "action";
+
+const DEVS_COLUMNS: ReadonlyArray<TableColumnSpec<DevsColumnKey>> = [
+  { key: "name", label: "Nombre", alwaysVisible: true },
+  { key: "email", label: "Email", alwaysVisible: true },
+  { key: "provider", label: "Provider" },
+  { key: "status", label: "Estado" },
+  { key: "host", label: "Host (.19)" },
+  { key: "action", label: "Acción", alwaysVisible: true },
+];
+
+const DEVS_TABLE_ID = "devs-table";
 
 const DEFAULT_HOST = "sbx19";
 
@@ -148,6 +172,21 @@ function LocalDevsTable({
   const { has } = useWorkspace();
   const canManageDevs = has("manage_devs");
 
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<DevsColumnKey>
+  >(() => getStoredVisibility(DEVS_TABLE_ID, DEVS_COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(DEVS_TABLE_ID, DEVS_COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<DevsColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(DEVS_TABLE_ID, next);
+  };
+
   const params = showDisabled ? {} : { enabled: "true" };
   const { data, isLoading, error } = useQuery({
     queryKey: ["getListarDevsLocales", showDisabled],
@@ -174,8 +213,7 @@ function LocalDevsTable({
     ? all
     : all.filter((d) => !isServiceAccount(d));
 
-  // Para evitar que el click en los botones de acción dispare el row click.
-  const stopRowClick = (e: React.MouseEvent) => e.stopPropagation();
+  const visibleColumns = DEVS_COLUMNS.filter((c) => columnVisibility[c.key] !== false);
 
   return (
     <>
@@ -202,12 +240,19 @@ function LocalDevsTable({
             </Tooltip>
           )}
         </div>
-        <p className="text-xs text-default-500">
-          {visible.length} dev{visible.length === 1 ? "" : "s"}
-          {serviceAccounts.length > 0 && !showServiceAccounts && (
-            <> · {serviceAccounts.length} service account{serviceAccounts.length === 1 ? "" : "s"} ocultos</>
-          )}
-        </p>
+        <div className="flex items-center gap-3 flex-wrap">
+          <p className="text-xs text-default-500">
+            {visible.length} dev{visible.length === 1 ? "" : "s"}
+            {serviceAccounts.length > 0 && !showServiceAccounts && (
+              <> · {serviceAccounts.length} service account{serviceAccounts.length === 1 ? "" : "s"} ocultos</>
+            )}
+          </p>
+          <TableColumnsMenu
+            columns={DEVS_COLUMNS}
+            value={columnVisibility}
+            onChange={handleColumnVisibilityChange}
+          />
+        </div>
       </div>
 
       {isLoading ? (
@@ -229,94 +274,34 @@ function LocalDevsTable({
             if (d) onRowClick(d);
           }}
         >
-          <TableHeader>
-            <TableColumn>Nombre</TableColumn>
-            <TableColumn>Email</TableColumn>
-            <TableColumn>Provider</TableColumn>
-            <TableColumn>Estado</TableColumn>
-            <TableColumn>Host (.19)</TableColumn>
-            <TableColumn>Acción</TableColumn>
+          <TableHeader columns={visibleColumns}>
+            {(col) => <TableColumn key={col.key}>{col.label}</TableColumn>}
           </TableHeader>
-          <TableBody>
-            {visible.map((d) => (
+          <TableBody items={visible}>
+            {(d) => (
               <TableRow key={d.id}>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <span>{d.name ?? "—"}</span>
-                    {d.is_admin && (
-                      <Chip size="sm" color="warning" variant="flat">admin</Chip>
-                    )}
-                    {isServiceAccount(d) && (
-                      <Chip size="sm" color="default" variant="bordered">
-                        service
-                      </Chip>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell className="text-default-600">{d.email ?? "—"}</TableCell>
-                <TableCell>
-                  <Chip size="sm" variant="flat" color="default">
-                    {d.auth_provider ?? "—"}
-                  </Chip>
-                </TableCell>
-                <TableCell>
-                  <Chip
-                    size="sm"
-                    color={d.is_enabled ? "success" : "warning"}
-                    variant="flat"
+                {(columnKey) => (
+                  <TableCell
+                    className={
+                      (columnKey as DevsColumnKey) === "email"
+                        ? "text-default-600"
+                        : ""
+                    }
                   >
-                    {d.is_enabled ? "habilitado" : "deshabilitado"}
-                  </Chip>
-                </TableCell>
-                <TableCell>
-                  <div
-                    className="flex items-center gap-2"
-                    onClick={stopRowClick}
-                  >
-                    <Chip
-                      size="sm"
-                      variant="flat"
-                      color={hostChip(d.host_account).color}
-                    >
-                      {hostChip(d.host_account).label}
-                    </Chip>
-                    {canManageDevs && (
-                      <Tooltip
-                        content="Gestionar cuenta de host (.19): crear/editar dev_user + clave pública"
-                        placement="left"
-                      >
-                        <Button
-                          isIconOnly
-                          size="sm"
-                          radius="full"
-                          variant="light"
-                          onPress={() => setHostDev(d)}
-                          aria-label="Gestionar host"
-                        >
-                          <Server size={15} />
-                        </Button>
-                      </Tooltip>
+                    {renderDevsCellContent(
+                      d,
+                      columnKey as DevsColumnKey,
+                      canManageDevs,
+                      setHostDev,
+                      togglePatch.isPending &&
+                        togglePatch.variables?.devId === d.id,
+                      () =>
+                        togglePatch.mutate({ devId: d.id, enabled: !d.is_enabled }),
                     )}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div onClick={stopRowClick}>
-                    {canManageDevs && (
-                      <ToggleEnableButton
-                        dev={d}
-                        isLoading={
-                          togglePatch.isPending &&
-                          togglePatch.variables?.devId === d.id
-                        }
-                        onToggle={() =>
-                          togglePatch.mutate({ devId: d.id, enabled: !d.is_enabled })
-                        }
-                      />
-                    )}
-                  </div>
-                </TableCell>
+                  </TableCell>
+                )}
               </TableRow>
-            ))}
+            )}
           </TableBody>
         </Table>
       )}
@@ -324,6 +309,97 @@ function LocalDevsTable({
       <HostAccountModal dev={hostDev} onClose={() => setHostDev(null)} />
     </>
   );
+}
+
+function renderDevsCellContent(
+  d: LocalDev,
+  columnKey: DevsColumnKey,
+  canManageDevs: boolean,
+  setHostDev: (d: LocalDev) => void,
+  toggleLoading: boolean,
+  onToggle: () => void,
+): React.ReactNode {
+  // Stop propagation en los botones de acción para que no disparen el
+  // row-click (apertura del DevDetailModal).
+  const stopRowClick = (e: React.MouseEvent) => e.stopPropagation();
+  switch (columnKey) {
+    case "name":
+      return (
+        <div className="flex items-center gap-2">
+          <span>{d.name ?? "Sin nombre"}</span>
+          {d.is_admin && (
+            <Chip size="sm" color="warning" variant="flat">admin</Chip>
+          )}
+          {isServiceAccount(d) && (
+            <Chip size="sm" color="default" variant="bordered">
+              service
+            </Chip>
+          )}
+        </div>
+      );
+    case "email":
+      return d.email ?? "Sin email";
+    case "provider":
+      return (
+        <Chip size="sm" variant="flat" color="default">
+          {d.auth_provider ?? "sin provider"}
+        </Chip>
+      );
+    case "status":
+      return (
+        <Chip
+          size="sm"
+          color={d.is_enabled ? "success" : "warning"}
+          variant="flat"
+        >
+          {d.is_enabled ? "habilitado" : "deshabilitado"}
+        </Chip>
+      );
+    case "host":
+      return (
+        <div
+          className="flex items-center gap-2"
+          onClick={stopRowClick}
+        >
+          <Chip
+            size="sm"
+            variant="flat"
+            color={hostChip(d.host_account).color}
+          >
+            {hostChip(d.host_account).label}
+          </Chip>
+          {canManageDevs && (
+            <Tooltip
+              content="Gestionar cuenta de host (.19): crear/editar dev_user + clave pública"
+              placement="left"
+            >
+              <Button
+                isIconOnly
+                size="sm"
+                radius="full"
+                variant="light"
+                onPress={() => setHostDev(d)}
+                aria-label="Gestionar host"
+              >
+                <Server size={15} />
+              </Button>
+            </Tooltip>
+          )}
+        </div>
+      );
+    case "action":
+      return (
+        <div onClick={stopRowClick}>
+          {canManageDevs && (
+            <ToggleEnableButton
+              dev={d}
+              isLoading={toggleLoading}
+              onToggle={onToggle}
+            />
+          )}
+        </div>
+      );
+  }
 }
 
 // ---- Modal: gestionar cuenta de host (.19) --------------------------

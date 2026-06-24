@@ -7,9 +7,28 @@ import {
 } from "@heroui/table";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { TimeWatchTodayResponse } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
+
+type TimeTodayColumnKey = "scope" | "active_time" | "plan" | "attribution";
+
+const TIME_TODAY_COLUMNS: ReadonlyArray<TableColumnSpec<TimeTodayColumnKey>> = [
+  { key: "scope", label: "Scope", alwaysVisible: true },
+  { key: "active_time", label: "Tiempo activo", alwaysVisible: true },
+  { key: "plan", label: "Plan" },
+  { key: "attribution", label: "Atribución" },
+];
+
+const TIME_TODAY_TABLE_ID = "time-today-table";
+
+type TimeTodayRow = TimeWatchTodayResponse["sessions"][number];
 
 /** Formatea segundos a "HH:MM:SS" o "MM:SS" según largo. Usa la zona del
  *  usuario indirectamente (operación aritmética, sin conversiones de TZ). */
@@ -25,6 +44,25 @@ function formatDuration(seconds: number): string {
 
 export function TimeTodaySection() {
   const qc = useQueryClient();
+
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<TimeTodayColumnKey>
+  >(() => getStoredVisibility(TIME_TODAY_TABLE_ID, TIME_TODAY_COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TIME_TODAY_TABLE_ID, TIME_TODAY_COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<TimeTodayColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TIME_TODAY_TABLE_ID, next);
+  };
+
+  const visibleTimeTodayColumns = TIME_TODAY_COLUMNS.filter(
+    (c) => columnVisibility[c.key] !== false,
+  );
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["getTimeToday"],
@@ -88,9 +126,18 @@ export function TimeTodaySection() {
             </div>
 
             <section className="flex flex-col gap-2">
-              <p className="text-xs font-semibold text-default-500 uppercase tracking-wide">
-                Sesiones de hoy
-              </p>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-xs font-semibold text-default-500 uppercase tracking-wide">
+                  Sesiones de hoy
+                </p>
+                {sessions.length > 0 && (
+                  <TableColumnsMenu
+                    columns={TIME_TODAY_COLUMNS}
+                    value={columnVisibility}
+                    onChange={handleColumnVisibilityChange}
+                  />
+                )}
+              </div>
               {sessions.length === 0 ? (
                 <p className="text-default-500 text-sm">
                   Aún no hay sesiones cerradas hoy.
@@ -106,43 +153,24 @@ export function TimeTodaySection() {
                     tr: "border-b border-default-200 last:border-b-0",
                   }}
                 >
-                  <TableHeader>
-                    <TableColumn>Scope</TableColumn>
-                    <TableColumn>Tiempo activo</TableColumn>
-                    <TableColumn>Plan</TableColumn>
-                    <TableColumn>Atribución</TableColumn>
+                  <TableHeader columns={visibleTimeTodayColumns}>
+                    {(col) => (
+                      <TableColumn key={col.key}>{col.label}</TableColumn>
+                    )}
                   </TableHeader>
-                  <TableBody>
-                    {sessions.map((s) => (
+                  <TableBody items={sessions}>
+                    {(s) => (
                       <TableRow key={s.id}>
-                        <TableCell>
-                          <code className="text-xs text-foreground">
-                            {s.scope_type
-                              ? `${s.scope_type}:${s.scope_id}`
-                              : s.scope_id || "Scope sin atribuir"}
-                          </code>
-                        </TableCell>
-                        <TableCell>
-                          {formatDuration(s.total_active_seconds)}
-                        </TableCell>
-                        <TableCell>
-                          {s.related_plan_id != null ? (
-                            <Chip size="sm" variant="flat" color="primary">
-                              #{s.related_plan_id}
-                            </Chip>
-                          ) : (
-                            <span className="text-default-500 text-xs">
-                              Sin plan asociado
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Chip size="sm" variant="flat">
-                            {s.attribution_source}
-                          </Chip>
-                        </TableCell>
+                        {(columnKey) => (
+                          <TableCell>
+                            {renderTimeTodayCellContent(
+                              s,
+                              columnKey as TimeTodayColumnKey,
+                            )}
+                          </TableCell>
+                        )}
                       </TableRow>
-                    ))}
+                    )}
                   </TableBody>
                 </Table>
               )}
@@ -170,4 +198,38 @@ function Metric({ label, value, hint }: MetricProps) {
       {hint && <p className="text-xs text-default-500">{hint}</p>}
     </div>
   );
+}
+
+function renderTimeTodayCellContent(
+  s: TimeTodayRow,
+  columnKey: TimeTodayColumnKey,
+): React.ReactNode {
+  switch (columnKey) {
+    case "scope":
+      return (
+        <code className="text-xs text-foreground">
+          {s.scope_type
+            ? `${s.scope_type}:${s.scope_id}`
+            : s.scope_id || "Scope sin atribuir"}
+        </code>
+      );
+    case "active_time":
+      return formatDuration(s.total_active_seconds);
+    case "plan":
+      return s.related_plan_id != null ? (
+        <Chip size="sm" variant="flat" color="primary">
+          #{s.related_plan_id}
+        </Chip>
+      ) : (
+        <span className="text-default-500 text-xs">
+          Sin plan asociado
+        </span>
+      );
+    case "attribution":
+      return (
+        <Chip size="sm" variant="flat">
+          {s.attribution_source}
+        </Chip>
+      );
+  }
 }

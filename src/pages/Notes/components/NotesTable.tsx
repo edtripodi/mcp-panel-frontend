@@ -6,11 +6,16 @@ import {
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
-import { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { PLAN_PRIORITY_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { Note } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import { PLANS_TABLE_CLASS_NAMES } from "../../Plans/utils/tableClassNames";
 import type { NotesFilters } from "../types/filters";
@@ -21,6 +26,23 @@ import { filtersToServerParams } from "../utils/serializeFilters";
 const HIDE_ON_SM = "hidden md:table-cell";
 const HIDE_ON_MD = "hidden lg:table-cell";
 
+type NotesColumnKey =
+  | "id"
+  | "priority"
+  | "content"
+  | "remind_at"
+  | "created_at";
+
+const COLUMNS: ReadonlyArray<TableColumnSpec<NotesColumnKey>> = [
+  { key: "id", label: "#", alwaysVisible: true },
+  { key: "priority", label: "Prio" },
+  { key: "content", label: "Contenido", alwaysVisible: true },
+  { key: "remind_at", label: "Recordatorio" },
+  { key: "created_at", label: "Creada" },
+];
+
+const TABLE_ID = "notes-table";
+
 export interface NotesTableProps {
   filters: NotesFilters;
   onSelectNote: (noteId: number) => void;
@@ -29,6 +51,21 @@ export interface NotesTableProps {
 export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
   const params = useMemo(() => filtersToServerParams(filters), [filters]);
   const queryKey = useMemo(() => JSON.stringify(params), [params]);
+
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<NotesColumnKey>
+  >(() => getStoredVisibility(TABLE_ID, COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TABLE_ID, COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<NotesColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TABLE_ID, next);
+  };
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["getListarNotes", queryKey],
@@ -65,14 +102,36 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     );
   }
 
+  const isCol = (k: NotesColumnKey) => columnVisibility[k] !== false;
+  const visibleColumns = COLUMNS.filter((c) => isCol(c.key));
+
+  const responsiveClass = (key: NotesColumnKey): string => {
+    switch (key) {
+      case "priority":
+        return HIDE_ON_SM;
+      case "remind_at":
+      case "created_at":
+        return HIDE_ON_MD;
+      default:
+        return "";
+    }
+  };
+
   return (
     <div className="space-y-2">
-      <p className="text-xs text-default-500">
-        {filtered.length} nota{filtered.length === 1 ? "" : "s"}
-        {filters.q && data && data.length !== filtered.length && (
-          <> · filtrado client-side de {data.length}</>
-        )}
-      </p>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className="text-xs text-default-500">
+          {filtered.length} nota{filtered.length === 1 ? "" : "s"}
+          {filters.q && data && data.length !== filtered.length && (
+            <> · filtrado client-side de {data.length}</>
+          )}
+        </p>
+        <TableColumnsMenu
+          columns={COLUMNS}
+          value={columnVisibility}
+          onChange={handleColumnVisibilityChange}
+        />
+      </div>
       <div className="overflow-x-auto">
         <Table
           aria-label="Notas"
@@ -81,98 +140,110 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
           selectionMode="single"
           onRowAction={(key) => onSelectNote(Number(key))}
         >
-          <TableHeader>
-            <TableColumn>#</TableColumn>
-            <TableColumn className={HIDE_ON_SM}>Prio</TableColumn>
-            <TableColumn>Contenido</TableColumn>
-            <TableColumn className={HIDE_ON_MD}>Recordatorio</TableColumn>
-            <TableColumn className={HIDE_ON_MD}>Creada</TableColumn>
+          <TableHeader columns={visibleColumns}>
+            {(col) => (
+              <TableColumn key={col.key} className={responsiveClass(col.key)}>
+                {col.label}
+              </TableColumn>
+            )}
           </TableHeader>
-          <TableBody>
-            {filtered.map((n) => (
+          <TableBody items={filtered}>
+            {(n) => (
               <TableRow key={n.id} className="cursor-pointer">
-                <TableCell>
-                  <code className="text-xs text-default-600">#{n.id}</code>
-                </TableCell>
-                <TableCell className={HIDE_ON_SM}>
-                  {n.priority ? (
-                    <Chip
-                      size="sm"
-                      variant="flat"
-                      color={PRIORITY_COLOR[n.priority]}
-                    >
-                      {PLAN_PRIORITY_LABELS[n.priority]}
-                    </Chip>
-                  ) : (
-                    <span className="text-default-400 text-xs">—</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-col">
-                    <span className="text-sm">
-                      {formatNoteBodyPreview(n.body_md)}
-                    </span>
-                    {/* En mobile mostramos prio + overdue inline */}
-                    <div className="flex md:hidden gap-1 mt-1">
-                      {n.priority && (
-                        <Chip
-                          size="sm"
-                          variant="flat"
-                          color={PRIORITY_COLOR[n.priority]}
-                        >
-                          {PLAN_PRIORITY_LABELS[n.priority]}
-                        </Chip>
-                      )}
-                      {n.is_overdue && (
-                        <Chip
-                          size="sm"
-                          variant="flat"
-                          color="danger"
-                          startContent={<AlertTriangle size={12} />}
-                        >
-                          Vencido
-                        </Chip>
-                      )}
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className={HIDE_ON_MD}>
-                  {n.remind_at ? (
-                    <div className="flex flex-col gap-1">
-                      <Tooltip content={n.remind_at}>
-                        <span className={
-                          n.is_overdue
-                            ? "text-xs text-danger font-medium"
-                            : "text-xs text-default-600"
-                        }>
-                          {formatDateTime(n.remind_at)}
-                        </span>
-                      </Tooltip>
-                      {n.is_overdue && (
-                        <Chip
-                          size="sm"
-                          variant="flat"
-                          color="danger"
-                          startContent={<AlertTriangle size={12} />}
-                        >
-                          Vencido
-                        </Chip>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-default-400 text-xs">Sin recordatorio</span>
-                  )}
-                </TableCell>
-                <TableCell className={HIDE_ON_MD}>
-                  <span className="text-xs text-default-600">
-                    {formatDateTime(n.created_at)}
-                  </span>
-                </TableCell>
+                {(columnKey) => (
+                  <TableCell
+                    className={responsiveClass(columnKey as NotesColumnKey)}
+                  >
+                    {renderNotesCellContent(
+                      n,
+                      columnKey as NotesColumnKey,
+                      { showPriorityInline: isCol("priority") },
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
-            ))}
+            )}
           </TableBody>
         </Table>
       </div>
     </div>
   );
+}
+
+function renderNotesCellContent(
+  n: Note,
+  columnKey: NotesColumnKey,
+  inlineChips: { showPriorityInline: boolean },
+): React.ReactNode {
+  switch (columnKey) {
+    case "id":
+      return <code className="text-xs text-default-600">#{n.id}</code>;
+    case "priority":
+      return n.priority ? (
+        <Chip size="sm" variant="flat" color={PRIORITY_COLOR[n.priority]}>
+          {PLAN_PRIORITY_LABELS[n.priority]}
+        </Chip>
+      ) : (
+        <span className="text-default-400 text-xs">Sin prioridad</span>
+      );
+    case "content":
+      return (
+        <div className="flex flex-col">
+          <span className="text-sm">
+            {formatNoteBodyPreview(n.body_md)}
+          </span>
+          {/* En mobile mostramos prio + overdue inline cuando la columna
+              dedicada está oculta. */}
+          <div className="flex md:hidden gap-1 mt-1">
+            {inlineChips.showPriorityInline && n.priority && (
+              <Chip size="sm" variant="flat" color={PRIORITY_COLOR[n.priority]}>
+                {PLAN_PRIORITY_LABELS[n.priority]}
+              </Chip>
+            )}
+            {n.is_overdue && (
+              <Chip
+                size="sm"
+                variant="flat"
+                color="danger"
+                startContent={<AlertTriangle size={12} />}
+              >
+                Vencido
+              </Chip>
+            )}
+          </div>
+        </div>
+      );
+    case "remind_at":
+      return n.remind_at ? (
+        <div className="flex flex-col gap-1">
+          <Tooltip content={n.remind_at}>
+            <span className={
+              n.is_overdue
+                ? "text-xs text-danger font-medium"
+                : "text-xs text-default-600"
+            }>
+              {formatDateTime(n.remind_at)}
+            </span>
+          </Tooltip>
+          {n.is_overdue && (
+            <Chip
+              size="sm"
+              variant="flat"
+              color="danger"
+              startContent={<AlertTriangle size={12} />}
+            >
+              Vencido
+            </Chip>
+          )}
+        </div>
+      ) : (
+        <span className="text-default-400 text-xs">Sin recordatorio</span>
+      );
+    case "created_at":
+      return (
+        <span className="text-xs text-default-600">
+          {formatDateTime(n.created_at)}
+        </span>
+      );
+  }
 }

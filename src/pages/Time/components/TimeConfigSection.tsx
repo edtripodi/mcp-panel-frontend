@@ -22,13 +22,28 @@ import {
   parseAbsoluteToLocal,
 } from "@internationalized/date";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type {
   ScopeType, TimeWatchConfig, TimeWatchScopeOverride, TimeWatchVisibility,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { SelectScope } from "../../../components/SelectScope";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
+
+type TimeConfigColumnKey = "scope" | "status" | "actions";
+
+const TIME_CONFIG_COLUMNS: ReadonlyArray<TableColumnSpec<TimeConfigColumnKey>> = [
+  { key: "scope", label: "Scope", alwaysVisible: true },
+  { key: "status", label: "Estado" },
+  { key: "actions", label: "Acciones", alwaysVisible: true },
+];
+
+const TIME_CONFIG_TABLE_ID = "time-config-table";
 
 type TimeUnit = "s" | "m" | "h";
 
@@ -80,6 +95,25 @@ function configToForm(c: TimeWatchConfig): FormState {
 
 export function TimeConfigSection() {
   const qc = useQueryClient();
+
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<TimeConfigColumnKey>
+  >(() => getStoredVisibility(TIME_CONFIG_TABLE_ID, TIME_CONFIG_COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TIME_CONFIG_TABLE_ID, TIME_CONFIG_COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<TimeConfigColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TIME_CONFIG_TABLE_ID, next);
+  };
+
+  const visibleTimeConfigColumns = TIME_CONFIG_COLUMNS.filter(
+    (c) => columnVisibility[c.key] !== false,
+  );
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["getTimeConfig"],
@@ -331,9 +365,18 @@ export function TimeConfigSection() {
                 </section>
 
                 <section className="flex flex-col gap-1.5">
-                  <p className="text-sm font-medium text-foreground">
-                    Overrides por scope
-                  </p>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-sm font-medium text-foreground">
+                      Overrides por scope
+                    </p>
+                    {data.scope_overrides.length > 0 && (
+                      <TableColumnsMenu
+                        columns={TIME_CONFIG_COLUMNS}
+                        value={columnVisibility}
+                        onChange={handleColumnVisibilityChange}
+                      />
+                    )}
+                  </div>
                   {data.scope_overrides.length === 0 ? (
                     <p className="text-default-500 text-sm">
                       Sin overrides configurados.
@@ -350,43 +393,35 @@ export function TimeConfigSection() {
                         tr: "border-b border-default-200 last:border-b-0",
                       }}
                     >
-                      <TableHeader>
-                        <TableColumn>Scope</TableColumn>
-                        <TableColumn>Estado</TableColumn>
-                        <TableColumn aria-label="Acciones">{""}</TableColumn>
+                      <TableHeader columns={visibleTimeConfigColumns}>
+                        {(col) => (
+                          <TableColumn
+                            key={col.key}
+                            aria-label={col.key === "actions" ? "Acciones" : undefined}
+                          >
+                            {col.key === "actions" ? "" : col.label}
+                          </TableColumn>
+                        )}
                       </TableHeader>
-                      <TableBody>
-                        {data.scope_overrides.filter(Boolean).map((o, i) => (
-                          <TableRow key={`${o.scope_type}:${o.scope_id}:${i}`}>
-                            <TableCell>
-                              <code className="text-xs text-foreground">
-                                {o.scope_type}:{o.scope_id}
-                              </code>
-                            </TableCell>
-                            <TableCell>
-                              <Chip
-                                size="sm"
-                                variant="flat"
-                                color={o.enabled ? "success" : "default"}
-                              >
-                                {o.enabled ? "habilitado" : "deshabilitado"}
-                              </Chip>
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                size="sm"
-                                variant="light"
-                                color="danger"
-                                isIconOnly
-                                aria-label={`Eliminar override ${o.scope_type}:${o.scope_id}`}
-                                isDisabled={overridesMutation.isPending}
-                                onPress={() => handleRemoveOverride(i)}
-                              >
-                                <X size={14} />
-                              </Button>
-                            </TableCell>
+                      <TableBody
+                        items={data.scope_overrides
+                          .filter(Boolean)
+                          .map((o, i) => ({ ...o, _idx: i }))}
+                      >
+                        {(o) => (
+                          <TableRow key={`${o.scope_type}:${o.scope_id}:${o._idx}`}>
+                            {(columnKey) => (
+                              <TableCell>
+                                {renderTimeConfigCellContent(
+                                  o,
+                                  columnKey as TimeConfigColumnKey,
+                                  overridesMutation.isPending,
+                                  () => handleRemoveOverride(o._idx),
+                                )}
+                              </TableCell>
+                            )}
                           </TableRow>
-                        ))}
+                        )}
                       </TableBody>
                     </Table>
                   )}
@@ -552,6 +587,46 @@ interface DurationInputProps {
   onValueChange: (next: number) => void;
   onUnitChange: (next: TimeUnit) => void;
   className?: string;
+}
+
+function renderTimeConfigCellContent(
+  o: TimeWatchScopeOverride & { _idx: number },
+  columnKey: TimeConfigColumnKey,
+  removeDisabled: boolean,
+  onRemove: () => void,
+): React.ReactNode {
+  switch (columnKey) {
+    case "scope":
+      return (
+        <code className="text-xs text-foreground">
+          {o.scope_type}:{o.scope_id}
+        </code>
+      );
+    case "status":
+      return (
+        <Chip
+          size="sm"
+          variant="flat"
+          color={o.enabled ? "success" : "default"}
+        >
+          {o.enabled ? "habilitado" : "deshabilitado"}
+        </Chip>
+      );
+    case "actions":
+      return (
+        <Button
+          size="sm"
+          variant="light"
+          color="danger"
+          isIconOnly
+          aria-label={`Eliminar override ${o.scope_type}:${o.scope_id}`}
+          isDisabled={removeDisabled}
+          onPress={onRemove}
+        >
+          <X size={14} />
+        </Button>
+      );
+  }
 }
 
 /** Input numérico + selector de unidad (s/m/h). El valor se mantiene tal

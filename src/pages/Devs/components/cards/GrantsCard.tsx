@@ -5,10 +5,16 @@ import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { useQuery } from "@tanstack/react-query";
+import React, { useEffect, useState } from "react";
 import { scopeTypeLabel } from "../../../../api/labels";
 import { mcp } from "../../../../api/managementClient";
 import type { Grant } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../../lib/tableColumns";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 
 const TABLE_CLASS_NAMES = {
@@ -17,6 +23,17 @@ const TABLE_CLASS_NAMES = {
   td: "text-left py-3 align-top",
   tr: "border-b border-default-200 last:border-b-0",
 };
+
+type DevGrantsColumnKey = "capability" | "scope" | "expires" | "status";
+
+const COLUMNS: ReadonlyArray<TableColumnSpec<DevGrantsColumnKey>> = [
+  { key: "capability", label: "Capability", alwaysVisible: true },
+  { key: "scope", label: "Scope" },
+  { key: "expires", label: "Expira" },
+  { key: "status", label: "Estado" },
+];
+
+const TABLE_ID = "dev-grants-table";
 
 export interface GrantsCardProps {
   devEmail: string;
@@ -39,15 +56,41 @@ export function GrantsCard({ devEmail, selfMode = false }: GrantsCardProps) {
     staleTime: 5 * 60 * 1000,
   });
 
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<DevGrantsColumnKey>
+  >(() => getStoredVisibility(TABLE_ID, COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TABLE_ID, COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<DevGrantsColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TABLE_ID, next);
+  };
+
   const grants = (data ?? []).filter(Boolean);
   const now = Date.now();
   const isExpired = (g: Grant) =>
     g.expires_at != null && new Date(g.expires_at).getTime() < now;
 
+  const visibleColumns = COLUMNS.filter((c) => columnVisibility[c.key] !== false);
+
   return (
     <Card shadow="sm">
-      <CardHeader className="text-sm font-semibold text-foreground">
-        Grants temporales
+      <CardHeader className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-foreground">
+          Grants temporales
+        </span>
+        {grants.length > 0 && (
+          <TableColumnsMenu
+            columns={COLUMNS}
+            value={columnVisibility}
+            onChange={handleColumnVisibilityChange}
+          />
+        )}
       </CardHeader>
       <CardBody>
         {isLoading ? (
@@ -65,48 +108,23 @@ export function GrantsCard({ devEmail, selfMode = false }: GrantsCardProps) {
               removeWrapper
               classNames={TABLE_CLASS_NAMES}
             >
-              <TableHeader>
-                <TableColumn>Capability</TableColumn>
-                <TableColumn>Scope</TableColumn>
-                <TableColumn>Expira</TableColumn>
-                <TableColumn>Estado</TableColumn>
+              <TableHeader columns={visibleColumns}>
+                {(col) => <TableColumn key={col.key}>{col.label}</TableColumn>}
               </TableHeader>
-              <TableBody>
-                {grants.map((g) => {
-                  const expired = isExpired(g);
-                  return (
-                    <TableRow key={g.id}>
+              <TableBody items={grants}>
+                {(g) => (
+                  <TableRow key={g.id}>
+                    {(columnKey) => (
                       <TableCell>
-                        <code className="text-xs">{g.capability}</code>
-                      </TableCell>
-                      <TableCell>
-                        <code className="text-xs">
-                          {scopeTypeLabel(g.scope_type)}: {g.scope_id}
-                        </code>
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-xs text-default-600">
-                          {g.expires_at ? formatDateTime(g.expires_at) : "Permanente"}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        {expired ? (
-                          <Chip size="sm" variant="flat" color="default">
-                            expirado
-                          </Chip>
-                        ) : g.expires_at == null ? (
-                          <Chip size="sm" variant="flat" color="warning">
-                            permanente
-                          </Chip>
-                        ) : (
-                          <Chip size="sm" variant="flat" color="success">
-                            activo
-                          </Chip>
+                        {renderDevGrantsCellContent(
+                          g,
+                          columnKey as DevGrantsColumnKey,
+                          isExpired(g),
                         )}
                       </TableCell>
-                    </TableRow>
-                  );
-                })}
+                    )}
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>
@@ -114,4 +132,41 @@ export function GrantsCard({ devEmail, selfMode = false }: GrantsCardProps) {
       </CardBody>
     </Card>
   );
+}
+
+function renderDevGrantsCellContent(
+  g: Grant,
+  columnKey: DevGrantsColumnKey,
+  expired: boolean,
+): React.ReactNode {
+  switch (columnKey) {
+    case "capability":
+      return <code className="text-xs">{g.capability}</code>;
+    case "scope":
+      return (
+        <code className="text-xs">
+          {scopeTypeLabel(g.scope_type)}: {g.scope_id}
+        </code>
+      );
+    case "expires":
+      return (
+        <span className="text-xs text-default-600">
+          {g.expires_at ? formatDateTime(g.expires_at) : "Permanente"}
+        </span>
+      );
+    case "status":
+      return expired ? (
+        <Chip size="sm" variant="flat" color="default">
+          expirado
+        </Chip>
+      ) : g.expires_at == null ? (
+        <Chip size="sm" variant="flat" color="warning">
+          permanente
+        </Chip>
+      ) : (
+        <Chip size="sm" variant="flat" color="success">
+          activo
+        </Chip>
+      );
+  }
 }

@@ -53,6 +53,8 @@ export function BugsListTab({ onSelectBug }: BugsListTabProps) {
           filters={filters}
           kindsOverride={BUG_ONLY}
           onSelectPlan={onSelectBug}
+          tableId="bugs-table"
+          columnDefaultOverrides={{ created_at: true, closed_at: true }}
         />
       </div>
     </div>

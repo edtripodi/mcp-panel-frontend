@@ -4,9 +4,15 @@ import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { useQuery } from "@tanstack/react-query";
+import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { ServiceLite } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
 
 const TABLE_CLASS_NAMES = {
   th: "text-left bg-default-100 text-default-700 font-semibold uppercase " +
@@ -15,6 +21,17 @@ const TABLE_CLASS_NAMES = {
   tr: "border-b border-default-200 last:border-b-0 cursor-pointer " +
       "hover:bg-default-50",
 };
+
+type ServicesColumnKey = "slug" | "name" | "stack" | "domain";
+
+const COLUMNS: ReadonlyArray<TableColumnSpec<ServicesColumnKey>> = [
+  { key: "slug", label: "Slug", alwaysVisible: true },
+  { key: "name", label: "Nombre", alwaysVisible: true },
+  { key: "stack", label: "Stack" },
+  { key: "domain", label: "Dominio / área" },
+];
+
+const TABLE_ID = "services-table";
 
 export interface ServicesTableProps {
   search: string;
@@ -41,6 +58,21 @@ export function ServicesTable({ search, onSelectSlug }: ServicesTableProps) {
     staleTime: 60_000,
   });
 
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<ServicesColumnKey>
+  >(() => getStoredVisibility(TABLE_ID, COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TABLE_ID, COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<ServicesColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TABLE_ID, next);
+  };
+
   if (isLoading) return <Spinner size="sm" label="Cargando services…" />;
   if (error) return <ApiErrorMessage error={error} />;
 
@@ -58,50 +90,69 @@ export function ServicesTable({ search, onSelectSlug }: ServicesTableProps) {
     );
   }
 
+  const visibleColumns = COLUMNS.filter((c) => columnVisibility[c.key] !== false);
+
   return (
-    <Table
-      aria-label="Services"
-      removeWrapper
-      classNames={TABLE_CLASS_NAMES}
-      selectionMode="single"
-      onRowAction={(key) => onSelectSlug(String(key))}
-    >
-      <TableHeader>
-        <TableColumn>Slug</TableColumn>
-        <TableColumn>Nombre</TableColumn>
-        <TableColumn>Stack</TableColumn>
-        <TableColumn>Dominio / área</TableColumn>
-      </TableHeader>
-      <TableBody>
-        {items.map((s) => (
-          <TableRow key={s.slug}>
-            <TableCell>
-              <code className="text-xs text-foreground">{s.slug}</code>
-            </TableCell>
-            <TableCell>{s.name ?? "Service sin nombre"}</TableCell>
-            <TableCell>
-              {s.stack ? (
-                <Chip size="sm" variant="flat" color="secondary">
-                  {s.stack}
-                </Chip>
-              ) : (
-                <span className="text-default-500 text-xs">
-                  Stack no declarado
-                </span>
+    <div className="space-y-2">
+      <div className="flex justify-end">
+        <TableColumnsMenu
+          columns={COLUMNS}
+          value={columnVisibility}
+          onChange={handleColumnVisibilityChange}
+        />
+      </div>
+      <Table
+        aria-label="Services"
+        removeWrapper
+        classNames={TABLE_CLASS_NAMES}
+        selectionMode="single"
+        onRowAction={(key) => onSelectSlug(String(key))}
+      >
+        <TableHeader columns={visibleColumns}>
+          {(col) => <TableColumn key={col.key}>{col.label}</TableColumn>}
+        </TableHeader>
+        <TableBody items={items}>
+          {(s) => (
+            <TableRow key={s.slug}>
+              {(columnKey) => (
+                <TableCell>
+                  {renderServicesCellContent(s, columnKey as ServicesColumnKey)}
+                </TableCell>
               )}
-            </TableCell>
-            <TableCell>
-              {s.domain ? (
-                <span className="text-xs text-default-600">{s.domain}</span>
-              ) : (
-                <span className="text-default-500 text-xs">
-                  Dominio no declarado
-                </span>
-              )}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </div>
   );
+}
+
+function renderServicesCellContent(
+  s: ServiceLite,
+  columnKey: ServicesColumnKey,
+): React.ReactNode {
+  switch (columnKey) {
+    case "slug":
+      return <code className="text-xs text-foreground">{s.slug}</code>;
+    case "name":
+      return s.name ?? "Service sin nombre";
+    case "stack":
+      return s.stack ? (
+        <Chip size="sm" variant="flat" color="secondary">
+          {s.stack}
+        </Chip>
+      ) : (
+        <span className="text-default-500 text-xs">
+          Stack no declarado
+        </span>
+      );
+    case "domain":
+      return s.domain ? (
+        <span className="text-xs text-default-600">{s.domain}</span>
+      ) : (
+        <span className="text-default-500 text-xs">
+          Dominio no declarado
+        </span>
+      );
+  }
 }

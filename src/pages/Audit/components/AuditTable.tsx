@@ -7,7 +7,7 @@ import {
 import { Tooltip } from "@heroui/tooltip";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Braces } from "lucide-react";
-import { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   auditActionColor, auditActionLabel,
 } from "../../../api/labels";
@@ -16,6 +16,11 @@ import type {
   AuditEntry, AuditPage, LocalDev,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import type { AuditFiltersState } from "../types/filters";
 import { filtersToServerParams } from "../utils/serializeFilters";
@@ -29,12 +34,44 @@ const TABLE_CLASS_NAMES = {
 
 const PAGE_LIMIT = 200;
 
+type AuditColumnKey =
+  | "date"
+  | "actor"
+  | "action"
+  | "target"
+  | "payload";
+
+const COLUMNS: ReadonlyArray<TableColumnSpec<AuditColumnKey>> = [
+  { key: "date", label: "Fecha" },
+  { key: "actor", label: "Actor" },
+  { key: "action", label: "Acción", alwaysVisible: true },
+  { key: "target", label: "Target" },
+  { key: "payload", label: "Payload", alwaysVisible: true },
+];
+
+const TABLE_ID = "audit-table";
+
 export interface AuditTableProps {
   filters: AuditFiltersState;
   onShowPayload: (entry: AuditEntry) => void;
 }
 
 export function AuditTable({ filters, onShowPayload }: AuditTableProps) {
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<AuditColumnKey>
+  >(() => getStoredVisibility(TABLE_ID, COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TABLE_ID, COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<AuditColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TABLE_ID, next);
+  };
+
   // actorEmail → actor_id contra el catálogo cacheado de devs.
   const { data: devs } = useQuery({
     queryKey: ["getListarDevsForAuditLookup"],
@@ -93,80 +130,47 @@ export function AuditTable({ filters, onShowPayload }: AuditTableProps) {
     );
   }
 
+  const visibleColumns = COLUMNS.filter((c) => columnVisibility[c.key] !== false);
+
   return (
     <div className="space-y-3">
+      <div className="flex justify-end">
+        <TableColumnsMenu
+          columns={COLUMNS}
+          value={columnVisibility}
+          onChange={handleColumnVisibilityChange}
+        />
+      </div>
       <div className="overflow-x-auto">
         <Table
           aria-label="Audit log"
           removeWrapper
           classNames={TABLE_CLASS_NAMES}
         >
-          <TableHeader>
-            <TableColumn>Fecha</TableColumn>
-            <TableColumn>Actor</TableColumn>
-            <TableColumn>Acción</TableColumn>
-            <TableColumn>Target</TableColumn>
-            <TableColumn aria-label="Payload">{""}</TableColumn>
+          <TableHeader columns={visibleColumns}>
+            {(col) => (
+              <TableColumn
+                key={col.key}
+                aria-label={col.key === "payload" ? "Payload" : undefined}
+              >
+                {col.key === "payload" ? "" : col.label}
+              </TableColumn>
+            )}
           </TableHeader>
-          <TableBody>
-            {items.map((e) => (
+          <TableBody items={items}>
+            {(e) => (
               <TableRow key={e.id}>
-                <TableCell>
-                  <span className="text-xs text-default-600">
-                    {formatDateTime(e.created_at)}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  {e.actor ? (
-                    <div className="flex flex-col">
-                      <span className="text-sm">
-                        {e.actor.name ?? e.actor.email}
-                      </span>
-                      <span className="text-xs text-default-500">
-                        {e.actor.email}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="text-xs text-default-500 italic">
-                      Actor no resuelto
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Chip
-                    size="sm"
-                    variant="flat"
-                    color={auditActionColor(e.action)}
-                  >
-                    {auditActionLabel(e.action)}
-                  </Chip>
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-col">
-                    <code className="text-xs">{e.target_type}</code>
-                    <code className="text-xs text-default-500">
-                      #{e.target_id}
-                    </code>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {e.payload_json != null && (
-                    <Tooltip content="Ver payload JSON" placement="left">
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        radius="full"
-                        variant="light"
-                        onPress={() => onShowPayload(e)}
-                        aria-label="Ver payload"
-                      >
-                        <Braces size={15} />
-                      </Button>
-                    </Tooltip>
-                  )}
-                </TableCell>
+                {(columnKey) => (
+                  <TableCell>
+                    {renderAuditCellContent(
+                      e,
+                      columnKey as AuditColumnKey,
+                      onShowPayload,
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
-            ))}
+            )}
           </TableBody>
         </Table>
       </div>
@@ -190,4 +194,68 @@ export function AuditTable({ filters, onShowPayload }: AuditTableProps) {
       </div>
     </div>
   );
+}
+
+function renderAuditCellContent(
+  e: AuditEntry,
+  columnKey: AuditColumnKey,
+  onShowPayload: (entry: AuditEntry) => void,
+): React.ReactNode {
+  switch (columnKey) {
+    case "date":
+      return (
+        <span className="text-xs text-default-600">
+          {formatDateTime(e.created_at)}
+        </span>
+      );
+    case "actor":
+      return e.actor ? (
+        <div className="flex flex-col">
+          <span className="text-sm">
+            {e.actor.name ?? e.actor.email}
+          </span>
+          <span className="text-xs text-default-500">
+            {e.actor.email}
+          </span>
+        </div>
+      ) : (
+        <span className="text-xs text-default-500 italic">
+          Actor no resuelto
+        </span>
+      );
+    case "action":
+      return (
+        <Chip
+          size="sm"
+          variant="flat"
+          color={auditActionColor(e.action)}
+        >
+          {auditActionLabel(e.action)}
+        </Chip>
+      );
+    case "target":
+      return (
+        <div className="flex flex-col">
+          <code className="text-xs">{e.target_type}</code>
+          <code className="text-xs text-default-500">
+            #{e.target_id}
+          </code>
+        </div>
+      );
+    case "payload":
+      return e.payload_json != null ? (
+        <Tooltip content="Ver payload JSON" placement="left">
+          <Button
+            isIconOnly
+            size="sm"
+            radius="full"
+            variant="light"
+            onPress={() => onShowPayload(e)}
+            aria-label="Ver payload"
+          >
+            <Braces size={15} />
+          </Button>
+        </Tooltip>
+      ) : null;
+  }
 }

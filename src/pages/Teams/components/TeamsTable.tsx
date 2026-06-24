@@ -5,10 +5,16 @@ import {
 } from "@heroui/table";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
+import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import { teamKindLabel, useTeamKinds } from "../../../api/teamKinds";
-import type { Team } from "../../../api/types";
+import type { Team, TeamKind } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
 import type { TeamsFiltersState } from "../types/filters";
 import { filtersToServerParams } from "../utils/serializeFilters";
 
@@ -20,6 +26,23 @@ const TABLE_CLASS_NAMES = {
       "hover:bg-default-50",
 };
 
+type TeamsColumnKey =
+  | "slug"
+  | "name"
+  | "kind"
+  | "members"
+  | "default_capabilities";
+
+const COLUMNS: ReadonlyArray<TableColumnSpec<TeamsColumnKey>> = [
+  { key: "slug", label: "Slug", alwaysVisible: true },
+  { key: "name", label: "Nombre", alwaysVisible: true },
+  { key: "kind", label: "Tipo" },
+  { key: "members", label: "Members" },
+  { key: "default_capabilities", label: "Default capabilities" },
+];
+
+const TABLE_ID = "teams-table";
+
 export interface TeamsTableProps {
   filters: TeamsFiltersState;
   onSelectSlug: (slug: string) => void;
@@ -28,6 +51,21 @@ export interface TeamsTableProps {
 export function TeamsTable({ filters, onSelectSlug }: TeamsTableProps) {
   const { data: kinds } = useTeamKinds();
   const params = filtersToServerParams(filters);
+
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<TeamsColumnKey>
+  >(() => getStoredVisibility(TABLE_ID, COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TABLE_ID, COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<TeamsColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TABLE_ID, next);
+  };
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["getListarTeams", params],
@@ -49,60 +87,80 @@ export function TeamsTable({ filters, onSelectSlug }: TeamsTableProps) {
     );
   }
 
+  const visibleColumns = COLUMNS.filter((c) => columnVisibility[c.key] !== false);
+
   return (
-    <Table
-      aria-label="Teams"
-      removeWrapper
-      classNames={TABLE_CLASS_NAMES}
-      selectionMode="single"
-      onRowAction={(key) => onSelectSlug(String(key))}
-    >
-      <TableHeader>
-        <TableColumn>Slug</TableColumn>
-        <TableColumn>Nombre</TableColumn>
-        <TableColumn>Tipo</TableColumn>
-        <TableColumn>Members</TableColumn>
-        <TableColumn>Default capabilities</TableColumn>
-      </TableHeader>
-      <TableBody>
-        {teams.map((t) => (
-          <TableRow key={t.slug}>
-            <TableCell>
-              <code className="text-xs text-foreground">{t.slug}</code>
-            </TableCell>
-            <TableCell>
-              {t.name ?? "Team sin nombre"}
-            </TableCell>
-            <TableCell>
-              <Tooltip content={`slug: ${t.kind}`} placement="top">
-                <Chip size="sm" variant="flat" color="default">
-                  {teamKindLabel(kinds, t.kind)}
-                </Chip>
-              </Tooltip>
-            </TableCell>
-            <TableCell>
-              <Chip size="sm" variant="flat" color="primary">
-                {t.member_count ?? 0}
-              </Chip>
-            </TableCell>
-            <TableCell>
-              {(t.default_capabilities ?? []).length === 0 ? (
-                <span className="text-default-500 text-xs">
-                  Solo capabilities heredadas del tipo
-                </span>
-              ) : (
-                <div className="flex flex-wrap gap-1">
-                  {(t.default_capabilities ?? [])
-                    .filter(Boolean)
-                    .map((c) => (
-                      <Chip key={c} size="sm" variant="flat">{c}</Chip>
-                    ))}
-                </div>
+    <div className="space-y-2">
+      <div className="flex justify-end">
+        <TableColumnsMenu
+          columns={COLUMNS}
+          value={columnVisibility}
+          onChange={handleColumnVisibilityChange}
+        />
+      </div>
+      <Table
+        aria-label="Teams"
+        removeWrapper
+        classNames={TABLE_CLASS_NAMES}
+        selectionMode="single"
+        onRowAction={(key) => onSelectSlug(String(key))}
+      >
+        <TableHeader columns={visibleColumns}>
+          {(col) => <TableColumn key={col.key}>{col.label}</TableColumn>}
+        </TableHeader>
+        <TableBody items={teams}>
+          {(t) => (
+            <TableRow key={t.slug}>
+              {(columnKey) => (
+                <TableCell>
+                  {renderTeamsCellContent(t, columnKey as TeamsColumnKey, kinds)}
+                </TableCell>
               )}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </div>
   );
+}
+
+function renderTeamsCellContent(
+  t: Team,
+  columnKey: TeamsColumnKey,
+  kinds: TeamKind[] | undefined,
+): React.ReactNode {
+  switch (columnKey) {
+    case "slug":
+      return <code className="text-xs text-foreground">{t.slug}</code>;
+    case "name":
+      return t.name ?? "Team sin nombre";
+    case "kind":
+      return (
+        <Tooltip content={`slug: ${t.kind}`} placement="top">
+          <Chip size="sm" variant="flat" color="default">
+            {teamKindLabel(kinds, t.kind)}
+          </Chip>
+        </Tooltip>
+      );
+    case "members":
+      return (
+        <Chip size="sm" variant="flat" color="primary">
+          {t.member_count ?? 0}
+        </Chip>
+      );
+    case "default_capabilities":
+      return (t.default_capabilities ?? []).length === 0 ? (
+        <span className="text-default-500 text-xs">
+          Solo capabilities heredadas del tipo
+        </span>
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          {(t.default_capabilities ?? [])
+            .filter(Boolean)
+            .map((c) => (
+              <Chip key={c} size="sm" variant="flat">{c}</Chip>
+            ))}
+        </div>
+      );
+  }
 }

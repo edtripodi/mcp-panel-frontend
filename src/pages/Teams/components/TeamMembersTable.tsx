@@ -4,11 +4,19 @@ import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { Tooltip } from "@heroui/tooltip";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation, useQuery, useQueryClient, type UseMutationResult,
+} from "@tanstack/react-query";
 import { UserMinus } from "lucide-react";
+import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { Membership } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
 
 const TABLE_CLASS_NAMES = {
   th: "text-left bg-default-100 text-default-700 font-semibold uppercase " +
@@ -17,12 +25,37 @@ const TABLE_CLASS_NAMES = {
   tr: "border-b border-default-200 last:border-b-0",
 };
 
+type TeamMembersColumnKey = "dev" | "scope" | "action";
+
+const COLUMNS: ReadonlyArray<TableColumnSpec<TeamMembersColumnKey>> = [
+  { key: "dev", label: "Dev", alwaysVisible: true },
+  { key: "scope", label: "Scope" },
+  { key: "action", label: "Acción", alwaysVisible: true },
+];
+
+const TABLE_ID = "team-members-table";
+
 export interface TeamMembersTableProps {
   teamSlug: string;
 }
 
 export function TeamMembersTable({ teamSlug }: TeamMembersTableProps) {
   const qc = useQueryClient();
+
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<TeamMembersColumnKey>
+  >(() => getStoredVisibility(TABLE_ID, COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TABLE_ID, COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<TeamMembersColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TABLE_ID, next);
+  };
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["getListarTeamMembers", teamSlug],
@@ -59,60 +92,46 @@ export function TeamMembersTable({ teamSlug }: TeamMembersTableProps) {
     );
   }
 
+  const visibleColumns = COLUMNS.filter((c) => columnVisibility[c.key] !== false);
+
   return (
     <div className="space-y-2">
+      <div className="flex justify-end">
+        <TableColumnsMenu
+          columns={COLUMNS}
+          value={columnVisibility}
+          onChange={handleColumnVisibilityChange}
+        />
+      </div>
       <Table
         aria-label="Members del team"
         removeWrapper
         classNames={TABLE_CLASS_NAMES}
       >
-        <TableHeader>
-          <TableColumn>Dev</TableColumn>
-          <TableColumn>Scope</TableColumn>
-          <TableColumn aria-label="Acción">{""}</TableColumn>
+        <TableHeader columns={visibleColumns}>
+          {(col) => (
+            <TableColumn
+              key={col.key}
+              aria-label={col.key === "action" ? "Acción" : undefined}
+            >
+              {col.key === "action" ? "" : col.label}
+            </TableColumn>
+          )}
         </TableHeader>
-        <TableBody>
-          {memberRows.map((m) => (
+        <TableBody items={memberRows}>
+          {(m) => (
             <TableRow key={m.id}>
-              <TableCell>
-                <div>
-                  <p className="text-sm font-medium">
-                    {m.dev?.name ?? "Dev sin nombre"}
-                  </p>
-                  <p className="text-xs text-default-500">
-                    {m.dev?.email ?? "Email no registrado"}
-                  </p>
-                </div>
-              </TableCell>
-              <TableCell>
-                <code className="text-xs">
-                  {m.scope_type}:{m.scope_id}
-                </code>
-              </TableCell>
-              <TableCell>
-                <Tooltip
-                  content="Quitar del team en este scope"
-                  placement="left"
-                >
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    radius="full"
-                    variant="flat"
-                    color="danger"
-                    isLoading={
-                      removeMember.isPending &&
-                      removeMember.variables?.id === m.id
-                    }
-                    aria-label="Quitar member"
-                    onPress={() => removeMember.mutate(m)}
-                  >
-                    <UserMinus size={16} />
-                  </Button>
-                </Tooltip>
-              </TableCell>
+              {(columnKey) => (
+                <TableCell>
+                  {renderTeamMembersCellContent(
+                    m,
+                    columnKey as TeamMembersColumnKey,
+                    removeMember,
+                  )}
+                </TableCell>
+              )}
             </TableRow>
-          ))}
+          )}
         </TableBody>
       </Table>
       {removeMember.isError && (
@@ -120,4 +139,53 @@ export function TeamMembersTable({ teamSlug }: TeamMembersTableProps) {
       )}
     </div>
   );
+}
+
+function renderTeamMembersCellContent(
+  m: Membership,
+  columnKey: TeamMembersColumnKey,
+  removeMember: UseMutationResult<unknown, Error, Membership>,
+): React.ReactNode {
+  switch (columnKey) {
+    case "dev":
+      return (
+        <div>
+          <p className="text-sm font-medium">
+            {m.dev?.name ?? "Dev sin nombre"}
+          </p>
+          <p className="text-xs text-default-500">
+            {m.dev?.email ?? "Email no registrado"}
+          </p>
+        </div>
+      );
+    case "scope":
+      return (
+        <code className="text-xs">
+          {m.scope_type}:{m.scope_id}
+        </code>
+      );
+    case "action":
+      return (
+        <Tooltip
+          content="Quitar del team en este scope"
+          placement="left"
+        >
+          <Button
+            isIconOnly
+            size="sm"
+            radius="full"
+            variant="flat"
+            color="danger"
+            isLoading={
+              removeMember.isPending &&
+              removeMember.variables?.id === m.id
+            }
+            aria-label="Quitar member"
+            onPress={() => removeMember.mutate(m)}
+          >
+            <UserMinus size={16} />
+          </Button>
+        </Tooltip>
+      );
+  }
 }

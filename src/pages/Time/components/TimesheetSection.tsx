@@ -9,11 +9,29 @@ import {
 } from "@heroui/table";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { LocalDev, TimesheetResponse } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
+import {
+  getStoredVisibility, setStoredVisibility, type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
+
+type TimesheetColumnKey = "day" | "date" | "sessions" | "active_time";
+
+const TIMESHEET_COLUMNS: ReadonlyArray<TableColumnSpec<TimesheetColumnKey>> = [
+  { key: "day", label: "Día" },
+  { key: "date", label: "Fecha", alwaysVisible: true },
+  { key: "sessions", label: "Sesiones" },
+  { key: "active_time", label: "Tiempo activo" },
+];
+
+const TIMESHEET_TABLE_ID = "timesheet-table";
+
+type TimesheetRow = TimesheetResponse["by_day"][number];
 
 function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -100,6 +118,25 @@ function shiftIsoWeek(isoWeek: string, deltaWeeks: number): string {
 export function TimesheetSection() {
   const { me, isAdmin, has } = useWorkspace();
   const qc = useQueryClient();
+
+  const [columnVisibility, setColumnVisibility] = useState<
+    TableColumnVisibility<TimesheetColumnKey>
+  >(() => getStoredVisibility(TIMESHEET_TABLE_ID, TIMESHEET_COLUMNS));
+
+  useEffect(() => {
+    setColumnVisibility(getStoredVisibility(TIMESHEET_TABLE_ID, TIMESHEET_COLUMNS));
+  }, []);
+
+  const handleColumnVisibilityChange = (
+    next: TableColumnVisibility<TimesheetColumnKey>,
+  ) => {
+    setColumnVisibility(next);
+    setStoredVisibility(TIMESHEET_TABLE_ID, next);
+  };
+
+  const visibleTimesheetColumns = TIMESHEET_COLUMNS.filter(
+    (c) => columnVisibility[c.key] !== false,
+  );
 
   // Default: self. Si el caller tiene caps para ver otros devs, ofrecemos
   // un picker. El backend hard-gatea el acceso real: si el caller pide un
@@ -296,9 +333,18 @@ export function TimesheetSection() {
             </div>
 
             <section className="flex flex-col gap-2">
-              <p className="text-xs font-semibold text-default-500 uppercase tracking-wide">
-                Detalle por día
-              </p>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-xs font-semibold text-default-500 uppercase tracking-wide">
+                  Detalle por día
+                </p>
+                {byDay.length > 0 && (
+                  <TableColumnsMenu
+                    columns={TIMESHEET_COLUMNS}
+                    value={columnVisibility}
+                    onChange={handleColumnVisibilityChange}
+                  />
+                )}
+              </div>
               {byDay.length === 0 ? (
                 <p className="text-default-500 text-sm">
                   Aún no se registró actividad esta semana.
@@ -314,31 +360,24 @@ export function TimesheetSection() {
                     tr: "border-b border-default-200 last:border-b-0",
                   }}
                 >
-                  <TableHeader>
-                    <TableColumn>Día</TableColumn>
-                    <TableColumn>Fecha</TableColumn>
-                    <TableColumn>Sesiones</TableColumn>
-                    <TableColumn>Tiempo activo</TableColumn>
+                  <TableHeader columns={visibleTimesheetColumns}>
+                    {(col) => (
+                      <TableColumn key={col.key}>{col.label}</TableColumn>
+                    )}
                   </TableHeader>
-                  <TableBody>
-                    {byDay.map((d) => (
+                  <TableBody items={byDay}>
+                    {(d) => (
                       <TableRow key={d.date}>
-                        <TableCell>
-                          <span className="text-sm text-foreground capitalize">
-                            {weekday(d.date)}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <code className="text-xs text-default-600">
-                            {d.date}
-                          </code>
-                        </TableCell>
-                        <TableCell>{d.sessions}</TableCell>
-                        <TableCell>
-                          {formatDuration(d.active_seconds)}
-                        </TableCell>
+                        {(columnKey) => (
+                          <TableCell>
+                            {renderTimesheetCellContent(
+                              d,
+                              columnKey as TimesheetColumnKey,
+                            )}
+                          </TableCell>
+                        )}
                       </TableRow>
-                    ))}
+                    )}
                   </TableBody>
                 </Table>
               )}
@@ -368,4 +407,28 @@ function Metric({ label, value }: MetricProps) {
       <p className="text-2xl font-bold text-foreground">{value}</p>
     </div>
   );
+}
+
+function renderTimesheetCellContent(
+  d: TimesheetRow,
+  columnKey: TimesheetColumnKey,
+): React.ReactNode {
+  switch (columnKey) {
+    case "day":
+      return (
+        <span className="text-sm text-foreground capitalize">
+          {weekday(d.date)}
+        </span>
+      );
+    case "date":
+      return (
+        <code className="text-xs text-default-600">
+          {d.date}
+        </code>
+      );
+    case "sessions":
+      return d.sessions;
+    case "active_time":
+      return formatDuration(d.active_seconds);
+  }
 }
