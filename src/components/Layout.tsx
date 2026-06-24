@@ -27,9 +27,7 @@ import { useWorkspace, WorkspaceProvider } from "../contexts/WorkspaceContext";
 import { useThemeMode } from "../lib/theme";
 import { SearchPalette } from "./SearchPalette";
 
-type NavRequires =
-  | { adminOnly: true }
-  | { capability: string };
+type NavRequires = { adminOnly: true } | { capability: string };
 
 type NavItem = {
   to: string;
@@ -40,9 +38,24 @@ type NavItem = {
 };
 
 const NAV: NavItem[] = [
-  { to: "/devs", label: "Devs", icon: User, requires: { capability: "manage_devs" } },
-  { to: "/teams", label: "Teams", icon: Users, requires: { capability: "manage_teams" } },
-  { to: "/grants", label: "Grants", icon: KeyRound, requires: { capability: "manage_grants" } },
+  {
+    to: "/devs",
+    label: "Devs",
+    icon: User,
+    requires: { capability: "manage_devs" },
+  },
+  {
+    to: "/teams",
+    label: "Teams",
+    icon: Users,
+    requires: { capability: "manage_teams" },
+  },
+  {
+    to: "/grants",
+    label: "Grants",
+    icon: KeyRound,
+    requires: { capability: "manage_grants" },
+  },
   { to: "/plans", label: "Plans", icon: ClipboardList },
   { to: "/bugs", label: "Bugs", icon: Bug },
   { to: "/sprints", label: "Sprints", icon: Target },
@@ -51,7 +64,12 @@ const NAV: NavItem[] = [
   { to: "/audit", label: "Audit", icon: Search, requires: { adminOnly: true } },
   { to: "/metrics", label: "Metrics", icon: BarChart3 },
   { to: "/time", label: "Mi tiempo", icon: Clock },
-  { to: "/config", label: "Config", icon: Settings, requires: { capability: "manage_teams" } },
+  {
+    to: "/config",
+    label: "Config",
+    icon: Settings,
+    requires: { capability: "manage_teams" },
+  },
 ];
 
 export function Layout() {
@@ -86,13 +104,15 @@ function LayoutInner() {
       }
     };
     window.addEventListener("keydown", onKey, { capture: true });
-    return () => window.removeEventListener("keydown", onKey, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", onKey, { capture: true });
   }, []);
 
-  const shortcutHint = typeof navigator !== "undefined"
-    && /Mac|iPhone|iPad/.test(navigator.platform)
-    ? "⌘G"
-    : "Ctrl+G";
+  const shortcutHint =
+    typeof navigator !== "undefined" &&
+    /Mac|iPhone|iPad/.test(navigator.platform)
+      ? "⌘G"
+      : "Ctrl+G";
 
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -101,8 +121,10 @@ function LayoutInner() {
           <Link to="/devs" className="flex items-center gap-2.5">
             <img src="/favicon.png" alt="" className="h-9 w-9 shrink-0" />
             <div>
-              <h1 className="text-lg font-bold leading-tight">MCP Admin</h1>
-              <p className="text-xs text-default-500 leading-tight">Context Server</p>
+              <h1 className="text-lg font-bold leading-tight">IsuLabs </h1>
+              <p className="text-xs text-default-500 leading-tight">
+                Internal managment
+              </p>
             </div>
           </Link>
         </div>
@@ -145,11 +167,15 @@ function LayoutInner() {
             <p className="text-xs text-default-500 truncate">{me.email}</p>
           </div>
           {isAdmin && (
-            <Chip size="sm" color="warning" variant="flat">admin</Chip>
+            <Chip size="sm" color="warning" variant="flat">
+              admin
+            </Chip>
           )}
         </div>
         <div className="px-2 pb-2 flex gap-2">
-          <Tooltip content={`Cambiar a modo ${theme === "dark" ? "claro" : "oscuro"}`}>
+          <Tooltip
+            content={`Cambiar a modo ${theme === "dark" ? "claro" : "oscuro"}`}
+          >
             <Button
               isIconOnly
               size="sm"
@@ -164,7 +190,10 @@ function LayoutInner() {
             size="sm"
             variant="light"
             className="flex-1 justify-start"
-            onPress={() => { clearTokens(); redirectToLogin(false); }}
+            onPress={() => {
+              clearTokens();
+              redirectToLogin(false);
+            }}
           >
             Logout
           </Button>
