@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { mcp } from "../../../../api/managementClient";
 import type { LocalDev, PlanEvent } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
-import { MarkdownView } from "../../../../components/MarkdownView";
+import { PlanEventPayload } from "../../../../components/PlanEventPayload";
 import { formatDateTime } from "../../utils/formatDateTime";
 
 // Mapeo de PlanEvent.kind → color del chip. Default si no está en el set.
@@ -106,75 +106,11 @@ export function PlanEventsTab({ planId }: PlanEventsTabProps) {
               )}
             </div>
             {e.payload_json && Object.keys(e.payload_json).length > 0 && (
-              <EventPayload kind={e.kind} payload={e.payload_json} />
+              <PlanEventPayload kind={e.kind} payload={e.payload_json} />
             )}
           </li>
         );
       })}
     </ol>
-  );
-}
-
-/** Renderiza el payload_json de un evento según su kind. Kinds del bot
- *  auto-fix tienen rendering enriquecido (respuesta/razón legible);
- *  el resto cae a un JSON dump. */
-function EventPayload({
-  kind, payload,
-}: { kind: string; payload: Record<string, unknown> }) {
-  // answered: el bot investigó y decidió no aplicar fix. response_md tiene
-  // la explicación narrativa.
-  if (kind === "answered" && typeof payload.response_md === "string") {
-    return (
-      <div className="bg-default-50 rounded p-3 mt-2 space-y-1">
-        <p className="text-xs font-semibold text-default-500 uppercase">
-          Respuesta del bot
-        </p>
-        <MarkdownView source={payload.response_md} />
-      </div>
-    );
-  }
-  // need_human: el bot se trabó. reason explica por qué.
-  if (kind === "need_human" && typeof payload.reason === "string") {
-    return (
-      <div className="bg-danger-50 border border-danger-200 rounded p-3 mt-2 space-y-1">
-        <p className="text-xs font-semibold text-danger-700 uppercase">
-          Por qué se trabó
-        </p>
-        <p className="text-sm text-default-700 whitespace-pre-wrap">
-          {payload.reason}
-        </p>
-      </div>
-    );
-  }
-  // ready_review: el bot dejó el cambio listo. branch/commit informativos.
-  if (kind === "ready_review") {
-    const branch = typeof payload.branch === "string" ? payload.branch : null;
-    const commit = typeof payload.commit === "string"
-      ? payload.commit : null;
-    return (
-      <div className="bg-warning-50 border border-warning-200 rounded p-3 mt-2 space-y-1">
-        <p className="text-xs font-semibold text-warning-700 uppercase">
-          Listo para mergear
-        </p>
-        {branch && (
-          <p className="text-xs">
-            <span className="text-default-500">Branch:</span>{" "}
-            <code>{branch}</code>
-          </p>
-        )}
-        {commit && (
-          <p className="text-xs">
-            <span className="text-default-500">Commit:</span>{" "}
-            <code>{commit.slice(0, 12)}</code>
-          </p>
-        )}
-      </div>
-    );
-  }
-  // Default: JSON dump.
-  return (
-    <pre className="text-xs bg-default-50 text-default-700 p-2 rounded mt-2 overflow-x-auto">
-      {JSON.stringify(payload, null, 2)}
-    </pre>
   );
 }
