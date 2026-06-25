@@ -119,7 +119,7 @@ function LayoutInner() {
       <aside className="w-60 bg-content1 border-r border-divider flex flex-col">
         <div className="px-4 py-4">
           <Link to="/devs" className="flex items-center gap-2.5">
-            <img src="/favicon.png" alt="" className="h-9 w-9 shrink-0" />
+            <img src="/isulabs.svg" alt="" className="h-9 w-9 shrink-0" />
             <div>
               <h1 className="text-lg font-bold leading-tight">IsuLabs </h1>
               <p className="text-xs text-default-500 leading-tight">
