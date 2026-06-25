@@ -1,18 +1,24 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { Plus } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { PlanKind } from "../../api/types";
 import { PlansFilters } from "./components/PlansFilters";
 import { PlansModal } from "./components/PlansModal";
 import { PlansTable } from "./components/PlansTable";
 import { PlansViewTabs } from "./components/PlansViewTabs";
-import { EMPTY_FILTERS, type PlansFilters as Filters } from "./types/filters";
+import {
+  EMPTY_FILTERS, type PlansFilters as Filters, type PlansView,
+} from "./types/filters";
 import type { PlansModalView } from "./types/modalView";
+import { readPinnedView, writePinnedView } from "./utils/pinnedView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "./utils/serializeFilters";
+
+/** Sección para namespacing del pin de vista por defecto en localStorage. */
+const PIN_SECTION = "plans";
 
 /** Kinds no-bug. Lo usan los views que ocultan bugs (active / mine_*). */
 const NON_BUG_KINDS: PlanKind[] = ["plan", "task", "directive"];
@@ -39,6 +45,31 @@ export function PlansPage() {
   // useMemo); el resto del estado UI vive en un único objeto.
   const [sp, setSp] = useSearchParams();
   const filters = useMemo<Filters>(() => filtersFromUrl(sp), [sp]);
+
+  // Tab pinneada (vista por defecto, localStorage por sección). Pinnear no
+  // cambia la vista actual: solo siembra el default del próximo load (efecto
+  // de mount de abajo). El estado vive acá para resaltar el ícono al togglear.
+  const [pinnedView, setPinnedView] = useState<PlansView | null>(
+    () => readPinnedView(PIN_SECTION),
+  );
+  const handleTogglePin = (view: PlansView) => {
+    const next = pinnedView === view ? null : view;
+    writePinnedView(PIN_SECTION, next);
+    setPinnedView(next);
+  };
+
+  // Seed inicial: si la URL no trae `view` explícito y hay pin, arrancamos en
+  // la tab pinneada. Solo en mount — después la URL manda.
+  useEffect(() => {
+    if (sp.has("view")) return;
+    const pinned = readPinnedView(PIN_SECTION);
+    if (pinned && pinned !== "all") {
+      setSp(filtersToUrl({ ...filtersFromUrl(sp), view: pinned }), {
+        replace: true,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [state, setState] = useState<PageState>({ modalView: null });
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
@@ -90,6 +121,8 @@ export function PlansPage() {
             <PlansViewTabs
               value={filters.view}
               onChange={(v) => handlePatchFilters({ view: v })}
+              pinnedView={pinnedView}
+              onTogglePin={handleTogglePin}
             />
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto">

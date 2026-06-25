@@ -1,17 +1,22 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { PlanKind } from "../../../api/types";
 import { PlansFilters } from "../../Plans/components/PlansFilters";
 import { PlansTable } from "../../Plans/components/PlansTable";
 import { PlansViewTabs } from "../../Plans/components/PlansViewTabs";
 import {
-  EMPTY_FILTERS, type PlansFilters as Filters,
+  EMPTY_FILTERS, type PlansFilters as Filters, type PlansView,
 } from "../../Plans/types/filters";
+import { readPinnedView, writePinnedView } from "../../Plans/utils/pinnedView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "../../Plans/utils/serializeFilters";
 
 const BUG_ONLY: PlanKind[] = ["bug"];
+
+/** Sección para namespacing del pin de vista por defecto en localStorage.
+ *  Independiente del de /plans. */
+const PIN_SECTION = "bugs";
 
 export interface BugsListTabProps {
   onSelectBug: (planId: number) => void;
@@ -23,6 +28,27 @@ export interface BugsListTabProps {
 export function BugsListTab({ onSelectBug }: BugsListTabProps) {
   const [sp, setSp] = useSearchParams();
   const filters = useMemo<Filters>(() => filtersFromUrl(sp), [sp]);
+
+  const [pinnedView, setPinnedView] = useState<PlansView | null>(
+    () => readPinnedView(PIN_SECTION),
+  );
+  const handleTogglePin = (view: PlansView) => {
+    const next = pinnedView === view ? null : view;
+    writePinnedView(PIN_SECTION, next);
+    setPinnedView(next);
+  };
+
+  // Seed inicial desde el pin si la URL no trae `view`. Solo en mount.
+  useEffect(() => {
+    if (sp.has("view")) return;
+    const pinned = readPinnedView(PIN_SECTION);
+    if (pinned && pinned !== "all") {
+      setSp(filtersToUrl({ ...filtersFromUrl(sp), view: pinned }), {
+        replace: true,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handlePatchFilters = useCallback((patch: Partial<Filters>) => {
     setSp(filtersToUrl({ ...filtersFromUrl(sp), ...patch }), { replace: true });
@@ -46,6 +72,8 @@ export function BugsListTab({ onSelectBug }: BugsListTabProps) {
         <PlansViewTabs
           value={filters.view}
           onChange={(v) => handlePatchFilters({ view: v })}
+          pinnedView={pinnedView}
+          onTogglePin={handleTogglePin}
         />
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">

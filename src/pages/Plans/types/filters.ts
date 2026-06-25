@@ -3,6 +3,8 @@ import type {
 } from "../../../api/types";
 
 /** Vista activa de la tabla.
+ *  - `all`: REST `/plans`, sin filtro de status (todo: activos + finalizados).
+ *    Default y primera tab.
  *  - `active`: REST `/plans`, excluye done/fixed/cancelled.
  *  - `finalized`: REST `/plans`, solo done/fixed/cancelled.
  *  - `mine_urgent`: REST `/plans?mine_only=true`. Sobre el set FE aplica:
@@ -11,7 +13,8 @@ import type {
  *  - `mine_overdue`: igual fetch que mine_urgent; FE filtra a status no
  *    finalizado Y overdue. Sort: deadline asc (más antiguo primero) →
  *    priority desc. */
-export type PlansView = "active" | "finalized" | "mine_urgent" | "mine_overdue";
+export type PlansView =
+  | "all" | "active" | "finalized" | "mine_urgent" | "mine_overdue";
 
 /** Statuses que cuentan como "finalizado" para el segmented control. */
 export const FINALIZED_STATUSES: ReadonlySet<PlanStatus> = new Set<PlanStatus>([
@@ -46,7 +49,7 @@ export interface PlansFilters {
 }
 
 export const EMPTY_FILTERS: PlansFilters = {
-  view: "active",
+  view: "all",
   status: "",
   kinds: [],
   priority: "",

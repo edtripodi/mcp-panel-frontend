@@ -1,69 +1,102 @@
+import { Pin } from "lucide-react";
 import type { PlansView } from "../types/filters";
 
 export interface PlansViewTabsProps {
   value: PlansView;
   onChange: (next: PlansView) => void;
+  /** Tab fijada como vista por defecto (localStorage). `null` = sin pin. */
+  pinnedView: PlansView | null;
+  /** Toggle del pin sobre una tab. No cambia la vista actual: solo fija el
+   *  default del próximo load. */
+  onTogglePin: (view: PlansView) => void;
 }
 
-/** Segmented control entre planes activos, finalizados y mis urgentes.
- *  Cada uno cambia el data source y/o el filtro aplicado en la tabla. */
-export function PlansViewTabs({ value, onChange }: PlansViewTabsProps) {
+const TABS: ReadonlyArray<{ view: PlansView; label: string }> = [
+  { view: "all", label: "Todos" },
+  { view: "active", label: "Activos" },
+  { view: "finalized", label: "Finalizados" },
+  { view: "mine_urgent", label: "Mis urgentes" },
+  { view: "mine_overdue", label: "Mis vencidos" },
+];
+
+/** Segmented control de views (Todos / Activos / Finalizados / Mis urgentes /
+ *  Mis vencidos). Cada tab cambia el data source y/o el filtro de la tabla, y
+ *  expone un ícono de pin para fijarla como vista por defecto. */
+export function PlansViewTabs({
+  value, onChange, pinnedView, onTogglePin,
+}: PlansViewTabsProps) {
   return (
     <nav
       role="tablist"
       aria-label="Vista de plans"
       className="flex flex-wrap gap-1 border-b border-divider"
     >
-      <ViewTab
-        active={value === "active"}
-        onClick={() => onChange("active")}
-      >
-        Activos
-      </ViewTab>
-      <ViewTab
-        active={value === "finalized"}
-        onClick={() => onChange("finalized")}
-      >
-        Finalizados
-      </ViewTab>
-      <ViewTab
-        active={value === "mine_urgent"}
-        onClick={() => onChange("mine_urgent")}
-      >
-        Mis urgentes
-      </ViewTab>
-      <ViewTab
-        active={value === "mine_overdue"}
-        onClick={() => onChange("mine_overdue")}
-      >
-        Mis vencidos
-      </ViewTab>
+      {TABS.map((t) => (
+        <ViewTab
+          key={t.view}
+          label={t.label}
+          active={value === t.view}
+          isPinned={pinnedView === t.view}
+          onSelect={() => onChange(t.view)}
+          onTogglePin={() => onTogglePin(t.view)}
+        />
+      ))}
     </nav>
   );
 }
 
 function ViewTab({
-  active, onClick, children,
+  label, active, isPinned, onSelect, onTogglePin,
 }: {
+  label: string;
   active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
+  isPinned: boolean;
+  onSelect: () => void;
+  onTogglePin: () => void;
 }) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
+    <div
       className={
-        "min-h-11 px-4 text-sm transition border-b-2 " + (
-          active
-            ? "border-primary text-primary font-medium"
-            : "border-transparent text-default-500 hover:text-foreground"
+        "inline-flex items-center border-b-2 " + (
+          active ? "border-primary" : "border-transparent"
         )
       }
     >
-      {children}
-    </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        onClick={onSelect}
+        className={
+          "min-h-11 pl-4 pr-1 text-sm transition " + (
+            active
+              ? "text-primary font-medium"
+              : "text-default-500 hover:text-foreground"
+          )
+        }
+      >
+        {label}
+      </button>
+      <button
+        type="button"
+        aria-pressed={isPinned}
+        aria-label={
+          isPinned
+            ? `Quitar "${label}" como vista por defecto`
+            : `Fijar "${label}" como vista por defecto`
+        }
+        title={isPinned ? "Vista por defecto" : "Fijar como vista por defecto"}
+        onClick={onTogglePin}
+        className={
+          "min-h-11 pr-3 pl-1 transition " + (
+            isPinned
+              ? "text-primary"
+              : "text-default-300 hover:text-default-500"
+          )
+        }
+      >
+        <Pin size={12} className={isPinned ? "fill-current" : ""} />
+      </button>
+    </div>
   );
 }

@@ -16,6 +16,10 @@ const VALID_SCOPE_TYPES = new Set<ScopeType>([
   "service", "frontend_project", "cross", "global",
 ]);
 
+const VALID_VIEWS = new Set<PlansView>([
+  "all", "active", "finalized", "mine_urgent", "mine_overdue",
+]);
+
 export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
   const rawStatus = sp.get("status") ?? "";
   const rawScope = sp.get("scope_type") ?? "";
@@ -23,11 +27,8 @@ export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
     .split(",").map((s) => s.trim()).filter(Boolean) as PlanKind[];
   const rawView = sp.get("view") ?? "";
   const rawPriority = sp.get("priority") ?? "";
-  const view: PlansView =
-    rawView === "finalized" ? "finalized" :
-    rawView === "mine_urgent" ? "mine_urgent" :
-    rawView === "mine_overdue" ? "mine_overdue" :
-    "active";
+  const view: PlansView = VALID_VIEWS.has(rawView as PlansView)
+    ? (rawView as PlansView) : "all";
 
   return {
     view,
@@ -49,8 +50,8 @@ export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
 
 export function filtersToUrl(f: PlansFilters): URLSearchParams {
   const sp = new URLSearchParams();
-  // El view default (active) no va en URL — solo el cambio explícito.
-  if (f.view !== "active") {
+  // El view default (all) no va en URL — solo el cambio explícito.
+  if (f.view !== "all") {
     sp.set("view", f.view);
   }
   if (f.status) sp.set("status", f.status);

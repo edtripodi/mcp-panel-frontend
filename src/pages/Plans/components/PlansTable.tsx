@@ -288,6 +288,7 @@ export function PlansTable({
   }, [restQuery.data, mineQuery.data, cursor, isMine]);
 
   // Filtros client-side por view:
+  //  - all: sin filtro de status (activos + finalizados).
   //  - active/finalized: split por status.
   //  - mine_urgent: subset de próximos a vencer + priority alta.
   //  - mine_overdue: subset vencido.
