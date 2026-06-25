@@ -1,7 +1,10 @@
 import { Button } from "@heroui/button";
+import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import {
+  ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown,
+} from "lucide-react";
 import {
   memo, useCallback, useEffect, useMemo, useRef, useState,
 } from "react";
@@ -25,12 +28,12 @@ import { filtersToServerParams } from "../utils/serializeFilters";
 
 const LEFT_COL_WIDTH = 300;
 const ROW_HEIGHT = 36;
-const TEAM_HEADER_HEIGHT = 30;
+const GROUP_HEADER_HEIGHT = 30;
 const HEADER_MONTH_HEIGHT = 22;
 const HEADER_TICK_HEIGHT = 26;
 const HEADER_TOTAL_HEIGHT = HEADER_MONTH_HEIGHT + HEADER_TICK_HEIGHT;
 const INDENT_PX = 16;
-const ROW_BASE_PADDING_PX = 8;
+const TREE_BASE_PAD = 8;
 
 const STATUS_DOT_COLOR: Record<string, string> = {
   active: "bg-success",
@@ -53,30 +56,65 @@ function barClass(status: string): string {
   return BAR_BG[status] ?? BAR_BG.closed;
 }
 
-interface SprintRow {
-  kind: "sprint";
-  sprint: SprintLite;
-  depth: number;
-  hasChildren: boolean;
-  isExpanded: boolean;
-  topPx: number;
-  heightPx: number;
-}
-interface TeamHeaderRow {
-  kind: "team_header";
-  teamSlug: string;
-  teamName: string;
-  count: number;
-  isCollapsed: boolean;
-  topPx: number;
-  heightPx: number;
+// ---- Agrupación configurable (selector de 2 niveles) ----------------
+//
+// El Gantt agrupa los root sprints por hasta 2 niveles elegibles. Los
+// sub-sprints (parent_sprint_id) siguen colgando recursivamente de su root,
+// sin importar el criterio de agrupación.
+
+type GroupDim = "team" | "owner" | "scope_type" | "slug";
+type GroupLevel = GroupDim | "none";
+
+const GROUP_LEVEL_OPTIONS: GroupLevel[] = [
+  "team", "owner", "scope_type", "slug", "none",
+];
+const GROUP_DIM_LABELS: Record<GroupLevel, string> = {
+  team: "Equipo",
+  owner: "Owner",
+  scope_type: "Tipo de scope",
+  slug: "Slug",
+  none: "Ninguno",
+};
+
+type Grouping = [GroupLevel, GroupLevel];
+const DEFAULT_GROUPING: Grouping = ["team", "slug"];
+
+const COLLAPSED_GROUPS_STORAGE_KEY = "mcp-panel:sprints-gantt-collapsed-groups";
+const GROUPING_STORAGE_KEY = "mcp-panel:sprints-gantt-grouping";
+// Separador para keys compuestas. El pipe no aparece en slugs, scope_id ni
+// dev_ids, así que no colisiona con valores reales.
+const KEY_SEP = "|";
+
+function isGroupLevel(v: unknown): v is GroupLevel {
+  return v === "none" || v === "team" || v === "owner"
+    || v === "scope_type" || v === "slug";
 }
 
-const COLLAPSED_TEAMS_STORAGE_KEY = "mcp-panel:sprints-gantt-collapsed-teams";
-
-function loadCollapsedTeams(): Set<string> {
+function loadGrouping(): Grouping {
   try {
-    const raw = localStorage.getItem(COLLAPSED_TEAMS_STORAGE_KEY);
+    const raw = localStorage.getItem(GROUPING_STORAGE_KEY);
+    if (!raw) return DEFAULT_GROUPING;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length !== 2) return DEFAULT_GROUPING;
+    const [a, b] = parsed;
+    if (!isGroupLevel(a) || !isGroupLevel(b)) return DEFAULT_GROUPING;
+    return [a, b];
+  } catch {
+    return DEFAULT_GROUPING;
+  }
+}
+
+function persistGrouping(g: Grouping): void {
+  try {
+    localStorage.setItem(GROUPING_STORAGE_KEY, JSON.stringify(g));
+  } catch {
+    // localStorage puede fallar por quota o estar deshabilitado — no romper UI.
+  }
+}
+
+function loadStringSet(storageKey: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return new Set();
@@ -86,17 +124,58 @@ function loadCollapsedTeams(): Set<string> {
   }
 }
 
-function persistCollapsedTeams(set: Set<string>): void {
+function persistStringSet(storageKey: string, set: Set<string>): void {
   try {
-    localStorage.setItem(
-      COLLAPSED_TEAMS_STORAGE_KEY,
-      JSON.stringify([...set]),
-    );
+    localStorage.setItem(storageKey, JSON.stringify([...set]));
   } catch {
     // localStorage puede fallar por quota o estar deshabilitado — no romper UI.
   }
 }
-type GanttRow = SprintRow | TeamHeaderRow;
+
+function scopeGroupLabel(scopeType: string, scopeId: string): string {
+  const typeLabel = scopeTypeLabel(scopeType);
+  return scopeId ? `${typeLabel} · ${scopeId}` : typeLabel;
+}
+
+function groupHeaderBg(level: number): string {
+  if (level <= 0) return "bg-default-100/70 hover:bg-default-200/70";
+  if (level === 1) return "bg-default-50 hover:bg-default-100/80";
+  return "bg-default-50/60 hover:bg-default-100/60";
+}
+function groupBandBg(level: number): string {
+  if (level <= 0) return "bg-default-100/70";
+  if (level === 1) return "bg-default-50";
+  return "bg-default-50/60";
+}
+
+interface SprintRow {
+  kind: "sprint";
+  sprint: SprintLite;
+  depth: number;
+  hasChildren: boolean;
+  isExpanded: boolean;
+  topPx: number;
+  heightPx: number;
+}
+interface GroupHeaderRow {
+  kind: "group_header";
+  level: number;
+  dim: GroupDim;
+  collapseKey: string;
+  label: string;
+  count: number;
+  spanStartIso: string | null;
+  spanEndIso: string | null;
+  isCollapsed: boolean;
+  // Sub-grupos y sprints-con-hijos que cuelgan de este grupo (excluye el
+  // propio). Alimentan el botón "expandir/contraer todo" del accordion padre.
+  descendantCollapseKeys: string[];
+  descendantExpandableIds: number[];
+  subtreeFullyExpanded: boolean;
+  topPx: number;
+  heightPx: number;
+}
+type GanttRow = SprintRow | GroupHeaderRow;
 
 export interface SprintsGanttProps {
   filters: SprintsFiltersState;
@@ -110,8 +189,10 @@ export function SprintsGantt({
   const [granularity, setGranularity] =
     useState<GanttGranularity | "auto">("auto");
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const [collapsedTeams, setCollapsedTeams] =
-    useState<Set<string>>(loadCollapsedTeams);
+  const [grouping, setGrouping] = useState<Grouping>(loadGrouping);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    () => loadStringSet(COLLAPSED_GROUPS_STORAGE_KEY),
+  );
 
   const handleToggleExpand = useCallback((sprintId: number) => {
     setExpanded((prev) => {
@@ -122,12 +203,20 @@ export function SprintsGantt({
     });
   }, []);
 
-  const handleToggleTeam = useCallback((slug: string) => {
-    setCollapsedTeams((prev) => {
+  const handleToggleGroup = useCallback((collapseKey: string) => {
+    setCollapsedGroups((prev) => {
       const next = new Set(prev);
-      if (next.has(slug)) next.delete(slug);
-      else next.add(slug);
-      persistCollapsedTeams(next);
+      if (next.has(collapseKey)) next.delete(collapseKey);
+      else next.add(collapseKey);
+      persistStringSet(COLLAPSED_GROUPS_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const handleChangeGrouping = useCallback((idx: 0 | 1, value: GroupLevel) => {
+    setGrouping((prev) => {
+      const next: Grouping = idx === 0 ? [value, prev[1]] : [prev[0], value];
+      persistGrouping(next);
       return next;
     });
   }, []);
@@ -215,11 +304,17 @@ export function SprintsGantt({
   const todayLeft = useMemo(() => nowLeftPx(range), [range]);
   const todayVisible = todayLeft >= 0 && todayLeft <= range.totalWidthPx;
 
-  // Construcción del árbol: agrupamos los root sprints por owner_team y
-  // colgamos los hijos debajo del padre (si está expandido). Children con
-  // parent_sprint_id que apunta fuera del dataset visible se promueven a
-  // root para no perderlos.
+  // Construcción del árbol: agrupamos los root sprints por los niveles activos
+  // y colgamos los hijos debajo del padre (si está expandido). Children con
+  // parent_sprint_id que apunta fuera del dataset visible se promueven a root
+  // para no perderlos. Cada header acumula sus descendientes (sub-grupos +
+  // sprints con hijos) para el botón "expandir/contraer todo" del accordion.
   const rows: GanttRow[] = useMemo(() => {
+    const activeLevels: GroupDim[] = [];
+    for (const lv of grouping) {
+      if (lv !== "none" && !activeLevels.includes(lv)) activeLevels.push(lv);
+    }
+
     const byId = new Map<number, SprintLite>();
     for (const s of sprints) byId.set(s.id, s);
 
@@ -244,22 +339,64 @@ export function SprintsGantt({
       return a.id - b.id;
     };
 
-    const groupedByTeam = new Map<string, SprintLite[]>();
-    for (const r of rootSprints) {
-      const slug = r.owner_team_role_slug || "—";
-      const list = groupedByTeam.get(slug) ?? [];
-      list.push(r);
-      groupedByTeam.set(slug, list);
-    }
+    const dimKeyOf = (dim: GroupDim, s: SprintLite): string => {
+      switch (dim) {
+        case "team": return s.owner_team_role_slug || "";
+        case "owner": return String(s.owner_dev_id);
+        case "scope_type": return s.scope_type || "";
+        case "slug": return `${s.scope_type}${KEY_SEP}${s.scope_id ?? ""}`;
+      }
+    };
+    const dimLabelOf = (dim: GroupDim, s: SprintLite): string => {
+      switch (dim) {
+        case "team":
+          return teamNameBySlug.get(s.owner_team_role_slug)
+            ?? (s.owner_team_role_slug || "Sin equipo asignado");
+        case "owner":
+          return s.owner?.name ?? "Owner sin nombre";
+        case "scope_type":
+          return scopeTypeLabel(s.scope_type) || "Sin tipo de scope";
+        case "slug":
+          return scopeGroupLabel(s.scope_type, s.scope_id ?? "");
+      }
+    };
 
-    const teamSlugs = [...groupedByTeam.keys()].sort((a, b) => {
-      const na = teamNameBySlug.get(a) ?? a;
-      const nb = teamNameBySlug.get(b) ?? b;
-      return na.localeCompare(nb, "es");
-    });
+    // Rango temporal agregado del grupo (incluye sub-sprints anidados) para
+    // dibujar la barra-resumen cuando el grupo está colapsado.
+    const spanOf = (
+      groupRoots: SprintLite[],
+    ): { startIso: string; endIso: string } | null => {
+      let minMs = Infinity;
+      let maxMs = -Infinity;
+      let startIso: string | null = null;
+      let endIso: string | null = null;
+      const visit = (s: SprintLite) => {
+        const a = new Date(s.starts_at).getTime();
+        const b = new Date(s.ends_at).getTime();
+        if (Number.isFinite(a) && a < minMs) { minMs = a; startIso = s.starts_at; }
+        if (Number.isFinite(b) && b > maxMs) { maxMs = b; endIso = s.ends_at; }
+        for (const c of childrenByParent.get(s.id) ?? []) visit(c);
+      };
+      for (const r of groupRoots) visit(r);
+      if (startIso == null || endIso == null) return null;
+      return { startIso, endIso };
+    };
 
     const acc: GanttRow[] = [];
     let y = 0;
+
+    // Sprints con hijos dentro del subtree de `roots` (para expandir/contraer
+    // todo el accordion). Recorre roots + descendientes.
+    const expandableInSubtree = (roots: SprintLite[]): number[] => {
+      const ids: number[] = [];
+      const visit = (s: SprintLite) => {
+        const ch = childrenByParent.get(s.id) ?? [];
+        if (ch.length > 0) ids.push(s.id);
+        for (const c of ch) visit(c);
+      };
+      for (const r of roots) visit(r);
+      return ids;
+    };
 
     const pushSprintRecursive = (s: SprintLite, depth: number) => {
       const children = childrenByParent.get(s.id) ?? [];
@@ -282,26 +419,108 @@ export function SprintsGantt({
       }
     };
 
-    for (const slug of teamSlugs) {
-      const roots = (groupedByTeam.get(slug) ?? []).slice().sort(sortByStart);
-      const isCollapsed = collapsedTeams.has(slug);
-      acc.push({
-        kind: "team_header",
-        teamSlug: slug,
-        teamName: teamNameBySlug.get(slug) ?? slug,
-        count: roots.length,
-        isCollapsed,
-        topPx: y,
-        heightPx: TEAM_HEADER_HEIGHT,
-      });
-      y += TEAM_HEADER_HEIGHT;
-      if (!isCollapsed) {
-        for (const r of roots) pushSprintRecursive(r, 0);
+    // Recorre el árbol de grupos. `visible` indica si la fila debe emitirse
+    // (todos los ancestros expandidos); siempre se recorre para acumular los
+    // descendientes, aunque algún ancestro esté colapsado. Devuelve las
+    // collapseKeys de sub-grupos y los ids de sprints-con-hijos del subtree.
+    const buildLevel = (
+      subset: SprintLite[],
+      levelIdx: number,
+      parentKey: string,
+      groupDepth: number,
+      visible: boolean,
+    ): { descKeys: string[]; descParentIds: number[] } => {
+      if (levelIdx >= activeLevels.length) {
+        if (visible) {
+          for (const r of subset.slice().sort(sortByStart)) {
+            pushSprintRecursive(r, groupDepth);
+          }
+        }
+        return { descKeys: [], descParentIds: expandableInSubtree(subset) };
       }
-    }
+      const dim = activeLevels[levelIdx];
+      const byKey = new Map<string, SprintLite[]>();
+      for (const r of subset) {
+        const k = dimKeyOf(dim, r);
+        const list = byKey.get(k) ?? [];
+        list.push(r);
+        byKey.set(k, list);
+      }
+      const sortedKeys = [...byKey.keys()].sort((a, b) => {
+        const la = dimLabelOf(dim, byKey.get(a)![0]);
+        const lb = dimLabelOf(dim, byKey.get(b)![0]);
+        return la.localeCompare(lb, "es");
+      });
+      const aggKeys: string[] = [];
+      const aggParentIds: number[] = [];
+      for (const k of sortedKeys) {
+        const groupSprints = byKey.get(k)!;
+        const collapseKey = `${parentKey}${KEY_SEP}${dim}=${k}`;
+        const isCollapsed = collapsedGroups.has(collapseKey);
+        let headerRow: GroupHeaderRow | null = null;
+        if (visible) {
+          const span = spanOf(groupSprints);
+          headerRow = {
+            kind: "group_header",
+            level: groupDepth,
+            dim,
+            collapseKey,
+            label: dimLabelOf(dim, groupSprints[0]),
+            count: groupSprints.length,
+            spanStartIso: span?.startIso ?? null,
+            spanEndIso: span?.endIso ?? null,
+            isCollapsed,
+            descendantCollapseKeys: [],
+            descendantExpandableIds: [],
+            subtreeFullyExpanded: true,
+            topPx: y,
+            heightPx: GROUP_HEADER_HEIGHT,
+          };
+          acc.push(headerRow);
+          y += GROUP_HEADER_HEIGHT;
+        }
+        const child = buildLevel(
+          groupSprints, levelIdx + 1, collapseKey, groupDepth + 1,
+          visible && !isCollapsed,
+        );
+        if (headerRow) {
+          headerRow.descendantCollapseKeys = child.descKeys;
+          headerRow.descendantExpandableIds = child.descParentIds;
+          headerRow.subtreeFullyExpanded =
+            child.descKeys.every((kk) => !collapsedGroups.has(kk))
+            && child.descParentIds.every((id) => expanded.has(id));
+        }
+        aggKeys.push(collapseKey, ...child.descKeys);
+        aggParentIds.push(...child.descParentIds);
+      }
+      return { descKeys: aggKeys, descParentIds: aggParentIds };
+    };
+
+    buildLevel(rootSprints, 0, "", 0, true);
 
     return acc;
-  }, [sprints, expanded, collapsedTeams, teamNameBySlug]);
+  }, [sprints, expanded, collapsedGroups, teamNameBySlug, grouping]);
+
+  const handleToggleSubtree = useCallback((row: GroupHeaderRow) => {
+    const expand = !row.subtreeFullyExpanded;
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      for (const k of row.descendantCollapseKeys) {
+        if (expand) next.delete(k);
+        else next.add(k);
+      }
+      persistStringSet(COLLAPSED_GROUPS_STORAGE_KEY, next);
+      return next;
+    });
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      for (const id of row.descendantExpandableIds) {
+        if (expand) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }, []);
 
   // Sync vertical scroll entre los dos paneles (izq fijo / der timeline).
   const leftScrollRef = useRef<HTMLDivElement>(null);
@@ -361,6 +580,8 @@ export function SprintsGantt({
         granularity={granularity}
         resolved={resolvedGranularity}
         onGranularity={setGranularity}
+        grouping={grouping}
+        onChangeGrouping={handleChangeGrouping}
       />
 
       <div className="flex flex-1 min-h-0">
@@ -387,24 +608,26 @@ export function SprintsGantt({
             onScroll={handleLeftScroll}
             className="flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
-            {rows.map((row) => (
-              row.kind === "team_header"
-                ? (
-                  <TeamHeaderLeftCell
-                    key={`team-${row.teamSlug}`}
+            {rows.map((row) => {
+              if (row.kind === "group_header") {
+                return (
+                  <GroupHeaderLeftCell
+                    key={`grp-${row.collapseKey}`}
                     row={row}
-                    onToggle={handleToggleTeam}
+                    onToggle={handleToggleGroup}
+                    onToggleSubtree={handleToggleSubtree}
                   />
-                )
-                : (
-                  <SprintLeftCell
-                    key={`sprint-${row.sprint.id}`}
-                    row={row}
-                    onSelect={onSelectSprint}
-                    onToggleExpand={handleToggleExpand}
-                  />
-                )
-            ))}
+                );
+              }
+              return (
+                <SprintLeftCell
+                  key={`sprint-${row.sprint.id}`}
+                  row={row}
+                  onSelect={onSelectSprint}
+                  onToggleExpand={handleToggleExpand}
+                />
+              );
+            })}
           </div>
         </div>
 
@@ -482,23 +705,25 @@ export function SprintsGantt({
                 />
               )}
 
-              {rows.map((row) => (
-                row.kind === "team_header"
-                  ? (
-                    <TeamHeaderRightBand
-                      key={`team-band-${row.teamSlug}`}
-                      row={row}
-                    />
-                  )
-                  : (
-                    <SprintBarRow
-                      key={`bar-${row.sprint.id}`}
+              {rows.map((row) => {
+                if (row.kind === "group_header") {
+                  return (
+                    <GroupHeaderRightBand
+                      key={`grp-band-${row.collapseKey}`}
                       row={row}
                       range={range}
-                      onSelect={onSelectSprint}
                     />
-                  )
-              ))}
+                  );
+                }
+                return (
+                  <SprintBarRow
+                    key={`bar-${row.sprint.id}`}
+                    row={row}
+                    range={range}
+                    onSelect={onSelectSprint}
+                  />
+                );
+              })}
             </div>
           </div>
         </div>
@@ -512,10 +737,13 @@ interface ToolbarProps {
   granularity: GanttGranularity | "auto";
   resolved: GanttGranularity;
   onGranularity: (g: GanttGranularity | "auto") => void;
+  grouping: Grouping;
+  onChangeGrouping: (idx: 0 | 1, value: GroupLevel) => void;
 }
 
 function Toolbar({
   count, granularity, resolved, onGranularity,
+  grouping, onChangeGrouping,
 }: ToolbarProps) {
   const opts: Array<{ key: GanttGranularity | "auto"; label: string }> = [
     { key: "auto", label: "Auto" },
@@ -526,15 +754,57 @@ function Toolbar({
   const resolvedLabel =
     resolved === "day" ? "Día" : resolved === "week" ? "Semana" : "Mes";
   return (
-    <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-divider bg-content1 flex-shrink-0">
-      <p className="text-xs text-default-500">
-        {count} sprint{count === 1 ? "" : "s"}
-        {granularity === "auto" && (
-          <span className="ml-1 text-default-400">
-            · escala {resolvedLabel.toLowerCase()}
+    <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-divider bg-content1 flex-shrink-0 flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap">
+        <p className="text-xs text-default-500">
+          {count} sprint{count === 1 ? "" : "s"}
+          {granularity === "auto" && (
+            <span className="ml-1 text-default-400">
+              · escala {resolvedLabel.toLowerCase()}
+            </span>
+          )}
+        </p>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] text-default-500 hidden md:inline">
+            Agrupar
           </span>
-        )}
-      </p>
+          <Select
+            size="sm"
+            variant="bordered"
+            fullWidth={false}
+            aria-label="Primer nivel de agrupación"
+            selectedKeys={new Set([grouping[0]])}
+            onSelectionChange={(keys) => {
+              const k = Array.from(keys)[0];
+              if (isGroupLevel(k)) onChangeGrouping(0, k);
+            }}
+          >
+            {GROUP_LEVEL_OPTIONS.map((o) => (
+              <SelectItem key={o} textValue={GROUP_DIM_LABELS[o]}>
+                {GROUP_DIM_LABELS[o]}
+              </SelectItem>
+            ))}
+          </Select>
+          <span className="text-default-400 text-xs">›</span>
+          <Select
+            size="sm"
+            variant="bordered"
+            fullWidth={false}
+            aria-label="Segundo nivel de agrupación"
+            selectedKeys={new Set([grouping[1]])}
+            onSelectionChange={(keys) => {
+              const k = Array.from(keys)[0];
+              if (isGroupLevel(k)) onChangeGrouping(1, k);
+            }}
+          >
+            {GROUP_LEVEL_OPTIONS.map((o) => (
+              <SelectItem key={o} textValue={GROUP_DIM_LABELS[o]}>
+                {GROUP_DIM_LABELS[o]}
+              </SelectItem>
+            ))}
+          </Select>
+        </div>
+      </div>
       <div className="flex items-center gap-1">
         {opts.map((o) => {
           const isActive = granularity === o.key;
@@ -555,55 +825,124 @@ function Toolbar({
   );
 }
 
-interface TeamHeaderLeftCellProps {
-  row: TeamHeaderRow;
-  onToggle: (teamSlug: string) => void;
+interface GroupHeaderLeftCellProps {
+  row: GroupHeaderRow;
+  onToggle: (collapseKey: string) => void;
+  onToggleSubtree: (row: GroupHeaderRow) => void;
 }
 
-const TeamHeaderLeftCell = memo(function TeamHeaderLeftCell({
-  row, onToggle,
-}: TeamHeaderLeftCellProps) {
+const GroupHeaderLeftCell = memo(function GroupHeaderLeftCell({
+  row, onToggle, onToggleSubtree,
+}: GroupHeaderLeftCellProps) {
+  const indentPx = TREE_BASE_PAD + row.level * INDENT_PX;
+  const isTop = row.level === 0;
+  // El botón de expandir/contraer-todo vive en el accordion padre principal
+  // (nivel 0). Solo tiene sentido si el grupo está abierto y tiene algo dentro
+  // que togglear (sub-grupos o sprints con hijos).
+  const hasSubtree =
+    row.descendantCollapseKeys.length > 0
+    || row.descendantExpandableIds.length > 0;
+  const showSubtreeBtn = isTop && !row.isCollapsed && hasSubtree;
   return (
-    <button
-      type="button"
-      onClick={() => onToggle(row.teamSlug)}
-      aria-expanded={!row.isCollapsed}
-      aria-label={
-        row.isCollapsed
-          ? `Expandir sprints de ${row.teamName}`
-          : `Contraer sprints de ${row.teamName}`
+    <div
+      className={
+        "w-full border-b border-divider/50 flex items-center " +
+        groupHeaderBg(row.level)
       }
-      className="w-full border-b border-divider/60 bg-default-100/60 hover:bg-default-200/60 px-3 flex items-center gap-1.5 text-left"
-      style={{ height: row.heightPx }}
-      title={`${row.teamName} · ${row.teamSlug}`}
+      style={{ height: row.heightPx, paddingLeft: indentPx, paddingRight: 4 }}
     >
-      <span className="w-4 h-4 flex items-center justify-center text-default-500 flex-shrink-0">
-        {row.isCollapsed
-          ? <ChevronRight size={14} />
-          : <ChevronDown size={14} />}
-      </span>
-      <span className="text-xs font-semibold uppercase tracking-wide text-default-600 truncate">
-        {row.teamName}
-      </span>
-      <span className="text-[10px] text-default-500 flex-shrink-0">
-        ({row.count})
-      </span>
-    </button>
+      <button
+        type="button"
+        onClick={() => onToggle(row.collapseKey)}
+        aria-expanded={!row.isCollapsed}
+        aria-label={
+          row.isCollapsed
+            ? `Expandir grupo ${row.label}`
+            : `Contraer grupo ${row.label}`
+        }
+        className="flex items-center gap-1.5 min-w-0 flex-1 h-full text-left"
+        title={`${GROUP_DIM_LABELS[row.dim]}: ${row.label}`}
+      >
+        <span className="w-4 h-4 flex items-center justify-center text-default-500 flex-shrink-0">
+          {row.isCollapsed
+            ? <ChevronRight size={14} />
+            : <ChevronDown size={14} />}
+        </span>
+        <span
+          className={
+            "truncate " + (isTop
+              ? "text-xs font-semibold uppercase tracking-wide text-default-600"
+              : "text-[11px] font-medium text-default-600")
+          }
+        >
+          {row.label}
+        </span>
+        <span className="text-[10px] text-default-400 flex-shrink-0">
+          ({row.count})
+        </span>
+      </button>
+      {showSubtreeBtn && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSubtree(row);
+          }}
+          aria-label={
+            row.subtreeFullyExpanded
+              ? `Contraer todo dentro de ${row.label}`
+              : `Expandir todo dentro de ${row.label}`
+          }
+          title={
+            row.subtreeFullyExpanded
+              ? "Contraer todo el grupo"
+              : "Expandir todo el grupo"
+          }
+          className="w-6 h-6 flex items-center justify-center rounded text-default-500 hover:text-foreground hover:bg-default-200/70 flex-shrink-0"
+        >
+          {row.subtreeFullyExpanded
+            ? <ChevronsDownUp size={14} />
+            : <ChevronsUpDown size={14} />}
+        </button>
+      )}
+    </div>
   );
 });
 
-interface TeamHeaderRightBandProps {
-  row: TeamHeaderRow;
+interface GroupHeaderRightBandProps {
+  row: GroupHeaderRow;
+  range: GanttRange;
 }
 
-const TeamHeaderRightBand = memo(function TeamHeaderRightBand({
-  row,
-}: TeamHeaderRightBandProps) {
+const GroupHeaderRightBand = memo(function GroupHeaderRightBand({
+  row, range,
+}: GroupHeaderRightBandProps) {
+  const showSummary =
+    row.isCollapsed && row.spanStartIso != null && row.spanEndIso != null;
   return (
     <div
-      className="absolute left-0 right-0 bg-default-100/60 border-b border-divider/60 pointer-events-none"
+      className={
+        "absolute left-0 right-0 border-b border-divider/50 pointer-events-none " +
+        groupBandBg(row.level)
+      }
       style={{ top: row.topPx, height: row.heightPx }}
-    />
+    >
+      {showSummary && (
+        <div
+          className="absolute rounded-sm bg-default-400/40 border border-default-400/60 pointer-events-auto"
+          style={{
+            left: isoToLeftPx(row.spanStartIso!, range),
+            width: rangeWidthPx(row.spanStartIso!, row.spanEndIso!, range),
+            top: 8,
+            height: row.heightPx - 16,
+          }}
+          title={
+            `${row.label} · ${row.count} sprint${row.count === 1 ? "" : "s"}\n` +
+            `${formatDateTime(row.spanStartIso!)} → ${formatDateTime(row.spanEndIso!)}`
+          }
+        />
+      )}
+    </div>
   );
 });
 
@@ -617,7 +956,7 @@ const SprintLeftCell = memo(function SprintLeftCell({
   row, onSelect, onToggleExpand,
 }: SprintLeftCellProps) {
   const { sprint, depth, hasChildren, isExpanded } = row;
-  const indentPx = ROW_BASE_PADDING_PX + depth * INDENT_PX;
+  const indentPx = TREE_BASE_PAD + depth * INDENT_PX;
   return (
     <div
       className="w-full border-b border-divider/40 hover:bg-default-100 flex items-center"
