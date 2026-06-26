@@ -28,9 +28,7 @@ export function App() {
     <ThemeProvider>
       <HeroUIProvider>
         <QueryClientProvider client={qc}>
-          <BrowserRouter
-            future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-          >
+          <BrowserRouter>
             <AuthProvider>
               <Routes>
                 <Route element={<Layout />}>
