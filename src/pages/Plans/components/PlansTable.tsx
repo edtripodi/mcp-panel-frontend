@@ -187,8 +187,9 @@ export function PlansTable({
   const isMineOverdue = filters.view === "mine_overdue";
   const isMine = isMineUrgent || isMineOverdue;
 
-  // Cursor pagination ephemeral — solo en active/finalized. Los views mis-*
-  // piden un set único de MINE_LIMIT items y filtran/ordenan client-side.
+  // Cursor pagination ephemeral — solo aplica al branch REST (active/finalized/
+  // all). Los views mis-* piden un set único de MINE_LIMIT items y filtran/
+  // ordenan client-side, sin pasar por accumulated.
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [accumulated, setAccumulated] = useState<PlanLite[]>([]);
 
@@ -204,6 +205,16 @@ export function PlansTable({
     setCursor(undefined);
     setAccumulated([]);
   }, [filterKey]);
+
+  // Tie-breaker estable cuando dos plans comparten created_at exacto (poco
+  // probable en prod, pero ocurre en seeds/tests). id mayor = creado más
+  // tarde (auto-increment).
+  const createdAtDescCmp = (a: PlanLite, b: PlanLite): number => {
+    const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+    if (ta !== tb) return tb - ta;
+    return b.id - a.id;
+  };
 
   // Branch del data source según view:
   //  - active / finalized → REST GET /plans (con filtros, cursor pagination).
@@ -269,13 +280,12 @@ export function PlansTable({
     return map;
   }, [devsList]);
 
-  // Acumulación de páginas: solo para REST. Los views mis-* reemplazan
-  // el set completo (no hay pagination).
+  // Acumulación de páginas: SOLO para REST. Los views mis-* leen mineQuery.data
+  // directo en `filtered` — no pasan por accumulated, así toggles de filtros que
+  // no estén en mineQuery.queryKey (mine_only, priority, scope, etc.) no
+  // dejan la tabla vacía mientras el cache no cambia.
   useEffect(() => {
-    if (isMine) {
-      setAccumulated(mineQuery.data ?? []);
-      return;
-    }
+    if (isMine) return;
     if (!restQuery.data) return;
     setAccumulated((prev) => {
       if (cursor === undefined) return restQuery.data.items;
@@ -285,31 +295,38 @@ export function PlansTable({
       if (prev.length > 0 && prevLastId === incomingFirstId) return prev;
       return [...prev, ...restQuery.data.items];
     });
-  }, [restQuery.data, mineQuery.data, cursor, isMine]);
+  }, [restQuery.data, cursor, isMine]);
 
-  // Filtros client-side por view:
-  //  - all: sin filtro de status (activos + finalizados).
-  //  - active/finalized: split por status.
-  //  - mine_urgent: subset de próximos a vencer + priority alta.
-  //  - mine_overdue: subset vencido.
+  // Filtros + sort client-side por view:
+  //  - all: sin filtro de status, sort by created_at desc.
+  //  - active/finalized: split por status, sort by created_at desc.
+  //  - mine_urgent: subset urgente, sort by deadline asc → priority desc.
+  //  - mine_overdue: subset vencido, sort by deadline asc → priority desc.
   //  - `q`: búsqueda por título (CLAUDE.md regla 23: autorizado).
   const filtered = useMemo(() => {
+    if (filters.view === "mine_urgent") {
+      let arr = filterUrgent(mineQuery.data ?? []);
+      const q = filters.q.trim().toLowerCase();
+      if (q) arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
+      return arr;
+    }
+    if (filters.view === "mine_overdue") {
+      let arr = filterOverdueMine(mineQuery.data ?? []);
+      const q = filters.q.trim().toLowerCase();
+      if (q) arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
+      return arr;
+    }
     let arr = accumulated;
     if (filters.view === "active") {
       arr = arr.filter((p) => !FINALIZED_STATUSES.has(p.status));
     } else if (filters.view === "finalized") {
       arr = arr.filter((p) => FINALIZED_STATUSES.has(p.status));
-    } else if (filters.view === "mine_urgent") {
-      arr = filterUrgent(arr);
-    } else if (filters.view === "mine_overdue") {
-      arr = filterOverdueMine(arr);
     }
     const q = filters.q.trim().toLowerCase();
-    if (q) {
-      arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
-    }
-    return arr;
-  }, [accumulated, filters.q, filters.view]);
+    if (q) arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
+    return [...arr].sort(createdAtDescCmp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accumulated, mineQuery.data, filters.q, filters.view]);
 
   if (isLoading && accumulated.length === 0) {
     return (
@@ -364,9 +381,14 @@ export function PlansTable({
           {filtered.length} plan{filtered.length === 1 ? "" : "s"}
           {isMineUrgent && <> · deadline en ≤7d + priority high/critical</>}
           {isMineOverdue && <> · vencidos (deadline pasado)</>}
-          {filters.q && accumulated.length !== filtered.length && (
-            <> · filtrado client-side de {accumulated.length}</>
-          )}
+          {(() => {
+            const sourceLen = isMine
+              ? (mineQuery.data?.length ?? 0)
+              : accumulated.length;
+            return filters.q && sourceLen !== filtered.length ? (
+              <> · filtrado client-side de {sourceLen}</>
+            ) : null;
+          })()}
         </p>
         <TableColumnsMenu
           columns={columns}

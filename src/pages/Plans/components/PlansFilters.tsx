@@ -72,19 +72,23 @@ export function PlansFilters({
         />
       </div>
 
-      {/* Switches — basic */}
+      {/* Switches — basic. El "Mine only" se oculta en mis-urgentes/mis-vencidos
+          porque esas views ya implican mine semantics (toggle visible confundía:
+          ON/OFF no cambiaba el resultado). */}
       <div className="col-span-4 md:col-span-4 xl:col-span-4 flex flex-wrap items-center gap-4">
-        <Tooltip content="Sólo plans donde soy author o assignee">
-          <div>
-            <Switch
-              size="sm"
-              isSelected={filters.mine_only}
-              onValueChange={(v) => onPatch({ mine_only: v })}
-            >
-              <span className="text-xs">Mine only</span>
-            </Switch>
-          </div>
-        </Tooltip>
+        {filters.view !== "mine_urgent" && filters.view !== "mine_overdue" && (
+          <Tooltip content="Sólo plans donde soy author o assignee">
+            <div>
+              <Switch
+                size="sm"
+                isSelected={filters.mine_only}
+                onValueChange={(v) => onPatch({ mine_only: v })}
+              >
+                <span className="text-xs">Mine only</span>
+              </Switch>
+            </div>
+          </Tooltip>
+        )}
         <Tooltip content="Excluye sub-plans (parent_plan_id != null)">
           <div>
             <Switch

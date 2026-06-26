@@ -74,10 +74,12 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     ).data,
   });
 
-  // Filtros client-side autorizados (el endpoint de notes solo soporta
+  // Filtros + sort client-side autorizados (el endpoint de notes solo soporta
   // status + target_dev_id — CLAUDE.md regla 23):
   //  - priority: el server-side ignora el param silenciosamente.
   //  - q: el endpoint no expone full-text.
+  //  - sort: el backend devuelve por overdue/priority/remind_at; reordenamos
+  //    por created_at desc (newest first) que es lo que pide el usuario.
   const filtered = useMemo(() => {
     let arr = (data ?? []).filter(Boolean);
     if (filters.priority) {
@@ -87,7 +89,12 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     if (q) {
       arr = arr.filter((n) => n.body_md?.toLowerCase().includes(q));
     }
-    return arr;
+    return [...arr].sort((a, b) => {
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      if (ta !== tb) return tb - ta;
+      return b.id - a.id;
+    });
   }, [data, filters.priority, filters.q]);
 
   if (isLoading) return <Spinner size="sm" label="Cargando notas…" />;
