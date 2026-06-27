@@ -1,4 +1,5 @@
 import type { LocalDev, PlanLite } from "../../../api/types";
+import { resolveDevLabel } from "../../../components/DevName";
 
 /** Resuelve qué mostrar como "assignee" del plan en la UI. El endpoint de
  *  lista no devuelve `assignee` (objeto) — sólo `assigned_dev_id` +
@@ -17,24 +18,17 @@ export function assigneeLabel(
   plan: PlanLite,
   devsById?: Map<number, LocalDev>,
 ): AssigneeDisplay | null {
-  if (plan.assignee?.name) {
-    return {
-      label: plan.assignee.name,
-      isSelf: Boolean(plan.assignee.is_self),
-      isTeam: false,
-    };
-  }
-  if (plan.assigned_dev_id != null) {
-    const dev = devsById?.get(plan.assigned_dev_id);
-    return {
-      label: dev?.name ?? `dev #${plan.assigned_dev_id}`,
-      isSelf: false,
-      isTeam: false,
-    };
+  if (plan.assignee || plan.assigned_dev_id != null) {
+    return resolveDevLabel({
+      actor: plan.assignee,
+      devId: plan.assigned_dev_id,
+      devsById,
+      placeholder: "Dev desconocido",
+    });
   }
   if (plan.assigned_team_role_slug) {
     return {
-      label: `team: ${plan.assigned_team_role_slug}`,
+      label: `Equipo: ${plan.assigned_team_role_slug}`,
       isSelf: false,
       isTeam: true,
     };

@@ -10,6 +10,7 @@ import {
   scopeTypeLabel,
 } from "../../../api/labels";
 import type { LocalDev, PlanFull } from "../../../api/types";
+import { DevName } from "../../../components/DevName";
 import { formatDeadline } from "../utils/formatDeadline";
 import {
   KIND_COLOR, PRIORITY_COLOR, STATUS_COLOR,
@@ -20,8 +21,8 @@ export interface PlanDetailHeaderProps {
 }
 
 export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
-  // Resolver assigned_dev_id → nombre cuando el get_plan no devuelve el
-  // objeto assignee. Shared cache con la tabla.
+  // Resolver author_dev_id / assigned_dev_id → nombre cuando el get_plan
+  // no devuelve el objeto expandido. Shared cache con la tabla.
   const { data: devsList } = useQuery({
     queryKey: ["getListarDevsResolver"],
     queryFn: async () => (
@@ -29,10 +30,13 @@ export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
     ).data,
     staleTime: 5 * 60 * 1000,
   });
-  const resolvedDevName = useMemo(() => {
-    if (plan.assigned_dev_id == null) return null;
-    return (devsList ?? []).find((d) => d?.id === plan.assigned_dev_id)?.name ?? null;
-  }, [devsList, plan.assigned_dev_id]);
+  const devsById = useMemo(() => {
+    const map = new Map<number, LocalDev>();
+    for (const d of devsList ?? []) {
+      if (d) map.set(d.id, d);
+    }
+    return map;
+  }, [devsList]);
 
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const handleCopyId = async () => {
@@ -111,24 +115,25 @@ export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
           </span>
         </Field>
         <Field className="col-span-4 md:col-span-4 xl:col-span-3" label="Author">
-          <span>{plan.author?.name ?? "Author no disponible"}</span>
-          {plan.author?.is_self && (
-            <Chip size="sm" variant="flat" color="primary">vos</Chip>
-          )}
+          <DevName
+            actor={plan.author}
+            devId={plan.author_dev_id}
+            devsById={devsById}
+            showSelfBadge
+            placeholder="Author no disponible"
+          />
         </Field>
         <Field className="col-span-4 md:col-span-4 xl:col-span-3" label="Assignee">
-          {plan.assignee?.name ? (
-            <>
-              <span>{plan.assignee.name}</span>
-              {plan.assignee.is_self && (
-                <Chip size="sm" variant="flat" color="primary">vos</Chip>
-              )}
-            </>
-          ) : plan.assigned_dev_id != null ? (
-            <span>{resolvedDevName ?? `dev #${plan.assigned_dev_id}`}</span>
+          {plan.assignee || plan.assigned_dev_id != null ? (
+            <DevName
+              actor={plan.assignee}
+              devId={plan.assigned_dev_id}
+              devsById={devsById}
+              showSelfBadge
+            />
           ) : plan.assigned_team_role_slug ? (
             <Chip size="sm" variant="flat" color="default">
-              team: {plan.assigned_team_role_slug}
+              Equipo: {plan.assigned_team_role_slug}
             </Chip>
           ) : (
             <span className="text-default-400">Sin asignar</span>

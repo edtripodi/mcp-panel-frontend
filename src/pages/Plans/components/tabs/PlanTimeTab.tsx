@@ -2,8 +2,9 @@ import { Chip } from "@heroui/chip";
 import { Divider } from "@heroui/divider";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { mcp } from "../../../../api/managementClient";
-import type { PlanTimeAggregate } from "../../../../api/types";
+import type { LocalDev, PlanTimeAggregate } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { formatDurationSeconds } from "../../utils/formatDateTime";
 
@@ -20,6 +21,22 @@ export function PlanTimeTab({ planId }: PlanTimeTabProps) {
       )
     ).data,
   });
+
+  // Resolver dev_id → nombre. El endpoint solo trae email.
+  const { data: devsList } = useQuery({
+    queryKey: ["getListarDevsResolver"],
+    queryFn: async () => (
+      await mcp.get<LocalDev[]>("/api/management/devs")
+    ).data,
+    staleTime: 5 * 60 * 1000,
+  });
+  const devsById = useMemo(() => {
+    const map = new Map<number, LocalDev>();
+    for (const d of devsList ?? []) {
+      if (d) map.set(d.id, d);
+    }
+    return map;
+  }, [devsList]);
 
   if (isLoading) return <Spinner size="sm" label="Cargando tiempo…" />;
   if (error) return <ApiErrorMessage error={error} />;
@@ -54,22 +71,32 @@ export function PlanTimeTab({ planId }: PlanTimeTabProps) {
               Desglose por dev
             </p>
             <ul className="space-y-1">
-              {byDev.map((row) => (
-                <li
-                  key={row.dev_id}
-                  className="flex items-center justify-between border-b border-default-200 py-2 last:border-b-0"
-                >
-                  <div className="flex flex-col">
-                    <span className="text-sm">{row.email}</span>
-                    <span className="text-xs text-default-500">
-                      {row.sessions} sesión{row.sessions === 1 ? "" : "es"}
+              {byDev.map((row) => {
+                const devName = devsById.get(row.dev_id)?.name;
+                return (
+                  <li
+                    key={row.dev_id}
+                    className="flex items-center justify-between border-b border-default-200 py-2 last:border-b-0"
+                  >
+                    <div className="flex flex-col">
+                      <span className="text-sm">
+                        {devName ?? row.email ?? "Dev desconocido"}
+                      </span>
+                      {devName && row.email && (
+                        <span className="text-xs text-default-500">
+                          {row.email}
+                        </span>
+                      )}
+                      <span className="text-xs text-default-500">
+                        {row.sessions} sesión{row.sessions === 1 ? "" : "es"}
+                      </span>
+                    </div>
+                    <span className="text-xs text-default-700 font-medium">
+                      {formatDurationSeconds(row.active_seconds)}
                     </span>
-                  </div>
-                  <span className="text-xs text-default-700 font-medium">
-                    {formatDurationSeconds(row.active_seconds)}
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </>

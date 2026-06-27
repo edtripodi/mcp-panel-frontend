@@ -1,7 +1,11 @@
 import { Chip } from "@heroui/chip";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
+import { useMemo } from "react";
 import { PLAN_PRIORITY_LABELS, NOTE_STATUS_LABELS } from "../../../api/labels";
-import type { Note } from "../../../api/types";
+import { mcp } from "../../../api/managementClient";
+import type { LocalDev, Note } from "../../../api/types";
+import { DevName } from "../../../components/DevName";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import { PRIORITY_COLOR, STATUS_COLOR } from "../utils/noteChipColors";
 
@@ -10,6 +14,23 @@ export interface NoteDetailHeaderProps {
 }
 
 export function NoteDetailHeader({ note }: NoteDetailHeaderProps) {
+  // Resolver author_dev_id / target_dev_id → nombre cuando la respuesta
+  // de notes no incluye los objetos expandidos. Shared cache con plans.
+  const { data: devsList } = useQuery({
+    queryKey: ["getListarDevsResolver"],
+    queryFn: async () => (
+      await mcp.get<LocalDev[]>("/api/management/devs")
+    ).data,
+    staleTime: 5 * 60 * 1000,
+  });
+  const devsById = useMemo(() => {
+    const map = new Map<number, LocalDev>();
+    for (const d of devsList ?? []) {
+      if (d) map.set(d.id, d);
+    }
+    return map;
+  }, [devsList]);
+
   return (
     <header className="px-4 md:px-6 py-4 border-b border-divider space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -55,24 +76,20 @@ export function NoteDetailHeader({ note }: NoteDetailHeaderProps) {
           </Field>
         )}
         <Field className="col-span-4 md:col-span-4 xl:col-span-4" label="Author">
-          <span>
-            {note.author_dev?.name ?? `dev #${note.author_dev_id}`}
-            {note.author_dev?.is_self && (
-              <Chip size="sm" variant="flat" color="primary" className="ml-1">
-                vos
-              </Chip>
-            )}
-          </span>
+          <DevName
+            actor={note.author_dev}
+            devId={note.author_dev_id}
+            devsById={devsById}
+            showSelfBadge
+          />
         </Field>
         <Field className="col-span-4 md:col-span-4 xl:col-span-4" label="Target">
-          <span>
-            {note.target_dev?.name ?? `dev #${note.target_dev_id}`}
-            {note.target_dev?.is_self && (
-              <Chip size="sm" variant="flat" color="primary" className="ml-1">
-                vos
-              </Chip>
-            )}
-          </span>
+          <DevName
+            actor={note.target_dev}
+            devId={note.target_dev_id}
+            devsById={devsById}
+            showSelfBadge
+          />
         </Field>
       </dl>
     </header>

@@ -7,11 +7,12 @@ import {
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { scopeTypeLabel } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
-import type { Grant } from "../../../api/types";
+import type { Grant, LocalDev } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { resolveDevLabel } from "../../../components/DevName";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
@@ -80,6 +81,22 @@ export function GrantsTable({ filters, onRevoke }: GrantsTableProps) {
     staleTime: 30_000,
   });
 
+  // Resolver dev_id → nombre cuando el endpoint no embebe el objeto.
+  const { data: devsList } = useQuery({
+    queryKey: ["getListarDevsResolver"],
+    queryFn: async () => (
+      await mcp.get<LocalDev[]>("/api/management/devs")
+    ).data,
+    staleTime: 5 * 60 * 1000,
+  });
+  const devsById = useMemo(() => {
+    const map = new Map<number, LocalDev>();
+    for (const d of devsList ?? []) {
+      if (d) map.set(d.id, d);
+    }
+    return map;
+  }, [devsList]);
+
   if (isLoading) return <Spinner size="sm" label="Cargando grants…" />;
   if (error) return <ApiErrorMessage error={error} />;
 
@@ -127,6 +144,7 @@ export function GrantsTable({ filters, onRevoke }: GrantsTableProps) {
                       columnKey as GrantsColumnKey,
                       now,
                       onRevoke,
+                      devsById,
                     )}
                   </TableCell>
                 )}
@@ -144,27 +162,29 @@ function renderGrantsCellContent(
   columnKey: GrantsColumnKey,
   now: number,
   onRevoke: (g: Grant) => void,
+  devsById: Map<number, LocalDev>,
 ): React.ReactNode {
   const expired = g.is_expired ?? (
     g.expires_at != null
       && new Date(g.expires_at).getTime() < now
   );
   switch (columnKey) {
-    case "dev":
-      return g.dev ? (
+    case "dev": {
+      const { label } = resolveDevLabel({
+        actor: g.dev,
+        devId: g.dev_id,
+        devsById,
+      });
+      const email = g.dev?.email ?? devsById.get(g.dev_id ?? -1)?.email;
+      return (
         <div className="flex flex-col">
-          <span className="text-sm">
-            {g.dev.name ?? "Dev sin nombre"}
-          </span>
-          <span className="text-xs text-default-500">
-            {g.dev.email}
-          </span>
+          <span className="text-sm">{label}</span>
+          {email && email !== label && (
+            <span className="text-xs text-default-500">{email}</span>
+          )}
         </div>
-      ) : (
-        <code className="text-xs text-default-500">
-          dev #{g.dev_id ?? "?"}
-        </code>
       );
+    }
     case "capability":
       return <code className="text-xs">{g.capability}</code>;
     case "scope":

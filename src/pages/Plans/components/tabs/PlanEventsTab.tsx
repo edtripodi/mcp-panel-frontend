@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { mcp } from "../../../../api/managementClient";
 import type { LocalDev, PlanEvent } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { DevName } from "../../../../components/DevName";
 import { PlanEventPayload } from "../../../../components/PlanEventPayload";
 import { formatDateTime } from "../../utils/formatDateTime";
 
@@ -77,13 +78,9 @@ export function PlanEventsTab({ planId }: PlanEventsTabProps) {
   return (
     <ol className="space-y-3">
       {events.map((e) => {
-        const actor = e.actor_dev_id != null
-          ? devsById.get(e.actor_dev_id)
-          : undefined;
-        const target = e.target_dev_id != null
-          ? devsById.get(e.target_dev_id)
-          : undefined;
         const color = EVENT_KIND_COLOR[e.kind] ?? "default";
+        const hasTarget = e.target_dev_id != null
+          && e.target_dev_id !== e.actor_dev_id;
         return (
           <li
             key={e.id}
@@ -96,12 +93,16 @@ export function PlanEventsTab({ planId }: PlanEventsTabProps) {
               <span className="text-xs text-default-500">
                 {formatDateTime(e.created_at)}
               </span>
-              {actor?.name && (
-                <span className="text-xs text-default-700">· {actor.name}</span>
+              {e.actor_dev_id != null && (
+                <span className="text-xs text-default-700">
+                  ·{" "}
+                  <DevName devId={e.actor_dev_id} devsById={devsById} />
+                </span>
               )}
-              {target?.name && target.id !== actor?.id && (
+              {hasTarget && (
                 <span className="text-xs text-default-500">
-                  → {target.name}
+                  →{" "}
+                  <DevName devId={e.target_dev_id} devsById={devsById} />
                 </span>
               )}
             </div>

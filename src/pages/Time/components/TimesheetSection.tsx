@@ -152,14 +152,15 @@ export function TimesheetSection() {
     parsedOverride !== null && Number.isFinite(parsedOverride) && parsedOverride > 0;
   const targetId = validOverride ? parsedOverride! : me.id;
 
-  // Lista de devs para el dropdown del TL. La cargamos solo si el caller
-  // necesita el picker. /api/management/devs hard-gatea por capability:
-  // si no tenés permiso, el server filtra la respuesta.
+  // Lista de devs. Se usa para (a) el dropdown del TL, (b) resolver el
+  // nombre del dev override (admin o TL). La cargamos siempre que pueda
+  // haber un override activo. /api/management/devs hard-gatea por
+  // capability: si no tenés permiso, el server filtra la respuesta.
   const { data: devs } = useQuery({
     queryKey: ["getListarDevsResolver"],
     queryFn: async () =>
       (await mcp.get<LocalDev[]>("/api/management/devs")).data,
-    enabled: canPickOther && !isAdmin,
+    enabled: canPickOther,
     staleTime: 5 * 60_000,
   });
 
@@ -311,9 +312,15 @@ export function TimesheetSection() {
           </p>
         ) : (
           <>
-            {validOverride && data.target?.email && (
+            {validOverride && data.target?.id != null && (
               <Chip size="sm" variant="flat" color="warning">
-                Viendo dev_id {data.target.id} · {data.target.email}
+                Viendo timesheet de{" "}
+                {devs?.find((d) => d?.id === data.target.id)?.name
+                  ?? data.target.email
+                  ?? "Dev desconocido"}
+                {data.target.email && (
+                  <span className="opacity-70"> · {data.target.email}</span>
+                )}
               </Chip>
             )}
 

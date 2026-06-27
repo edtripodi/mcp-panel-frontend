@@ -1,11 +1,13 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { ModalBody, ModalFooter, ModalHeader } from "@heroui/modal";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { scopeTypeLabel } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
-import type { Grant, GrantRevokeResponse } from "../../../api/types";
+import type { Grant, GrantRevokeResponse, LocalDev } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { resolveDevLabel } from "../../../components/DevName";
 
 export interface GrantRevokeConfirmProps {
   grant: Grant;
@@ -32,6 +34,29 @@ export function GrantRevokeConfirm({
     },
   });
 
+  // Resolver dev_id → nombre cuando el grant no embebe el objeto.
+  const { data: devsList } = useQuery({
+    queryKey: ["getListarDevsResolver"],
+    queryFn: async () => (
+      await mcp.get<LocalDev[]>("/api/management/devs")
+    ).data,
+    staleTime: 5 * 60 * 1000,
+  });
+  const devsById = useMemo(() => {
+    const map = new Map<number, LocalDev>();
+    for (const d of devsList ?? []) {
+      if (d) map.set(d.id, d);
+    }
+    return map;
+  }, [devsList]);
+
+  const { label: devLabel } = resolveDevLabel({
+    actor: grant.dev,
+    devId: grant.dev_id,
+    devsById,
+  });
+  const devEmail = grant.dev?.email ?? devsById.get(grant.dev_id ?? -1)?.email;
+
   return (
     <>
       <ModalHeader className="flex flex-col gap-1">
@@ -45,18 +70,14 @@ export function GrantRevokeConfirm({
         <div className="border border-default-200 rounded-md p-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-default-500">Dev:</span>
-            {grant.dev ? (
-              <span className="text-sm">
-                {grant.dev.name ?? grant.dev.email}{" "}
-                <code className="text-xs text-default-500">
-                  {grant.dev.email}
+            <span className="text-sm">
+              {devLabel}
+              {devEmail && devEmail !== devLabel && (
+                <code className="text-xs text-default-500 ml-1">
+                  {devEmail}
                 </code>
-              </span>
-            ) : (
-              <code className="text-xs text-default-500">
-                dev #{grant.dev_id ?? "?"}
-              </code>
-            )}
+              )}
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-default-500">Capability:</span>
