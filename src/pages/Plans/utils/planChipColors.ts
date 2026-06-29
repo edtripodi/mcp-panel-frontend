@@ -12,6 +12,7 @@ export const KIND_COLOR: Record<PlanKind, ChipColor> = {
   plan: "primary",
   task: "secondary",
   bug: "danger",
+  feature_request: "success",
 };
 
 export const STATUS_COLOR: Record<PlanStatus, ChipColor> = {

@@ -8,6 +8,7 @@ import { BugsPage } from "./pages/Bugs/BugsPage";
 import { CatalogPage } from "./pages/Catalog/CatalogPage";
 import { ConfigPage } from "./pages/Config/ConfigPage";
 import { DevsPage } from "./pages/Devs/DevsPage";
+import { FeatureRequestsPage } from "./pages/FeatureRequests/FeatureRequestsPage";
 import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
@@ -38,6 +39,10 @@ export function App() {
                   <Route path="/grants" element={<GrantsPage />} />
                   <Route path="/plans" element={<PlansPage />} />
                   <Route path="/bugs" element={<BugsPage />} />
+                  <Route
+                    path="/feature-requests"
+                    element={<FeatureRequestsPage />}
+                  />
                   <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/catalog" element={<CatalogPage />} />

@@ -3,12 +3,14 @@ import { Modal, ModalContent } from "@heroui/modal";
 import type { PlansModalView } from "../types/modalView";
 import { PlanActions } from "./PlanActions";
 import { PlanAssignForm } from "./PlanAssignForm";
+import { FeatureRequestCreateForm } from "./FeatureRequestCreateForm";
 import { PlanClaimOtherForm } from "./PlanClaimOtherForm";
 import { PlanCloseForm } from "./PlanCloseForm";
 import { PlanCreateForm } from "./PlanCreateForm";
 import { PlanDetail } from "./PlanDetail";
 import { PlanLinkSprintForm } from "./PlanLinkSprintForm";
 import { PlanLogProgressForm } from "./PlanLogProgressForm";
+import { PlanReclassifyForm } from "./PlanReclassifyForm";
 import { PlanReportBugForm } from "./PlanReportBugForm";
 import { PlanSetFixedForm } from "./PlanSetFixedForm";
 import { PlanUpdateForm } from "./PlanUpdateForm";
@@ -29,6 +31,7 @@ function getSize(view: PlansModalView): "lg" | "2xl" | "3xl" {
   switch (view.kind) {
     case "detail": return "3xl";
     case "create": return "2xl";
+    case "create_feature_request": return "2xl";
     case "update": return "2xl";
     case "report_bug": return "2xl";
     default: return "lg";
@@ -79,6 +82,13 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
         {view?.kind === "create" && (
           <PlanCreateForm onClose={onClose} />
         )}
+        {view?.kind === "create_feature_request" && (
+          <FeatureRequestCreateForm
+            onSuccess={(created) =>
+              onSetView({ kind: "detail", planId: created.id })}
+            onCancel={onClose}
+          />
+        )}
         {view?.kind === "report_bug" && (
           <PlanReportBugForm onClose={onClose} />
         )}
@@ -124,6 +134,13 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
           <PlanSetFixedForm
             plan={view.plan}
             onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "reclassify" && (
+          <PlanReclassifyForm
+            plan={view.plan}
+            onSuccess={closeToDetail(view.plan.id)}
+            onCancel={closeToDetail(view.plan.id)}
           />
         )}
       </ModalContent>

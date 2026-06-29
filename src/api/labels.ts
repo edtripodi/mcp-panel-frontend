@@ -61,6 +61,7 @@ export const PLAN_KIND_LABELS: Record<PlanKind, string> = {
   plan: "Plan",
   task: "Tarea",
   bug: "Bug",
+  feature_request: "Feature request",
 };
 
 export const PLAN_PRIORITY_LABELS: Record<PlanPriority, string> = {

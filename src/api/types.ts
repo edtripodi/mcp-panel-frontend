@@ -223,14 +223,19 @@ export interface SearchHit {
   target_url_hint: string;
 }
 
-// ---- Plans / Tasks / Bugs / Directives ------------------------------
+// ---- Plans / Tasks / Bugs / Directives / Feature requests -----------
 //
 // Endpoints `/api/management/plans*` del servicio mcp.
 // Shape verificado contra `mcp__context__list_plans` y `get_plan`.
 // Lifecycle (create/close/log_progress) NO está en REST — se hace por
 // MCP tools vía `/mcp/mcp` (JSON-RPC, Streamable HTTP transport).
+// Excepción: `feature_request` SÍ tiene REST mirror para alta
+// (`POST /api/management/feature-requests`, EndpointDoc 2044). Reclasificar
+// también es REST (`POST /api/management/plans/{id}/reclassify`,
+// EndpointDoc 2045).
 
-export type PlanKind = "directive" | "plan" | "task" | "bug";
+export type PlanKind =
+  | "directive" | "plan" | "task" | "bug" | "feature_request";
 // Status enum completo. La doc del endpoint /plans es stale (lista 6); el
 // workflow `auto_fix_bug_pipeline` agrega `ready_review` + `need_human` como
 // estados no-terminales en el camino del bot. `done` es el único terminal
@@ -247,7 +252,7 @@ export type PlanStatus =
 export type PlanPriority = "low" | "med" | "high" | "critical";
 
 export const PLAN_KIND_VALUES: PlanKind[] = [
-  "directive", "plan", "task", "bug",
+  "directive", "plan", "task", "bug", "feature_request",
 ];
 export const PLAN_STATUS_VALUES: PlanStatus[] = [
   "draft", "open", "in_progress", "ready_review", "need_human",

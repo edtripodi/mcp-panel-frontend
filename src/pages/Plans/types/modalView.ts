@@ -6,6 +6,7 @@ import type { PlanFull } from "../../../api/types";
 export type PlansModalView =
   | { kind: "detail"; planId: number }
   | { kind: "create" }
+  | { kind: "create_feature_request" }
   | { kind: "report_bug" }
   | { kind: "close"; plan: PlanFull }
   | { kind: "log_progress"; plan: PlanFull }
@@ -14,4 +15,5 @@ export type PlansModalView =
   | { kind: "claim_other"; plan: PlanFull }
   | { kind: "link_sprint"; plan: PlanFull }
   | { kind: "set_fixed"; plan: PlanFull }
+  | { kind: "reclassify"; plan: PlanFull }
   | null;

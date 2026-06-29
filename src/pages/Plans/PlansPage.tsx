@@ -20,8 +20,12 @@ import {
 /** Sección para namespacing del pin de vista por defecto en localStorage. */
 const PIN_SECTION = "plans";
 
-/** Kinds no-bug. Lo usan los views que ocultan bugs (active / mine_*). */
-const NON_BUG_KINDS: PlanKind[] = ["plan", "task", "directive"];
+/** Kinds no-bug. Lo usan los views que ocultan bugs (active / mine_*).
+ *  feature_request es kind ortodoxo: aparece en todas las vistas como un
+ *  plan más (no se trata como bug aunque comparta el flujo de reclassify). */
+const NON_BUG_KINDS: PlanKind[] = [
+  "plan", "task", "directive", "feature_request",
+];
 
 /** Calcula el override de kinds para `/plans`:
  *  - `finalized`: respeta la elección del user (puede incluir bugs).

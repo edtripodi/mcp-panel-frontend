@@ -4,11 +4,12 @@ import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bug, Check, CheckCircle2, Edit, Hand, Link2,
-  MessageSquarePlus, Play, Unlink, UserCog, UserPlus,
+  MessageSquarePlus, Play, Shuffle, Unlink, UserCog, UserPlus,
 } from "lucide-react";
 import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { PlanFull } from "../../../api/types";
+import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { formatToolCall } from "../../../lib/formatToolCall";
 
 // One-click actions van inline. Acciones con form (close/log_progress/update/
@@ -16,7 +17,7 @@ import { formatToolCall } from "../../../lib/formatToolCall";
 
 export type PlanActionKind =
   | "close" | "log_progress" | "update" | "assign" | "link_sprint"
-  | "set_fixed" | "claim_other";
+  | "set_fixed" | "claim_other" | "reclassify";
 
 export interface PlanActionsProps {
   plan: PlanFull;
@@ -25,10 +26,27 @@ export interface PlanActionsProps {
 
 export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
   const qc = useQueryClient();
+  const { has } = useWorkspace();
 
   const canClaim = plan.assignee == null
     && plan.status !== "done"
     && plan.status !== "cancelled";
+  // reclassify: override humano del triage. Solo aplica entre bug ↔
+  // feature_request (los demás kinds no son reclasificables por endpoint).
+  // El scope debe ser service o frontend_project — `has()` no resuelve cross/
+  // global por scope_id arbitrario. Gate client-side; el server vuelve a
+  // validar la capability igual.
+  const isReclassifiableScope = plan.scope_type === "service"
+    || plan.scope_type === "frontend_project";
+  const canReclassify =
+    (plan.kind === "bug" || plan.kind === "feature_request")
+    && plan.status !== "done"
+    && plan.status !== "cancelled"
+    && isReclassifiableScope
+    && has("reclassify", {
+      type: plan.scope_type as "service" | "frontend_project",
+      id: plan.scope_id,
+    });
   // claim_other: tech_lead asigna a un miembro específico del team. Solo
   // tiene sentido cuando el plan está team-routed (assigned_team_role_slug
   // != null) y no hay un dev asignado todavía. El backend valida la
@@ -168,6 +186,20 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
             onPress={() => onOpenAction("set_fixed")}
           >
             Marcar fixed
+          </Button>
+        </Tooltip>
+      )}
+
+      {canReclassify && (
+        <Tooltip content="Reclasifica entre bug y feature_request (override del clasificador automático). Reclasificar a bug encola el auto-fixer directo.">
+          <Button
+            size="sm"
+            variant="bordered"
+            color="default"
+            startContent={<Shuffle size={14} />}
+            onPress={() => onOpenAction("reclassify")}
+          >
+            Reclasificar
           </Button>
         </Tooltip>
       )}
