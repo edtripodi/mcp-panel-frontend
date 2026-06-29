@@ -2,6 +2,7 @@ import { Card, CardBody } from "@heroui/card";
 import { Divider } from "@heroui/divider";
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ActivityHeatmapView } from "./components/ActivityHeatmapView";
 import { DevMetricsView } from "./components/DevMetricsView";
 import { GeneralMetricsView } from "./components/GeneralMetricsView";
 import { LlmUsageView } from "./components/LlmUsageView";
@@ -21,6 +22,7 @@ function readUrlState(sp: URLSearchParams): PageStateUrl {
     rawView === "dev" ? "dev" :
     rawView === "team" ? "team" :
     rawView === "llm" ? "llm" :
+    rawView === "activity" ? "activity" :
     "general";
   return {
     view,
@@ -79,6 +81,7 @@ export function MetricsPage() {
               />
             )}
             {state.view === "llm" && <LlmUsageView />}
+            {state.view === "activity" && <ActivityHeatmapView />}
           </div>
         </CardBody>
       </Card>

@@ -1,8 +1,8 @@
 /** Vista activa en el segmented control de Metrics. */
-export type MetricsView = "general" | "dev" | "team" | "llm";
+export type MetricsView = "general" | "dev" | "team" | "llm" | "activity";
 
 export const METRICS_VIEW_VALUES: MetricsView[] = [
-  "general", "dev", "team", "llm",
+  "general", "dev", "team", "llm", "activity",
 ];
 
 export const METRICS_VIEW_LABELS: Record<MetricsView, string> = {
@@ -10,4 +10,5 @@ export const METRICS_VIEW_LABELS: Record<MetricsView, string> = {
   dev: "Por dev",
   team: "Por team",
   llm: "LLM usage",
+  activity: "Actividad",
 };

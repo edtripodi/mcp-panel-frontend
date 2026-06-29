@@ -587,6 +587,50 @@ export interface LlmUsageGlobal {
   by_dev: DevLlmUsageRow[];
 }
 
+// ---- Activity heatmap (feature #1374) -------------------------------
+//
+// Agregación día-de-semana × hora de ProgressEntry + PlanEvent atribuidos a
+// los devs. Endpoint `GET /api/management/reports/activity-heatmap`.
+// Bucketización server-side en TZ `America/Argentina/Buenos_Aires`.
+
+/** Una celda no-cero de la matriz. dow 0..6 (0=Lun, 6=Dom); hour 0..23. */
+export interface ActivityHeatmapCell {
+  dow: number;
+  hour: number;
+  count: number;
+}
+
+/** Mini-heatmap por dev (drill-down opcional cuando el filtro no fija dev). */
+export interface ActivityHeatmapDevBreakdown {
+  dev_id: number;
+  email: string;
+  name: string;
+  total: number;
+  cells: ActivityHeatmapCell[];
+}
+
+export type ActivityHeatmapSource = "progress_entry" | "plan_event";
+
+export interface ActivityHeatmap {
+  /** Rango eco del request, ISO date. */
+  since: string;
+  until: string;
+  /** IANA zone usada para bucketizar. */
+  tz: string;
+  sources: ActivityHeatmapSource[];
+  total_events: number;
+  /** Sparse — celdas con count=0 no se incluyen. */
+  cells: ActivityHeatmapCell[];
+  marginals: {
+    by_dow: { dow: number; count: number }[];
+    by_hour: { hour: number; count: number }[];
+  };
+  /** Top franjas día×hora por count desc. */
+  top_buckets: ActivityHeatmapCell[];
+  /** Cap-eado server-side (~50). Vacío si filter fijó `dev_email`. */
+  by_dev: ActivityHeatmapDevBreakdown[];
+}
+
 // ---- Notes ----------------------------------------------------------
 //
 // Mini-inbox personal por dev. Distinto de Plan: sin scope, sin events,
