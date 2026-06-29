@@ -11,6 +11,7 @@ import {
   KeyRound,
   Library,
   Lightbulb,
+  MessageSquare,
   Moon,
   Search,
   Settings,
@@ -26,6 +27,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 import { clearTokens, redirectToLogin } from "../auth/authClient";
 import { useWorkspace, WorkspaceProvider } from "../contexts/WorkspaceContext";
 import { useThemeMode } from "../lib/theme";
+import { ChatLauncher } from "./ChatLauncher";
 import { SearchPalette } from "./SearchPalette";
 
 type NavRequires = { adminOnly: true } | { capability: string };
@@ -41,38 +43,44 @@ type NavItem = {
 const NAV: NavItem[] = [
   {
     to: "/devs",
-    label: "Devs",
+    label: "Desarrolladores",
     icon: User,
     requires: { capability: "manage_devs" },
   },
   {
     to: "/teams",
-    label: "Teams",
+    label: "Equipos",
     icon: Users,
     requires: { capability: "manage_teams" },
   },
   {
     to: "/grants",
-    label: "Grants",
+    label: "Permisos",
     icon: KeyRound,
     requires: { capability: "manage_grants" },
   },
-  { to: "/plans", label: "Plans", icon: ClipboardList },
+  { to: "/plans", label: "Planes", icon: ClipboardList },
   { to: "/bugs", label: "Bugs", icon: Bug },
   {
     to: "/feature-requests",
-    label: "Feature requests",
+    label: "Pedidos de features",
     icon: Lightbulb,
   },
   { to: "/sprints", label: "Sprints", icon: Target },
-  { to: "/notes", label: "Notes", icon: StickyNote },
+  { to: "/notes", label: "Notas", icon: StickyNote },
   { to: "/catalog", label: "Catálogo", icon: Library },
-  { to: "/audit", label: "Audit", icon: Search, requires: { adminOnly: true } },
-  { to: "/metrics", label: "Metrics", icon: BarChart3 },
+  { to: "/chat", label: "Chat IA", icon: MessageSquare },
+  {
+    to: "/audit",
+    label: "Auditoría",
+    icon: Search,
+    requires: { adminOnly: true },
+  },
+  { to: "/metrics", label: "Métricas", icon: BarChart3 },
   { to: "/time", label: "Mi tiempo", icon: Clock },
   {
     to: "/config",
-    label: "Config",
+    label: "Configuración",
     icon: Settings,
     requires: { capability: "manage_teams" },
   },
@@ -216,6 +224,7 @@ function LayoutInner() {
         isOpen={paletteOpen}
         onClose={() => setPaletteOpen(false)}
       />
+      <ChatLauncher />
     </div>
   );
 }

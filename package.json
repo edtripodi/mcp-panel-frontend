@@ -17,6 +17,7 @@
     "@heroui/code": "^2.2.25",
     "@heroui/date-picker": "^2.3.33",
     "@heroui/divider": "^2.2.24",
+    "@heroui/drawer": "^2.2.29",
     "@heroui/input": "^2.4.33",
     "@heroui/modal": "^2.2.29",
     "@heroui/popover": "^2.3.32",

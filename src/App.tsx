@@ -6,6 +6,7 @@ import { Layout } from "./components/Layout";
 import { AuditPage } from "./pages/Audit/AuditPage";
 import { BugsPage } from "./pages/Bugs/BugsPage";
 import { CatalogPage } from "./pages/Catalog/CatalogPage";
+import { ChatPage } from "./pages/Chat/ChatPage";
 import { ConfigPage } from "./pages/Config/ConfigPage";
 import { DevsPage } from "./pages/Devs/DevsPage";
 import { FeatureRequestsPage } from "./pages/FeatureRequests/FeatureRequestsPage";
@@ -46,6 +47,7 @@ export function App() {
                   <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/catalog" element={<CatalogPage />} />
+                  <Route path="/chat" element={<ChatPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />
                   <Route path="/time" element={<TimePage />} />
