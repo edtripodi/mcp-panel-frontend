@@ -1,31 +1,32 @@
 import { Fragment } from "react";
 import {
+  planPriorityLabel, planStatusLabel,
+} from "../api/labels";
+import {
   tryParseBotPayload, type BotEventMetadata,
 } from "../lib/parseBotEventPayload";
+import { formatDate } from "../pages/Plans/utils/formatDateTime";
+import { FriendlyPayloadTable } from "./FriendlyPayloadTable";
 import { MarkdownView } from "./MarkdownView";
 
 export interface PlanEventPayloadProps {
   kind: string;
   payload: Record<string, unknown>;
-  /** Si true, kinds sin render enriquecido devuelven null en lugar del
-   *  JSON dump. Pensado para timelines embebidos donde el ruido del JSON
-   *  crudo distrae del hilo principal (ej. FixJobCard). Default false
-   *  (PlanEventsTab quiere ver TODO para auditoría). */
+  /** Si true, kinds sin render enriquecido caen al renderer genérico
+   *  silencioso (null) en vez de mostrar la tabla clave/valor. Pensado para
+   *  timelines embebidos donde no queremos ruido (ej. FixJobCard). Default
+   *  false (PlanEventsTab quiere ver TODO el detalle). */
   omitUnknownPayload?: boolean;
 }
 
-/** Renderiza el `payload_json` de un PlanEvent según su `kind`. Los kinds del
- *  bot auto-fix (`answered` / `need_human` / `ready_review`) y `status_changed`
- *  tienen render enriquecido (narrativa legible); el resto cae a un JSON dump
- *  salvo que `omitUnknownPayload` esté en true.
+/** Renderiza el `payload_json` de un PlanEvent según su `kind`. Cada kind
+ *  conocido tiene un render dedicado (status_changed, priority_changed,
+ *  deadline_changed, created, claimed, assigned, derivated, fixed, comment,
+ *  reopened, triage_ai, answered, need_human, ready_review). Lo desconocido
+ *  cae a una tabla clave/valor humanizada — nunca a JSON crudo.
  *
- *  Para `answered` y `need_human`, si el string viene contaminado con metadata
- *  del CLI (`tryParseBotPayload`), separamos prosa de metadata y dejamos la
- *  metadata en un `<details>` colapsado.
- *
- *  Compartido entre PlanEventsTab (detalle de un plan) y FixJobCard (auto-fix
- *  tab de /bugs), donde queremos mostrar inline el razonamiento del bot sin
- *  obligar a ir al detalle del bug. */
+ *  Compartido entre PlanEventsTab (detalle de un plan/bug) y FixJobCard
+ *  (auto-fix tab de /bugs). */
 export function PlanEventPayload({
   kind, payload, omitUnknownPayload = false,
 }: PlanEventPayloadProps) {
@@ -85,24 +86,126 @@ export function PlanEventPayload({
     );
   }
   if (kind === "status_changed") {
-    const from = typeof payload.from === "string" ? payload.from : null;
-    const to = typeof payload.to === "string" ? payload.to : null;
-    if (from || to) {
-      return (
-        <p className="text-xs text-default-600 mt-1">
-          {from && <code>{from}</code>}
-          {from && to && " → "}
-          {to && <code>{to}</code>}
+    return (
+      <FromToInline
+        from={asString(payload.from)}
+        to={asString(payload.to)}
+        formatter={planStatusLabel}
+      />
+    );
+  }
+  if (kind === "priority_changed") {
+    return (
+      <FromToInline
+        from={asString(payload.from)}
+        to={asString(payload.to)}
+        formatter={(v) => planPriorityLabel(v)}
+      />
+    );
+  }
+  if (kind === "deadline_changed") {
+    return (
+      <FromToInline
+        from={asString(payload.from)}
+        to={asString(payload.to)}
+        formatter={(v) => (v ? formatDate(v) : "Sin deadline")}
+        asCode={false}
+      />
+    );
+  }
+  if (kind === "created") {
+    const priority = asString(payload.priority);
+    if (!priority) return null;
+    return (
+      <p className="text-xs text-default-600 mt-1">
+        Prioridad inicial:{" "}
+        <span className="text-default-700">{planPriorityLabel(priority)}</span>
+      </p>
+    );
+  }
+  if (kind === "claimed" || kind === "assigned" || kind === "derivated") {
+    const team = asString(payload.team_role_slug);
+    if (!team) return null;
+    return (
+      <p className="text-xs text-default-600 mt-1">
+        Equipo: <code>{team}</code>
+      </p>
+    );
+  }
+  if (kind === "fixed") {
+    const sha = asString(payload.commit_sha);
+    if (!sha) return null;
+    return (
+      <p className="text-xs text-default-600 mt-1">
+        Commit: <code>{sha.slice(0, 12)}</code>
+      </p>
+    );
+  }
+  if (kind === "comment") {
+    const body = asString(payload.body_md) ?? asString(payload.body);
+    if (!body) return null;
+    return (
+      <div className="bg-default-50 rounded p-3 mt-2">
+        <MarkdownView source={body} />
+      </div>
+    );
+  }
+  if (kind === "reopened") {
+    const reason = asString(payload.reason);
+    if (!reason) return null;
+    return (
+      <div className="bg-warning-50 border border-warning-200 rounded p-3 mt-2 space-y-1">
+        <p className="text-xs font-semibold text-warning-700 uppercase">
+          Motivo
         </p>
+        <p className="text-sm text-default-700 whitespace-pre-wrap">{reason}</p>
+      </div>
+    );
+  }
+  if (kind === "triage_ai") {
+    const body = asString(payload.body_md)
+      ?? asString(payload.summary_md)
+      ?? asString(payload.text);
+    if (body) {
+      return (
+        <div className="bg-secondary-50 border border-secondary-200 rounded p-3 mt-2">
+          <p className="text-xs font-semibold text-secondary-700 uppercase mb-1">
+            Análisis IA
+          </p>
+          <MarkdownView source={body} />
+        </div>
       );
     }
   }
   if (omitUnknownPayload) return null;
+  return <FriendlyPayloadTable payload={payload} />;
+}
+
+// ---- Renderers compartidos ------------------------------------------
+
+interface FromToInlineProps {
+  from: string | null;
+  to: string | null;
+  formatter: (value: string) => string;
+  /** Si true, los valores se envuelven en `<code>` (default true).
+   *  Para fechas conviene false. */
+  asCode?: boolean;
+}
+
+function FromToInline({ from, to, formatter, asCode = true }: FromToInlineProps) {
+  if (!from && !to) return null;
+  const wrap = (v: string) => asCode ? <code>{formatter(v)}</code> : formatter(v);
   return (
-    <pre className="text-xs bg-default-50 text-default-700 p-2 rounded mt-2 overflow-x-auto">
-      {JSON.stringify(payload, null, 2)}
-    </pre>
+    <p className="text-xs text-default-600 mt-1">
+      {from && wrap(from)}
+      {from && to && " → "}
+      {to && wrap(to)}
+    </p>
   );
+}
+
+function asString(v: unknown): string | null {
+  return typeof v === "string" && v.length > 0 ? v : null;
 }
 
 const NUM_FORMATTER = new Intl.NumberFormat("es-AR");
@@ -112,6 +215,8 @@ const USD_FORMATTER = new Intl.NumberFormat("es-AR", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 4,
 });
+
+// ---- Bot metadata details (compartido con answered/need_human) ------
 
 interface MetadataRow {
   label: string;

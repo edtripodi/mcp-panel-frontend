@@ -84,6 +84,39 @@ export function planPriorityLabel(slug: string | null | undefined): string {
   return (PLAN_PRIORITY_LABELS as Record<string, string>)[slug] ?? slug;
 }
 
+// ---- Plan events: kind labels ----------------------------------------
+//
+// Slugs del audit log de PlanEvent (`GET /plans/{id}/events`). El back los
+// emite en snake_case; este map les pone nombre legible para el chip de
+// timeline. Incluye los kinds del bot auto-fix (`answered`, `need_human`,
+// `ready_review`, `fix_job_queued`, `autofix_claimed`) además de los del
+// modelo base.
+
+export const PLAN_EVENT_KIND_LABELS: Record<string, string> = {
+  created: "Creado",
+  viewed: "Visto",
+  assigned: "Asignado",
+  started_work: "Empezó a trabajar",
+  claimed: "Reclamado",
+  derivated: "Derivado",
+  priority_changed: "Cambio de prioridad",
+  deadline_changed: "Cambio de deadline",
+  comment: "Comentario",
+  status_changed: "Cambio de estado",
+  fixed: "Resuelto",
+  reopened: "Reabierto",
+  triage_ai: "Triage IA",
+  fix_job_queued: "Encolado para el bot",
+  autofix_claimed: "Bot tomó el bug",
+  answered: "Bot respondió",
+  need_human: "Bot se trabó",
+  ready_review: "Listo para revisar",
+};
+
+export function planEventKindLabel(slug: string): string {
+  return PLAN_EVENT_KIND_LABELS[slug] ?? slug;
+}
+
 // ---- Notes: status labels --------------------------------------------
 
 export const NOTE_STATUS_LABELS: Record<NoteStatus, string> = {

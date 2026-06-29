@@ -2,6 +2,7 @@ import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { planEventKindLabel } from "../../../../api/labels";
 import { mcp } from "../../../../api/managementClient";
 import type { LocalDev, PlanEvent } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
@@ -88,7 +89,7 @@ export function PlanEventsTab({ planId }: PlanEventsTabProps) {
           >
             <div className="flex flex-wrap items-center gap-2">
               <Chip size="sm" variant="flat" color={color}>
-                {e.kind}
+                {planEventKindLabel(e.kind)}
               </Chip>
               <span className="text-xs text-default-500">
                 {formatDateTime(e.created_at)}

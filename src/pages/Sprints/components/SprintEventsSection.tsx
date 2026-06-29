@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { mcp } from "../../../api/managementClient";
 import type { SprintEvent } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { FriendlyPayloadTable } from "../../../components/FriendlyPayloadTable";
+import { MarkdownView } from "../../../components/MarkdownView";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 
 export interface SprintEventsSectionProps {
@@ -78,18 +80,79 @@ export function SprintEventsSection({ sprintId }: SprintEventsSectionProps) {
               </span>
             )}
           </div>
-          {e.payload_json != null && (
-            <details className="text-xs">
-              <summary className="cursor-pointer text-default-500 select-none">
-                Ver payload
-              </summary>
-              <pre className="bg-default-100 rounded-md p-2 mt-1 overflow-x-auto whitespace-pre">
-                {JSON.stringify(e.payload_json, null, 2)}
-              </pre>
-            </details>
-          )}
+          <SprintEventPayload kind={e.kind} payload={e.payload_json} />
         </li>
       ))}
     </ul>
   );
+}
+
+interface SprintEventPayloadProps {
+  kind: string;
+  payload: unknown;
+}
+
+/** Render amigable del payload de un SprintEvent. Renders dedicados para los
+ *  kinds documentados (closed/cancelled/comment/plan_linked/plan_unlinked) y
+ *  fallback genérico humanizado para todo lo demás. Nunca JSON crudo. */
+function SprintEventPayload({ kind, payload }: SprintEventPayloadProps) {
+  if (payload == null || typeof payload !== "object" || Array.isArray(payload)) {
+    return null;
+  }
+  const obj = payload as Record<string, unknown>;
+
+  if (kind === "closed") {
+    const reason = asString(obj.closed_reason_md) ?? asString(obj.reason);
+    if (!reason) return null;
+    return (
+      <div className="bg-default-50 rounded p-3 mt-1">
+        <p className="text-xs font-semibold text-default-500 uppercase mb-1">
+          Motivo de cierre
+        </p>
+        <MarkdownView source={reason} />
+      </div>
+    );
+  }
+
+  if (kind === "cancelled") {
+    const reason = asString(obj.closed_reason_md) ?? asString(obj.reason);
+    if (!reason) return null;
+    return (
+      <div className="bg-warning-50 border border-warning-200 rounded p-3 mt-1 space-y-1">
+        <p className="text-xs font-semibold text-warning-700 uppercase">
+          Motivo
+        </p>
+        <p className="text-sm text-default-700 whitespace-pre-wrap">{reason}</p>
+      </div>
+    );
+  }
+
+  if (kind === "comment") {
+    const body = asString(obj.body_md) ?? asString(obj.body);
+    if (!body) return null;
+    return (
+      <div className="bg-default-50 rounded p-3 mt-1">
+        <MarkdownView source={body} />
+      </div>
+    );
+  }
+
+  if (kind === "plan_linked" || kind === "plan_unlinked") {
+    const planId = typeof obj.plan_id === "number" ? obj.plan_id : null;
+    const title = asString(obj.plan_title);
+    if (planId == null && !title) return null;
+    return (
+      <p className="text-xs text-default-600 mt-1">
+        {planId != null && <code className="text-default-500">plan #{planId}</code>}
+        {planId != null && title && " · "}
+        {title && <span className="text-default-700">{title}</span>}
+      </p>
+    );
+  }
+
+  return <FriendlyPayloadTable payload={obj} />;
+}
+
+function asString(v: unknown): string | null {
+  return typeof v === "string" && v.length > 0 ? v : null;
 }
