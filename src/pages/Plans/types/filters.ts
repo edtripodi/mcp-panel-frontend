@@ -16,9 +16,10 @@ import type {
 export type PlansView =
   | "all" | "active" | "finalized" | "mine_urgent" | "mine_overdue";
 
-/** Statuses que cuentan como "finalizado" para el segmented control. */
+/** Statuses que cuentan como "finalizado" para el segmented control.
+ *  `answered` es terminal: outcome del bot cuando no necesita fix (no_fix_needed). */
 export const FINALIZED_STATUSES: ReadonlySet<PlanStatus> = new Set<PlanStatus>([
-  "done", "fixed", "cancelled",
+  "answered", "done", "fixed", "cancelled",
 ]);
 
 /** Estado de filtros de la tabla de Plans. Persistido en la URL (querystring).
@@ -44,6 +45,18 @@ export interface PlansFilters {
   mine_only: boolean;
   /** Excluye sub-plans (parent_plan_id != null). */
   only_top_level: boolean;
+  /** Sprint linkeado al plan. String para roundtrip URL; "" = sin filtro. */
+  sprint_id: string;
+  /** Drill-down a sub-plans de un plan padre. String para roundtrip URL; "" = sin filtro. */
+  parent_plan_id: string;
+  /** Incluye todos los descendientes (recursivo) cuando hay parent_plan_id. */
+  include_subplans: boolean;
+  /** Rango de fechas de creación. ISO-8601 UTC; "" = sin filtro. */
+  created_since: string;
+  created_until: string;
+  /** Rango de deadlines. ISO-8601 UTC; "" = sin filtro. */
+  deadline_since: string;
+  deadline_until: string;
   /** Búsqueda por título — CLIENT-SIDE (el backend no expone full-text). */
   q: string;
 }
@@ -59,6 +72,13 @@ export const EMPTY_FILTERS: PlansFilters = {
   assignee_email: "",
   mine_only: false,
   only_top_level: false,
+  sprint_id: "",
+  parent_plan_id: "",
+  include_subplans: false,
+  created_since: "",
+  created_until: "",
+  deadline_since: "",
+  deadline_until: "",
   q: "",
 };
 
@@ -74,6 +94,13 @@ export function hasActiveFilters(f: PlansFilters): boolean {
     f.assignee_email !== "" ||
     f.mine_only ||
     f.only_top_level ||
+    f.sprint_id !== "" ||
+    f.parent_plan_id !== "" ||
+    f.include_subplans ||
+    f.created_since !== "" ||
+    f.created_until !== "" ||
+    f.deadline_since !== "" ||
+    f.deadline_until !== "" ||
     f.q !== ""
   );
 }

@@ -1,15 +1,20 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
+import { DatePicker } from "@heroui/date-picker";
 import { Input } from "@heroui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Select, SelectItem } from "@heroui/select";
 import { Switch } from "@heroui/switch";
 import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  type DateValue, getLocalTimeZone, parseDate,
+} from "@internationalized/date";
 import { Download, Filter, Search, X } from "lucide-react";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import { SelectScope } from "../../../components/SelectScope";
+import { SelectSprint } from "./SelectSprint";
 import { SelectState } from "../../../components/SelectState";
 import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
 import { mcp } from "../../../api/managementClient";
@@ -17,6 +22,23 @@ import type { Team } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { hasActiveFilters, type PlansFilters } from "../types/filters";
 import { filtersToServerParams } from "../utils/serializeFilters";
+
+// Date helpers: ISO ⇄ CalendarDate. `since` se ancla al inicio del día
+// local; `until` al final del día (inclusivo). El BE acepta ISO-8601 UTC.
+function isoToCalendarDate(iso: string): DateValue | null {
+  if (!iso) return null;
+  try { return parseDate(iso.slice(0, 10)); } catch { return null; }
+}
+function calendarDateToIsoSince(v: DateValue | null): string {
+  if (!v) return "";
+  return v.toDate(getLocalTimeZone()).toISOString();
+}
+function calendarDateToIsoUntil(v: DateValue | null): string {
+  if (!v) return "";
+  const d = v.toDate(getLocalTimeZone());
+  d.setHours(23, 59, 59, 999);
+  return d.toISOString();
+}
 
 interface ProgressLogsReportResponse {
   /** URL presigned al XLSX en S3 (TTL corto). */
@@ -36,7 +58,8 @@ export interface PlansFiltersProps {
   showKindFilter?: boolean;
 }
 
-/** Cantidad de filtros "avanzados" activos — para badge del botón. */
+/** Cantidad de filtros "avanzados" activos — para badge del botón.
+ *  Rangos de fecha cuentan como un único filtro aunque tengan ambos extremos. */
 function countAdvancedActive(f: PlansFilters, includeKind: boolean): number {
   let n = 0;
   if (f.status) n++;
@@ -45,6 +68,10 @@ function countAdvancedActive(f: PlansFilters, includeKind: boolean): number {
   if (f.team_role_slug) n++;
   if (f.scope_type) n++;
   if (f.assignee_email) n++;
+  if (f.sprint_id) n++;
+  if (f.parent_plan_id) n++;
+  if (f.created_since || f.created_until) n++;
+  if (f.deadline_since || f.deadline_until) n++;
   return n;
 }
 
@@ -122,7 +149,7 @@ export function PlansFilters({
               Filtros avanzados
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="p-4 w-[min(90vw,28rem)]">
+          <PopoverContent className="p-4 w-[min(90vw,32rem)] max-h-[80vh] overflow-y-auto">
             <AdvancedFiltersPanel
               filters={filters}
               onPatch={onPatch}
@@ -253,6 +280,92 @@ function AdvancedFiltersPanel({
         label="Assignee"
         placeholder="Buscar dev…"
       />
+
+      <div className="pt-3 border-t border-divider space-y-3">
+        <p className="text-xs font-semibold text-default-500 uppercase">
+          Sprint y jerarquía
+        </p>
+
+        <SelectSprint
+          value={filters.sprint_id ? Number(filters.sprint_id) : null}
+          onChange={(id) => onPatch({ sprint_id: id ? String(id) : "" })}
+        />
+
+        <div className="grid grid-cols-2 gap-2 items-end">
+          <Input
+            size="sm"
+            variant="bordered"
+            label="Parent plan #"
+            type="number"
+            inputMode="numeric"
+            value={filters.parent_plan_id}
+            onValueChange={(v) =>
+              onPatch({ parent_plan_id: v.replace(/\D/g, "") })}
+            description="ID del plan padre"
+            aria-label="Filtrar por parent plan id"
+          />
+          <Tooltip content="Incluye descendientes recursivos del parent">
+            <div className="pb-2">
+              <Switch
+                size="sm"
+                isSelected={filters.include_subplans}
+                isDisabled={!filters.parent_plan_id}
+                onValueChange={(v) => onPatch({ include_subplans: v })}
+              >
+                <span className="text-xs">Subplans recursivos</span>
+              </Switch>
+            </div>
+          </Tooltip>
+        </div>
+      </div>
+
+      <div className="pt-3 border-t border-divider space-y-3">
+        <p className="text-xs font-semibold text-default-500 uppercase">
+          Rangos de fecha
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <DatePicker
+            size="sm"
+            variant="bordered"
+            label="Creado desde"
+            value={isoToCalendarDate(filters.created_since)}
+            onChange={(v) =>
+              onPatch({ created_since: calendarDateToIsoSince(v) })}
+            aria-label="Filtrar plans creados desde"
+          />
+          <DatePicker
+            size="sm"
+            variant="bordered"
+            label="Creado hasta"
+            value={isoToCalendarDate(filters.created_until)}
+            onChange={(v) =>
+              onPatch({ created_until: calendarDateToIsoUntil(v) })}
+            aria-label="Filtrar plans creados hasta"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <DatePicker
+            size="sm"
+            variant="bordered"
+            label="Deadline desde"
+            value={isoToCalendarDate(filters.deadline_since)}
+            onChange={(v) =>
+              onPatch({ deadline_since: calendarDateToIsoSince(v) })}
+            aria-label="Filtrar plans con deadline desde"
+          />
+          <DatePicker
+            size="sm"
+            variant="bordered"
+            label="Deadline hasta"
+            value={isoToCalendarDate(filters.deadline_until)}
+            onChange={(v) =>
+              onPatch({ deadline_until: calendarDateToIsoUntil(v) })}
+            aria-label="Filtrar plans con deadline hasta"
+          />
+        </div>
+      </div>
     </div>
   );
 }

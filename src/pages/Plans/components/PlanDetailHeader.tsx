@@ -13,7 +13,7 @@ import type { LocalDev, PlanFull } from "../../../api/types";
 import { DevName } from "../../../components/DevName";
 import { formatDeadline } from "../utils/formatDeadline";
 import {
-  KIND_COLOR, PRIORITY_COLOR, STATUS_COLOR,
+  KIND_COLOR, PRIORITY_COLOR, statusChipProps,
 } from "../utils/planChipColors";
 
 export interface PlanDetailHeaderProps {
@@ -74,7 +74,7 @@ export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
         <Chip size="sm" variant="flat" color={KIND_COLOR[plan.kind]}>
           {PLAN_KIND_LABELS[plan.kind] ?? plan.kind}
         </Chip>
-        <Chip size="sm" variant="flat" color={STATUS_COLOR[plan.status]}>
+        <Chip size="sm" {...statusChipProps(plan.status)}>
           {PLAN_STATUS_LABELS[plan.status] ?? plan.status}
         </Chip>
         {plan.priority ? (

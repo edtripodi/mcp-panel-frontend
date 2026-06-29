@@ -47,10 +47,12 @@ export function scopeTypeLabel(slug: string): string {
 
 export const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
   draft: "Borrador",
+  triaging: "En triage",
   open: "Abiertos",
   in_progress: "En progreso",
   ready_review: "Para revisar",
   need_human: "Necesita humano",
+  answered: "Respondido",
   done: "Finalizado",
   fixed: "Resuelto",
   cancelled: "Cancelados",

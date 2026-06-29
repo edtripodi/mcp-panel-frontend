@@ -27,7 +27,7 @@ import {
   normalizePlansResponse, type PlansPage,
 } from "../utils/normalizePlansResponse";
 import {
-  KIND_COLOR, PRIORITY_COLOR, STATUS_COLOR,
+  KIND_COLOR, PRIORITY_COLOR, statusChipProps,
 } from "../utils/planChipColors";
 import { filtersToServerParams } from "../utils/serializeFilters";
 import { PLANS_TABLE_CLASS_NAMES } from "../utils/tableClassNames";
@@ -471,7 +471,7 @@ function renderCellContent(
           )}
           <div className="flex md:hidden gap-1 mt-1">
             {inlineChips.showStatusInline && (
-              <Chip size="sm" variant="flat" color={STATUS_COLOR[p.status]}>
+              <Chip size="sm" {...statusChipProps(p.status)}>
                 {PLAN_STATUS_LABELS[p.status] ?? p.status}
               </Chip>
             )}
@@ -485,7 +485,7 @@ function renderCellContent(
       );
     case "status":
       return (
-        <Chip size="sm" variant="flat" color={STATUS_COLOR[p.status]}>
+        <Chip size="sm" {...statusChipProps(p.status)}>
           {PLAN_STATUS_LABELS[p.status] ?? p.status}
         </Chip>
       );

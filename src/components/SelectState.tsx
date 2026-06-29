@@ -24,8 +24,9 @@ const ITEMS: StateItem[] = PLAN_STATUS_VALUES.map((s) => ({
   value: s, label: PLAN_STATUS_LABELS[s],
 }));
 
-/** Selector estandarizado de PlanStatus. Cubre los 8 estados:
- *  draft, open, in_progress, ready_review, need_human, done, fixed, cancelled. */
+/** Selector estandarizado de PlanStatus. Cubre los 10 estados:
+ *  draft, triaging, open, in_progress, ready_review, need_human,
+ *  answered, done, fixed, cancelled. */
 export function SelectState({
   value, onChange,
   includeNone = false,

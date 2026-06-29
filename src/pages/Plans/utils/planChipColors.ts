@@ -6,6 +6,7 @@ import type { PlanKind, PlanPriority, PlanStatus } from "../../../api/types";
 
 type ChipColor =
   | "default" | "primary" | "secondary" | "success" | "warning" | "danger";
+type ChipVariant = "flat" | "bordered";
 
 export const KIND_COLOR: Record<PlanKind, ChipColor> = {
   directive: "warning",
@@ -15,16 +16,36 @@ export const KIND_COLOR: Record<PlanKind, ChipColor> = {
   feature_request: "success",
 };
 
-export const STATUS_COLOR: Record<PlanStatus, ChipColor> = {
-  draft: "default",
-  open: "default",
-  in_progress: "primary",
-  ready_review: "warning",
-  need_human: "danger",
-  done: "success",
-  fixed: "success",
-  cancelled: "default",
+// 8 statuses sobre 6 colores HeroUI: usamos color + variant para que
+// `draft`, `open` y `cancelled` no colisionen en el mismo "gris" visual.
+// `draft` = bordered gris (estado pre-vida), `cancelled` = flat gris
+// (terminal abandonado), `open` = secondary flat (disponible para tomar).
+export interface StatusChipProps { color: ChipColor; variant: ChipVariant }
+
+// `triaging` y `answered` son estados que emite el pipeline de auto-fix:
+// `triaging` ocurre apenas se crea un bug y el clasificador AI lo procesa;
+// `answered` es el outcome cuando el bot responde sin tocar código (no_fix_needed).
+// Distinción visual con `bordered` para no colisionar con los flats existentes:
+// triaging = warning bordered (analyzing); answered = success bordered
+// (resolución liviana sin commit, distinta del done/fixed flat).
+export const STATUS_CHIP_PROPS: Record<PlanStatus, StatusChipProps> = {
+  draft:        { color: "default",   variant: "bordered" },
+  triaging:     { color: "warning",   variant: "bordered" },
+  open:         { color: "secondary", variant: "flat" },
+  in_progress:  { color: "primary",   variant: "flat" },
+  ready_review: { color: "warning",   variant: "flat" },
+  need_human:   { color: "danger",    variant: "flat" },
+  answered:     { color: "success",   variant: "bordered" },
+  done:         { color: "success",   variant: "flat" },
+  fixed:        { color: "success",   variant: "flat" },
+  cancelled:    { color: "default",   variant: "flat" },
 };
+
+/** Defiende contra statuses desconocidos del back (default gris flat). */
+export function statusChipProps(s: string): StatusChipProps {
+  return (STATUS_CHIP_PROPS as Record<string, StatusChipProps>)[s]
+    ?? { color: "default", variant: "flat" };
+}
 
 export const PRIORITY_COLOR: Record<PlanPriority, ChipColor> = {
   low: "default",

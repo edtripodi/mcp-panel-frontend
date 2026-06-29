@@ -11,7 +11,7 @@ import type { LocalDev, PlanLite } from "../../../../api/types";
 import { assigneeLabel } from "../../utils/assigneeLabel";
 import { formatDeadline } from "../../utils/formatDeadline";
 import {
-  KIND_COLOR, PRIORITY_COLOR, STATUS_COLOR,
+  KIND_COLOR, PRIORITY_COLOR, statusChipProps,
 } from "../../utils/planChipColors";
 
 export interface PlanSubplansTabProps {
@@ -60,7 +60,7 @@ export function PlanSubplansTab({ subPlans, onOpenSub }: PlanSubplansTabProps) {
               <Chip size="sm" variant="flat" color={KIND_COLOR[p.kind]}>
                 {PLAN_KIND_LABELS[p.kind] ?? p.kind}
               </Chip>
-              <Chip size="sm" variant="flat" color={STATUS_COLOR[p.status]}>
+              <Chip size="sm" {...statusChipProps(p.status)}>
                 {PLAN_STATUS_LABELS[p.status] ?? p.status}
               </Chip>
               {p.priority && (

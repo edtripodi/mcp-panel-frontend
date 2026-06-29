@@ -15,7 +15,7 @@ import type { PlanLite, PlanStatus, SprintLite } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
-import { STATUS_COLOR } from "../../Plans/utils/planChipColors";
+import { statusChipProps } from "../../Plans/utils/planChipColors";
 import {
   SprintCloseConfirmModal, type SprintCloseAction,
 } from "./SprintCloseConfirmModal";
@@ -241,11 +241,7 @@ function LinkedPlansCompact({ sprintId }: { sprintId: number }) {
             </div>
           }
         >
-          <Chip
-            size="sm"
-            variant="flat"
-            color={STATUS_COLOR[p.status as PlanStatus] ?? "default"}
-          >
+          <Chip size="sm" {...statusChipProps(p.status as PlanStatus)}>
             #{p.id}
           </Chip>
         </Tooltip>

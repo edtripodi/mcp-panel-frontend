@@ -242,10 +242,12 @@ export type PlanKind =
 // del happy path.
 export type PlanStatus =
   | "draft"
+  | "triaging"
   | "open"
   | "in_progress"
   | "ready_review"
   | "need_human"
+  | "answered"
   | "done"
   | "fixed"
   | "cancelled";
@@ -254,9 +256,11 @@ export type PlanPriority = "low" | "med" | "high" | "critical";
 export const PLAN_KIND_VALUES: PlanKind[] = [
   "directive", "plan", "task", "bug", "feature_request",
 ];
+// Orden: estados de "vida" (draft→triaging→open→in_progress→ready_review)
+// → escalation (need_human) → terminales (answered/done/fixed/cancelled).
 export const PLAN_STATUS_VALUES: PlanStatus[] = [
-  "draft", "open", "in_progress", "ready_review", "need_human",
-  "done", "fixed", "cancelled",
+  "draft", "triaging", "open", "in_progress", "ready_review", "need_human",
+  "answered", "done", "fixed", "cancelled",
 ];
 export const PLAN_PRIORITY_VALUES: PlanPriority[] = [
   "low", "med", "high", "critical",

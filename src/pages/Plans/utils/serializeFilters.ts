@@ -20,6 +20,18 @@ const VALID_VIEWS = new Set<PlansView>([
   "all", "active", "finalized", "mine_urgent", "mine_overdue",
 ]);
 
+function readPositiveInt(raw: string | null): string {
+  if (!raw) return "";
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? String(n) : "";
+}
+
+function readIsoUtc(raw: string | null): string {
+  if (!raw) return "";
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+}
+
 export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
   const rawStatus = sp.get("status") ?? "";
   const rawScope = sp.get("scope_type") ?? "";
@@ -44,6 +56,13 @@ export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
     assignee_email: sp.get("assignee") ?? "",
     mine_only: sp.get("mine") === "1",
     only_top_level: sp.get("top_level") === "1",
+    sprint_id: readPositiveInt(sp.get("sprint_id")),
+    parent_plan_id: readPositiveInt(sp.get("parent_plan_id")),
+    include_subplans: sp.get("include_subplans") === "1",
+    created_since: readIsoUtc(sp.get("created_since")),
+    created_until: readIsoUtc(sp.get("created_until")),
+    deadline_since: readIsoUtc(sp.get("deadline_since")),
+    deadline_until: readIsoUtc(sp.get("deadline_until")),
     q: sp.get("q") ?? "",
   };
 }
@@ -63,6 +82,13 @@ export function filtersToUrl(f: PlansFilters): URLSearchParams {
   if (f.assignee_email) sp.set("assignee", f.assignee_email);
   if (f.mine_only) sp.set("mine", "1");
   if (f.only_top_level) sp.set("top_level", "1");
+  if (f.sprint_id) sp.set("sprint_id", f.sprint_id);
+  if (f.parent_plan_id) sp.set("parent_plan_id", f.parent_plan_id);
+  if (f.include_subplans) sp.set("include_subplans", "1");
+  if (f.created_since) sp.set("created_since", f.created_since);
+  if (f.created_until) sp.set("created_until", f.created_until);
+  if (f.deadline_since) sp.set("deadline_since", f.deadline_since);
+  if (f.deadline_until) sp.set("deadline_until", f.deadline_until);
   if (f.q) sp.set("q", f.q);
   return sp;
 }
@@ -97,6 +123,13 @@ export function filtersToServerParams(
   if (f.assignee_email) params.assignee_email = f.assignee_email;
   if (f.mine_only) params.mine_only = true;
   if (f.only_top_level) params.only_top_level = true;
+  if (f.sprint_id) params.sprint_id = Number(f.sprint_id);
+  if (f.parent_plan_id) params.parent_plan_id = Number(f.parent_plan_id);
+  if (f.include_subplans) params.include_subplans = true;
+  if (f.created_since) params.created_since = f.created_since;
+  if (f.created_until) params.created_until = f.created_until;
+  if (f.deadline_since) params.deadline_since = f.deadline_since;
+  if (f.deadline_until) params.deadline_until = f.deadline_until;
   return params;
 }
 
