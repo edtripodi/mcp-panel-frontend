@@ -5,22 +5,52 @@ import { Spinner } from "@heroui/spinner";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChevronDown, ChevronUp, ExternalLink, GitBranch, GitCommitHorizontal,
+  ChevronDown, ChevronUp, ExternalLink, GitBranch, GitCommitHorizontal, X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { mcp } from "../api/managementClient";
 import type {
-  FixJob, FixJobOutcome, FixJobStatus, PlanEvent, PlanFull,
+  FixJob, FixJobOutcome, FixJobPhase, FixJobStatus, PlanEvent, PlanFull,
 } from "../api/types";
+import { formatUsd } from "../pages/Metrics/utils/formatDuration";
 import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
 import { ApiErrorMessage } from "./ApiErrorMessage";
+import { CopyButton } from "./CopyButton";
 import { FixJobCostDonut } from "./FixJobCostDonut";
-import { FixJobCostSummary } from "./FixJobCostSummary";
 import { FixJobDiffChart } from "./FixJobDiffChart";
-import { FixJobPhaseMetricsBar } from "./FixJobPhaseMetricsBar";
-import { FixJobPipeline } from "./FixJobPipeline";
+import { FixJobPhaseMetricsChart } from "./FixJobPhaseMetricsChart";
+import { FixJobPhaseDetail, FixJobPipeline, phaseLabel } from "./FixJobPipeline";
 import { MarkdownView } from "./MarkdownView";
 import { PlanEventPayload } from "./PlanEventPayload";
+
+const TOKEN_FMT = new Intl.NumberFormat("es-AR");
+
+function fmtTokens(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "Tokens no informados";
+  return TOKEN_FMT.format(v);
+}
+
+function fmtCost(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "Costo no informado";
+  return formatUsd(v);
+}
+
+function buildPhaseClipboardText(phase: FixJobPhase): string {
+  const heading = `# ${phaseLabel(phase.phase)}`;
+  const promptBody = phase.input_md?.trim()
+    ? phase.input_md
+    : "_(prompt no registrado para esta fase)_";
+  const resultBody = phase.result_md?.trim()
+    ? phase.result_md
+    : "_(sin resultado escrito)_";
+  return [
+    heading,
+    "## Prompt",
+    promptBody,
+    "## Resultado",
+    resultBody,
+  ].join("\n\n");
+}
 
 const OUTCOME_LABEL: Record<FixJobOutcome, string> = {
   fixed: "Resuelto",
@@ -98,12 +128,54 @@ interface ChartCardProps {
 
 function ChartCard({ title, children }: ChartCardProps) {
   return (
-    <div className="bg-content1 border border-default-200 rounded-md p-3 space-y-2 min-h-0 overflow-hidden">
+    <div className="bg-content1 border border-default-200 rounded-md p-3 space-y-2">
       <p className="text-[10px] font-semibold text-default-500 uppercase tracking-wide">
         {title}
       </p>
       {children}
     </div>
+  );
+}
+
+interface CollapsibleSectionProps {
+  title: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  /** Contenido extra al lado del título (típicamente totales/chips que conviene
+   *  ver aún con el body colapsado). */
+  headerAside?: ReactNode;
+  ariaLabel?: string;
+}
+
+function CollapsibleSection({
+  title, isOpen, onToggle, children, headerAside, ariaLabel,
+}: CollapsibleSectionProps) {
+  return (
+    <section className="bg-default-50 rounded-md overflow-hidden">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        aria-label={ariaLabel ?? `${isOpen ? "Colapsar" : "Expandir"} ${title}`}
+        className="w-full flex items-center justify-between gap-3 px-3 py-2 hover:bg-default-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+      >
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0 flex-1">
+          <p className="text-[10px] font-semibold text-default-500 uppercase tracking-wide flex-shrink-0">
+            {title}
+          </p>
+          {headerAside}
+        </div>
+        {isOpen
+          ? <ChevronUp size={14} className="text-default-400 flex-shrink-0" />
+          : <ChevronDown size={14} className="text-default-400 flex-shrink-0" />}
+      </button>
+      {isOpen && (
+        <div className="px-3 pb-3 pt-1">
+          {children}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -128,6 +200,15 @@ export function FixJobDetailModal({
   const planId = job?.plan_id ?? null;
 
   const [bugBodyOpen, setBugBodyOpen] = useState(false);
+  const [selectedPhase, setSelectedPhase] = useState<FixJobPhase | null>(null);
+  const [hoveredPhase, setHoveredPhase] = useState<string | null>(null);
+  const [openSections, setOpenSections] = useState({
+    cost: true,
+    timeline: true,
+    pipeline: true,
+  });
+  const toggleSection = (key: keyof typeof openSections) =>
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const detailQuery = useQuery({
@@ -181,6 +262,9 @@ export function FixJobDetailModal({
   useEffect(() => {
     if (!isOpen) return;
     setBugBodyOpen(false);
+    setSelectedPhase(null);
+    setHoveredPhase(null);
+    setOpenSections({ cost: true, timeline: true, pipeline: true });
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
@@ -322,10 +406,11 @@ export function FixJobDetailModal({
             fuera de la convención 4/8/12 del proyecto para honrar la
             proporción exacta pedida (texto/gráficos). */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
-          <main
-            ref={scrollRef}
-            className="md:flex-[2] min-w-0 overflow-y-auto overscroll-contain px-4 md:px-6 py-4 space-y-4"
-          >
+          <main className="relative md:flex-[2] min-w-0 overflow-hidden flex flex-col">
+            <div
+              ref={scrollRef}
+              className="flex-1 overflow-y-auto overscroll-contain px-4 md:px-6 py-4 space-y-4"
+            >
               {detailsLoading && (
                 <div className="bg-default-50 rounded-md p-3">
                   <Spinner size="sm" label="Cargando detalle…" />
@@ -335,31 +420,80 @@ export function FixJobDetailModal({
                 <ApiErrorMessage error={detailsError} variant="inline" />
               )}
 
-              <section
-                className="space-y-3"
-                aria-label="Resumen y costos"
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-default-600 bg-default-50 rounded-md p-3">
+                {job.picked_at && (
+                  <span>
+                    <span className="text-default-400">Iniciado:</span>{" "}
+                    {formatDateTime(job.picked_at)}
+                  </span>
+                )}
+                {job.finished_at && (
+                  <span>
+                    <span className="text-default-400">Terminado:</span>{" "}
+                    {formatDateTime(job.finished_at)}
+                  </span>
+                )}
+                {!job.picked_at && !job.finished_at && (
+                  <span className="text-default-500">
+                    Corrida sin marca temporal todavía.
+                  </span>
+                )}
+              </div>
+
+              <CollapsibleSection
+                title="Costo total de la corrida"
+                isOpen={openSections.cost}
+                onToggle={() => toggleSection("cost")}
+                headerAside={costSummary ? (
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-default-500">
+                    <span className="text-sm font-semibold text-foreground">
+                      {fmtCost(costSummary.total_cost_usd)}
+                    </span>
+                    <span>
+                      {fmtTokens(costSummary.total_input_tokens)} tok entrada
+                      {" · "}
+                      {fmtTokens(costSummary.total_output_tokens)} tok salida
+                    </span>
+                  </div>
+                ) : null}
               >
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-default-600 bg-default-50 rounded-md p-3">
-                  {job.picked_at && (
-                    <span>
-                      <span className="text-default-400">Iniciado:</span>{" "}
-                      {formatDateTime(job.picked_at)}
-                    </span>
-                  )}
-                  {job.finished_at && (
-                    <span>
-                      <span className="text-default-400">Terminado:</span>{" "}
-                      {formatDateTime(job.finished_at)}
-                    </span>
-                  )}
-                  {!job.picked_at && !job.finished_at && (
-                    <span className="text-default-500">
-                      Corrida sin marca temporal todavía.
-                    </span>
-                  )}
-                </div>
-                <FixJobCostSummary summary={costSummary} showChart={false} />
-              </section>
+                {(() => {
+                  if (!costSummary) {
+                    return (
+                      <p className="text-xs text-default-500">
+                        Costo de la corrida no disponible (registro previo al
+                        tracking de métricas por fase).
+                      </p>
+                    );
+                  }
+                  const byPhase = Object.entries(costSummary.by_phase ?? {});
+                  if (byPhase.length === 0) {
+                    return (
+                      <p className="text-xs text-default-500">
+                        Sin desglose por fase disponible para esta corrida.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="flex flex-wrap gap-1.5">
+                      {byPhase.map(([phase, entry]) => (
+                        <Chip
+                          key={phase}
+                          size="sm"
+                          variant="flat"
+                          color="default"
+                        >
+                          <code className="text-xs">{phase}</code>
+                          {" "}· {fmtCost(entry?.cost_usd)}
+                          {entry?.count != null && entry.count > 1
+                            ? ` (×${entry.count})`
+                            : ""}
+                        </Chip>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </CollapsibleSection>
 
               {planTitle && (
                 <section
@@ -399,13 +533,16 @@ export function FixJobDetailModal({
               )}
 
               {timeline.length > 0 && (
-                <section
-                  className="space-y-2"
-                  aria-label="Timeline del bot"
+                <CollapsibleSection
+                  title="Timeline del bot"
+                  isOpen={openSections.timeline}
+                  onToggle={() => toggleSection("timeline")}
+                  headerAside={
+                    <span className="text-[11px] text-default-500 tabular-nums">
+                      {timeline.length} evento{timeline.length === 1 ? "" : "s"}
+                    </span>
+                  }
                 >
-                  <p className="text-[10px] font-semibold text-default-500 uppercase tracking-wide">
-                    Timeline del bot
-                  </p>
                   <ol className="space-y-1.5">
                     {timeline.map((e) => {
                       const label = TIMELINE_KIND_LABEL[e.kind] ?? e.kind;
@@ -436,18 +573,30 @@ export function FixJobDetailModal({
                       );
                     })}
                   </ol>
-                </section>
+                </CollapsibleSection>
               )}
 
               {detailQuery.data && (
-                <section aria-label="Pipeline del bot">
+                <CollapsibleSection
+                  title="Pipeline del bot"
+                  isOpen={openSections.pipeline}
+                  onToggle={() => toggleSection("pipeline")}
+                  headerAside={cleanPhases.length > 0 ? (
+                    <span className="text-[11px] text-default-500 tabular-nums">
+                      {cleanPhases.length} fase{cleanPhases.length === 1 ? "" : "s"}
+                    </span>
+                  ) : null}
+                >
                   <FixJobPipeline
                     jobId={job.id}
                     rounds={rounds}
                     phases={phases}
                     showMetricsBar={false}
+                    onSelectPhase={setSelectedPhase}
+                    hoveredPhase={hoveredPhase}
+                    onHoverPhase={setHoveredPhase}
                   />
-                </section>
+                </CollapsibleSection>
               )}
 
               {diffStat && (
@@ -492,15 +641,65 @@ export function FixJobDetailModal({
                         : "Esta corrida no produjo un diff."}
                 </p>
               )}
+            </div>
+            {selectedPhase && (
+              <div
+                className="absolute inset-0 z-10 bg-content1 flex flex-col"
+                role="dialog"
+                aria-label={`Detalle de la fase ${phaseLabel(selectedPhase.phase)}`}
+              >
+                <header className="flex items-center justify-between gap-2 px-4 md:px-6 py-3 border-b border-divider flex-shrink-0">
+                  <div className="flex items-baseline gap-2 min-w-0">
+                    <p className="text-[10px] font-semibold text-default-500 uppercase tracking-wide flex-shrink-0">
+                      Detalle de fase
+                    </p>
+                    <p className="text-sm font-medium text-default-800 truncate">
+                      {phaseLabel(selectedPhase.phase)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <CopyButton
+                      text={buildPhaseClipboardText(selectedPhase)}
+                      ariaLabel="Copiar prompt y resultado de la fase"
+                      tooltip="Copiar prompt + resultado al portapapeles"
+                      variant="light"
+                    />
+                    <Button
+                      size="sm"
+                      variant="light"
+                      isIconOnly
+                      onPress={() => setSelectedPhase(null)}
+                      aria-label="Cerrar detalle de la fase"
+                    >
+                      <X size={16} />
+                    </Button>
+                  </div>
+                </header>
+                <div className="flex-1 overflow-y-auto overscroll-contain">
+                  <FixJobPhaseDetail
+                    key={selectedPhase.id}
+                    jobId={job.id}
+                    phase={selectedPhase}
+                    planId={job.plan_id}
+                    planTitle={planTitle}
+                    planBody={planBody}
+                  />
+                </div>
+              </div>
+            )}
           </main>
 
           <aside
-            className="md:flex-[3] flex flex-col gap-3 px-4 md:px-6 py-4 border-t md:border-t-0 md:border-l border-divider md:overflow-hidden"
+            className="md:flex-[3] flex flex-col gap-3 px-4 md:px-6 py-4 border-t md:border-t-0 md:border-l border-divider md:overflow-y-auto md:overscroll-contain"
             aria-label="Gráficos del fix_job"
           >
             <ChartCard title="Costo por fase">
               {costSummary ? (
-                <FixJobCostDonut summary={costSummary} />
+                <FixJobCostDonut
+                  summary={costSummary}
+                  hoveredPhase={hoveredPhase}
+                  onHoverPhase={setHoveredPhase}
+                />
               ) : (
                 <p className="text-xs text-default-500">
                   Costo no disponible para esta corrida.
@@ -510,7 +709,11 @@ export function FixJobDetailModal({
 
             <ChartCard title="Métricas por fase">
               {cleanPhases.length > 0 ? (
-                <FixJobPhaseMetricsBar phases={cleanPhases} />
+                <FixJobPhaseMetricsChart
+                  phases={cleanPhases}
+                  hoveredPhase={hoveredPhase}
+                  onHoverPhase={setHoveredPhase}
+                />
               ) : (
                 <p className="text-xs text-default-500">
                   Pipeline sin fases registradas para esta corrida.

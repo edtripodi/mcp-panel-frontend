@@ -1,5 +1,6 @@
 import { Tooltip } from "@heroui/tooltip";
 import type { FixJobDiffStat } from "../api/types";
+import { CHART_TOOLTIP_CLASSES, ChartTooltipCard } from "./ChartTooltipCard";
 
 const NUM_FMT = new Intl.NumberFormat("es-AR");
 
@@ -59,7 +60,20 @@ export function FixJobDiffChart({
           aria-label={`Total: ${NUM_FMT.format(totalAdded)} agregadas, ${NUM_FMT.format(totalRemoved)} removidas`}
         >
           <Tooltip
-            content={`Agregadas: ${NUM_FMT.format(totalAdded)} líneas (${addPct.toFixed(1)}%)`}
+            content={
+              <ChartTooltipCard
+                title="Líneas agregadas"
+                rows={[
+                  {
+                    label: "Total",
+                    value: NUM_FMT.format(totalAdded),
+                    color: "bg-success",
+                  },
+                  { label: "Participación", value: `${addPct.toFixed(1)}%` },
+                ]}
+              />
+            }
+            classNames={CHART_TOOLTIP_CLASSES}
             placement="top"
             delay={150}
           >
@@ -69,7 +83,20 @@ export function FixJobDiffChart({
             />
           </Tooltip>
           <Tooltip
-            content={`Removidas: ${NUM_FMT.format(totalRemoved)} líneas (${removePct.toFixed(1)}%)`}
+            content={
+              <ChartTooltipCard
+                title="Líneas removidas"
+                rows={[
+                  {
+                    label: "Total",
+                    value: NUM_FMT.format(totalRemoved),
+                    color: "bg-danger",
+                  },
+                  { label: "Participación", value: `${removePct.toFixed(1)}%` },
+                ]}
+              />
+            }
+            classNames={CHART_TOOLTIP_CLASSES}
             placement="top"
             delay={150}
           >
@@ -104,13 +131,31 @@ export function FixJobDiffChart({
                 : 0;
               const addInner = change > 0 ? (added / change) * widthPct : 0;
               const removeInner = change > 0 ? (removed / change) * widthPct : 0;
-              const tooltipText = f.binary
-                ? `${f.path} · archivo binario (${f.status})`
-                : `${f.path} · +${NUM_FMT.format(added)} −${NUM_FMT.format(removed)} (${f.status})`;
+              const tooltipContent = (
+                <ChartTooltipCard
+                  title={f.path}
+                  subtitle={`status: ${f.status}`}
+                  rows={f.binary
+                    ? [{ label: "Tipo", value: "archivo binario" }]
+                    : [
+                      {
+                        label: "Agregadas",
+                        value: `+${NUM_FMT.format(added)}`,
+                        color: "bg-success",
+                      },
+                      {
+                        label: "Removidas",
+                        value: `−${NUM_FMT.format(removed)}`,
+                        color: "bg-danger",
+                      },
+                    ]}
+                />
+              );
               return (
                 <Tooltip
                   key={f.path}
-                  content={tooltipText}
+                  content={tooltipContent}
+                  classNames={CHART_TOOLTIP_CLASSES}
                   placement="top"
                   delay={150}
                 >

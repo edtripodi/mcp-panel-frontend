@@ -1,6 +1,5 @@
-import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import type {
   FixJobPhase, FixJobPhaseKind, FixJobPhaseOutcome,
@@ -9,7 +8,7 @@ import type {
 import {
   formatDurationSeconds, formatUsd,
 } from "../pages/Metrics/utils/formatDuration";
-import { FixJobPhaseMetricsBar } from "./FixJobPhaseMetricsBar";
+import { FixJobPhaseMetricsChart } from "./FixJobPhaseMetricsChart";
 import { FixJobPhaseTranscriptButton } from "./FixJobPhaseTranscriptButton";
 import { MarkdownView } from "./MarkdownView";
 
@@ -63,7 +62,7 @@ const OUTCOME_COLOR: Record<
   no_fix_needed: "default",
 };
 
-function phaseLabel(kind: FixJobPhaseKind): string {
+export function phaseLabel(kind: FixJobPhaseKind): string {
   return PHASE_LABEL[kind] ?? kind;
 }
 
@@ -154,17 +153,25 @@ export interface FixJobPipelineProps {
    *  el modal de detalle, que ya tiene el bar chart en la columna sticky de
    *  la derecha y mostrarlo dos veces sería ruido. */
   showMetricsBar?: boolean;
+  /** Click en una fila emite la fase seleccionada. El consumidor decide cómo
+   *  presentar el detalle (típicamente un drawer overlay sobre el contenedor). */
+  onSelectPhase: (phase: FixJobPhase) => void;
+  /** Kind de fase resaltado por hover externo (típicamente desde un chart
+   *  sincronizado). Todas las rows con ese kind se realzan; las demás se
+   *  atenúan. Si null, render neutro. */
+  hoveredPhase?: string | null;
+  /** Callback que el pipeline dispara en mouseenter/leave de cada row. */
+  onHoverPhase?: (phase: string | null) => void;
 }
 
 /** Pipeline ejecutado por el bot: agrupa las phases por round_idx (con un
- *  bucket pre-pipeline para el triage) y, por cada fase, expone un acordeón
- *  con el prompt completo (`input_md`), el output (`result_md`) y el trigger
- *  de transcript cuando `has_transcript=true`. Acordeón uno-a-la-vez. */
+ *  bucket pre-pipeline para el triage). Cada fase es una row clickeable que
+ *  emite `onSelectPhase`; el detalle (prompt/result/transcript) lo monta el
+ *  consumidor vía `FixJobPhaseDetail` en el contenedor que prefiera. */
 export function FixJobPipeline({
-  jobId, rounds, phases, showMetricsBar = true,
+  rounds, phases, showMetricsBar = true, onSelectPhase,
+  hoveredPhase = null, onHoverPhase,
 }: FixJobPipelineProps) {
-  const [openPhaseId, setOpenPhaseId] = useState<number | null>(null);
-
   const cleanPhases = useMemo(
     () => (phases ?? []).filter(
       (p): p is FixJobPhase => !!p && typeof p.id === "number",
@@ -192,11 +199,8 @@ export function FixJobPipeline({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold text-default-500 uppercase">
-        Pipeline del bot
-      </p>
       {hasMetricsToCompare && showMetricsBar && (
-        <FixJobPhaseMetricsBar phases={cleanPhases} />
+        <FixJobPhaseMetricsChart phases={cleanPhases} />
       )}
       {groups.map((g) => (
         <div
@@ -210,106 +214,70 @@ export function FixJobPipeline({
           </p>
           <ul className="space-y-2">
             {g.phases.map((p) => {
-              const isOpen = openPhaseId === p.id;
               const outLabel = outcomeLabel(p.outcome);
               const outColor = outcomeColor(p.outcome);
+              const isHovered = hoveredPhase === p.phase;
+              const isFaded = hoveredPhase != null && !isHovered;
               return (
-                <li
-                  key={p.id}
-                  className="bg-default-50 rounded p-2 space-y-1"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Chip
-                      size="sm"
-                      variant="flat"
-                      color={phaseColor(p.phase)}
-                    >
-                      {phaseLabel(p.phase)}
-                    </Chip>
-                    {p.model && (
-                      <Chip size="sm" variant="bordered" color="default">
-                        <code className="text-xs">{p.model}</code>
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectPhase(p)}
+                    onMouseEnter={() => onHoverPhase?.(p.phase)}
+                    onMouseLeave={() => onHoverPhase?.(null)}
+                    onFocus={() => onHoverPhase?.(p.phase)}
+                    onBlur={() => onHoverPhase?.(null)}
+                    aria-label={`Ver detalle de la fase ${phaseLabel(p.phase)}`}
+                    className={`w-full text-left rounded p-2 space-y-1 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                      isHovered
+                        ? "bg-default-100 ring-1 ring-default-300"
+                        : isFaded
+                          ? "bg-default-50 opacity-50"
+                          : "bg-default-50 hover:bg-default-100"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Chip
+                        size="sm"
+                        variant="flat"
+                        color={phaseColor(p.phase)}
+                      >
+                        {phaseLabel(p.phase)}
                       </Chip>
-                    )}
-                    {outLabel && (
-                      <Chip size="sm" variant="bordered" color={outColor}>
-                        {outLabel}
-                      </Chip>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="light"
-                      className="ml-auto"
-                      startContent={
-                        isOpen
-                          ? <ChevronUp size={14} />
-                          : <ChevronDown size={14} />
-                      }
-                      onPress={() =>
-                        setOpenPhaseId((cur) => (cur === p.id ? null : p.id))}
-                    >
-                      {isOpen ? "Ocultar I/O" : "Ver I/O"}
-                    </Button>
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-600">
-                    <span>
-                      <span className="text-default-400">Duración:</span>{" "}
-                      {formatDurationSeconds(p.duration_s)}
-                    </span>
-                    <span>
-                      <span className="text-default-400">Turnos:</span>{" "}
-                      {p.num_turns ?? "no informado"}
-                    </span>
-                    <span>
-                      <span className="text-default-400">Costo:</span>{" "}
-                      {p.cost_usd != null ? formatUsd(p.cost_usd) : "no informado"}
-                    </span>
-                    <span>
-                      <span className="text-default-400">Tokens in/out:</span>{" "}
-                      {p.input_tokens ?? "?"}/{p.output_tokens ?? "?"}
-                    </span>
-                  </div>
-                  {isOpen && (
-                    <div className="space-y-2 pt-1 border-t border-default-200">
-                      <div>
-                        <p className="text-xs font-semibold text-default-500 uppercase pt-1">
-                          Prompt
-                        </p>
-                        {p.input_md
-                          ? <MarkdownView source={p.input_md} />
-                          : (
-                            <p className="text-xs text-default-500">
-                              Prompt no registrado para esta fase.
-                            </p>
-                          )}
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold text-default-500 uppercase">
-                          Resultado del agente
-                        </p>
-                        {p.result_md
-                          ? <MarkdownView source={p.result_md} />
-                          : (
-                            <p className="text-xs text-default-500">
-                              Sin resultado escrito (la fase no devolvió texto).
-                            </p>
-                          )}
-                      </div>
-                      {p.has_transcript && (
-                        <FixJobPhaseTranscriptButton
-                          jobId={jobId}
-                          phaseId={p.id}
-                          phaseLabel={phaseLabel(p.phase)}
-                        />
+                      {p.model && (
+                        <Chip size="sm" variant="bordered" color="default">
+                          <code className="text-xs">{p.model}</code>
+                        </Chip>
                       )}
-                      {!p.has_transcript && (
-                        <p className="text-xs text-default-500">
-                          Transcript turn-by-turn no disponible para esta fase
-                          (corrida previa al bucket S3 o agente sin transcript).
-                        </p>
+                      {outLabel && (
+                        <Chip size="sm" variant="bordered" color={outColor}>
+                          {outLabel}
+                        </Chip>
                       )}
+                      <ChevronRight
+                        size={14}
+                        className="ml-auto text-default-400"
+                      />
                     </div>
-                  )}
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-600">
+                      <span>
+                        <span className="text-default-400">Duración:</span>{" "}
+                        {formatDurationSeconds(p.duration_s)}
+                      </span>
+                      <span>
+                        <span className="text-default-400">Turnos:</span>{" "}
+                        {p.num_turns ?? "no informado"}
+                      </span>
+                      <span>
+                        <span className="text-default-400">Costo:</span>{" "}
+                        {p.cost_usd != null ? formatUsd(p.cost_usd) : "no informado"}
+                      </span>
+                      <span>
+                        <span className="text-default-400">Tokens in/out:</span>{" "}
+                        {p.input_tokens ?? "?"}/{p.output_tokens ?? "?"}
+                      </span>
+                    </div>
+                  </button>
                 </li>
               );
             })}
@@ -327,5 +295,218 @@ export function FixJobPipeline({
         </div>
       ))}
     </div>
+  );
+}
+
+export interface FixJobPhaseDetailProps {
+  jobId: number;
+  phase: FixJobPhase;
+  /** ID del plan/bug; se muestra como prefijo "Bug #N — …" en la tab Bug,
+   *  igualando el formato con que el BE lo embedea en el prompt. */
+  planId?: number | null;
+  /** Título del bug subyacente; se muestra en la tab "Bug" para tener el
+   *  contexto a mano sin tener que cerrar el drawer. */
+  planTitle?: string | null;
+  /** Body markdown del bug subyacente; misma idea. */
+  planBody?: string | null;
+}
+
+type PhaseTab = "bug" | "input" | "output";
+
+/** Best-effort para sacar el bloque "Bug #N — title + body" del prompt y no
+ *  duplicarlo en la tab Input (vive en la tab Bug). Estrategia:
+ *  1. Filtrar líneas que contengan el `bugTitle` (mata el header "Bug #N — …").
+ *  2. Borrar el `bugBody` literal del texto restante.
+ *  3. Colapsar múltiples newlines consecutivas.
+ *  Si el BE cambia el formato (whitespace, headers wrapper, etc.) y los matches
+ *  fallan, el bug queda inline — graceful degradation, sin placeholder. */
+function stripBugFromInput(
+  inputMd: string | null | undefined,
+  bugTitle: string | null | undefined,
+  bugBody: string | null | undefined,
+): string {
+  if (!inputMd) return "";
+  let result = inputMd;
+
+  const titleTrim = bugTitle?.trim();
+  if (titleTrim) {
+    result = result
+      .split("\n")
+      .filter((line) => !line.includes(titleTrim))
+      .join("\n");
+  }
+
+  const bodyTrim = bugBody?.trim();
+  if (bodyTrim && result.includes(bodyTrim)) {
+    result = result.split(bodyTrim).join("");
+  }
+
+  return result.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** El BE suele incluir un header "Bug — {title}" o similar al inicio del body.
+ *  Como en la tab Bug ya renderizamos el título arriba (`Bug #N — {title}`),
+ *  filtramos:
+ *  1. Líneas que contienen el título completo.
+ *  2. Líneas que matchean patterns de header de bug (`Bug —`, `# Bug`, `## Bug`,
+ *     `Bug #123`, etc.), por si el body usa formato distinto al título plano. */
+function stripTitleFromBody(
+  body: string | null | undefined,
+  title: string | null | undefined,
+): string {
+  if (!body) return "";
+  const titleTrim = title?.trim();
+  const BUG_HEADER_RE = /^\s*#{0,6}\s*Bug(?:\s*#?\d+)?\s*[—:\-–]/i;
+  return body
+    .split("\n")
+    .filter((line) => {
+      if (titleTrim && line.includes(titleTrim)) return false;
+      if (BUG_HEADER_RE.test(line)) return false;
+      return true;
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Contenido del detalle de una fase: bug subyacente, prompt (input) y
+ *  resultado + transcript (output), separados en tabs. Pensado para montar
+ *  dentro de un drawer/modal/section del consumidor — no incluye header ni
+ *  botón de cierre. Para resetear el tab activo al cambiar de fase, el
+ *  consumidor pasa `key={phase.id}` al montarlo. */
+export function FixJobPhaseDetail({
+  jobId, phase, planId, planTitle, planBody,
+}: FixJobPhaseDetailProps) {
+  const [activeTab, setActiveTab] = useState<PhaseTab>("input");
+
+  return (
+    <div>
+      <nav
+        role="tablist"
+        aria-label="Bug, input y output de la fase"
+        className="sticky top-0 z-10 bg-content1 border-b border-divider flex gap-1 px-4 md:px-6"
+      >
+        <TabButton
+          active={activeTab === "bug"}
+          onClick={() => setActiveTab("bug")}
+        >
+          Bug
+        </TabButton>
+        <TabButton
+          active={activeTab === "input"}
+          onClick={() => setActiveTab("input")}
+        >
+          Input
+        </TabButton>
+        <TabButton
+          active={activeTab === "output"}
+          onClick={() => setActiveTab("output")}
+        >
+          Output
+        </TabButton>
+      </nav>
+
+      {activeTab === "bug" && (
+        <div
+          role="tabpanel"
+          aria-label="Bug que se intentó arreglar"
+          className="px-4 md:px-6 py-4 space-y-2"
+        >
+          {planTitle
+            ? (
+              <p className="text-sm font-medium text-default-800 break-words">
+                {planId != null ? `Bug #${planId} — ${planTitle}` : planTitle}
+              </p>
+            )
+            : (
+              <p className="text-xs text-default-500">
+                Título del bug no disponible.
+              </p>
+            )}
+          {(() => {
+            const cleanedBody = stripTitleFromBody(planBody, planTitle);
+            return cleanedBody
+              ? <MarkdownView source={cleanedBody} />
+              : (
+                <p className="text-xs text-default-500">
+                  Bug sin descripción adicional.
+                </p>
+              );
+          })()}
+        </div>
+      )}
+
+      {activeTab === "input" && (
+        <div
+          role="tabpanel"
+          aria-label="Prompt enviado al agente"
+          className="px-4 md:px-6 py-4"
+        >
+          {phase.input_md
+            ? <MarkdownView source={stripBugFromInput(phase.input_md, planTitle, planBody)} />
+            : (
+              <p className="text-xs text-default-500">
+                Prompt no registrado para esta fase.
+              </p>
+            )}
+        </div>
+      )}
+
+      {activeTab === "output" && (
+        <div
+          role="tabpanel"
+          aria-label="Resultado del agente y transcript"
+          className="px-4 md:px-6 py-4 space-y-3"
+        >
+          {phase.result_md
+            ? <MarkdownView source={phase.result_md} />
+            : (
+              <p className="text-xs text-default-500">
+                Sin resultado escrito (la fase no devolvió texto).
+              </p>
+            )}
+          {phase.has_transcript
+            ? (
+              <FixJobPhaseTranscriptButton
+                jobId={jobId}
+                phaseId={phase.id}
+                phaseLabel={phaseLabel(phase.phase)}
+              />
+            )
+            : (
+              <p className="text-xs text-default-500">
+                Transcript turn-by-turn no disponible para esta fase (corrida
+                previa al bucket S3 o agente sin transcript).
+              </p>
+            )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TabButton({
+  active, onClick, children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={
+        "min-h-11 px-4 text-sm transition border-b-2 " + (
+          active
+            ? "border-primary text-primary font-medium"
+            : "border-transparent text-default-500 hover:text-foreground"
+        )
+      }
+    >
+      {children}
+    </button>
   );
 }

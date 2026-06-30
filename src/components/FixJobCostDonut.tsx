@@ -1,6 +1,8 @@
+import { Tooltip } from "@heroui/tooltip";
 import { useMemo, useState } from "react";
 import type { FixJobCostSummary } from "../api/types";
 import { formatUsd } from "../pages/Metrics/utils/formatDuration";
+import { CHART_TOOLTIP_CLASSES, ChartTooltipCard } from "./ChartTooltipCard";
 
 const TOKEN_FMT = new Intl.NumberFormat("es-AR");
 
@@ -86,13 +88,29 @@ function describeArc(
 
 export interface FixJobCostDonutProps {
   summary: FixJobCostSummary;
+  /** Si está, el componente se vuelve controlled: el highlight de rebanada
+   *  viene del consumidor. Si no, mantiene estado interno y se comporta como
+   *  antes (donut standalone). */
+  hoveredPhase?: string | null;
+  /** Callback que el donut dispara en mouseenter/mouseleave de rebanadas y
+   *  legend rows. El consumidor puede usarlo para sincronizar highlight con
+   *  otros charts/listas. */
+  onHoverPhase?: (phase: string | null) => void;
 }
 
 /** Gráfico de dona del desglose de costo por fase del bot. Hover en una rebanada
  *  resalta la rebanada y el row correspondiente del legend, y muestra un
  *  callout flotante con el costo absoluto, porcentaje y cantidad de runs. */
-export function FixJobCostDonut({ summary }: FixJobCostDonutProps) {
-  const [hovered, setHovered] = useState<string | null>(null);
+export function FixJobCostDonut({
+  summary, hoveredPhase, onHoverPhase,
+}: FixJobCostDonutProps) {
+  const [internalHovered, setInternalHovered] = useState<string | null>(null);
+  const isControlled = hoveredPhase !== undefined;
+  const hovered = isControlled ? hoveredPhase : internalHovered;
+  const setHovered = (v: string | null) => {
+    if (!isControlled) setInternalHovered(v);
+    onHoverPhase?.(v);
+  };
 
   const slices = useMemo<Slice[]>(() => {
     const entries = Object.entries(summary.by_phase ?? {})
@@ -125,11 +143,11 @@ export function FixJobCostDonut({ summary }: FixJobCostDonutProps) {
     return null;
   }
 
-  const size = 200;
+  const size = 140;
   const cx = size / 2;
   const cy = size / 2;
-  const rOuter = 90;
-  const rInner = 58;
+  const rOuter = 64;
+  const rInner = 40;
   const hoveredSlice = slices.find((s) => s.phase === hovered) ?? null;
 
   return (
@@ -155,51 +173,71 @@ export function FixJobCostDonut({ summary }: FixJobCostDonutProps) {
                 s.endAngle,
               );
               return (
-                <path
+                <Tooltip
                   key={s.phase}
-                  d={path}
-                  className={`${s.fill} cursor-pointer transition-all`}
-                  style={{
-                    opacity: isFaded ? 0.35 : 1,
-                    transform: isHovered ? "scale(1.03)" : "scale(1)",
-                    transformOrigin: `${cx}px ${cy}px`,
-                  }}
-                  onMouseEnter={() => setHovered(s.phase)}
-                  onMouseLeave={() => setHovered(null)}
-                  onFocus={() => setHovered(s.phase)}
-                  onBlur={() => setHovered(null)}
-                  tabIndex={0}
-                  aria-label={`${s.label}: ${formatUsd(s.cost)} (${s.pct.toFixed(1)}%)`}
+                  content={
+                    <ChartTooltipCard
+                      title={s.label}
+                      subtitle={`${s.count} run${s.count === 1 ? "" : "s"}`}
+                      rows={[
+                        {
+                          label: "Costo",
+                          value: formatUsd(s.cost),
+                          color: s.bg,
+                        },
+                        {
+                          label: "Participación",
+                          value: `${s.pct.toFixed(1)}%`,
+                        },
+                      ]}
+                    />
+                  }
+                  classNames={CHART_TOOLTIP_CLASSES}
+                  placement="top"
+                  delay={150}
+                  closeDelay={50}
                 >
-                  <title>
-                    {`${s.label} · ${formatUsd(s.cost)} (${s.pct.toFixed(1)}%) · ${s.count} run${s.count === 1 ? "" : "s"}`}
-                  </title>
-                </path>
+                  <path
+                    d={path}
+                    className={`${s.fill} cursor-pointer transition-all`}
+                    style={{
+                      opacity: isFaded ? 0.35 : 1,
+                      transform: isHovered ? "scale(1.03)" : "scale(1)",
+                      transformOrigin: `${cx}px ${cy}px`,
+                    }}
+                    onMouseEnter={() => setHovered(s.phase)}
+                    onMouseLeave={() => setHovered(null)}
+                    onFocus={() => setHovered(s.phase)}
+                    onBlur={() => setHovered(null)}
+                    tabIndex={0}
+                    aria-label={`${s.label}: ${formatUsd(s.cost)} (${s.pct.toFixed(1)}%)`}
+                  />
+                </Tooltip>
               );
             })}
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
             {hoveredSlice ? (
               <>
-                <span className="text-[10px] uppercase tracking-wide text-default-500">
+                <span className="text-[9px] uppercase tracking-wide text-default-500">
                   {hoveredSlice.label}
                 </span>
-                <span className="text-base font-semibold text-foreground">
+                <span className="text-xs font-semibold text-foreground">
                   {formatUsd(hoveredSlice.cost)}
                 </span>
-                <span className="text-xs text-default-500">
+                <span className="text-[10px] text-default-500">
                   {hoveredSlice.pct.toFixed(1)}%
                 </span>
               </>
             ) : (
               <>
-                <span className="text-[10px] uppercase tracking-wide text-default-500">
+                <span className="text-[9px] uppercase tracking-wide text-default-500">
                   Costo total
                 </span>
-                <span className="text-lg font-semibold text-foreground">
+                <span className="text-sm font-semibold text-foreground">
                   {formatUsd(summary.total_cost_usd)}
                 </span>
-                <span className="text-[10px] text-default-400">
+                <span className="text-[9px] text-default-400">
                   {slices.length} fase{slices.length === 1 ? "" : "s"}
                 </span>
               </>
@@ -217,7 +255,7 @@ export function FixJobCostDonut({ summary }: FixJobCostDonutProps) {
                 key={s.phase}
                 onMouseEnter={() => setHovered(s.phase)}
                 onMouseLeave={() => setHovered(null)}
-                className={`flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors cursor-default ${
+                className={`flex items-center gap-2 rounded-md px-2 py-0.5 transition-colors cursor-default ${
                   isHovered ? "bg-default-100" : ""
                 }`}
               >
