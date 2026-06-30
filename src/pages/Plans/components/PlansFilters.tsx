@@ -10,7 +10,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   type DateValue, getLocalTimeZone, parseDate,
 } from "@internationalized/date";
-import { Download, Filter, Search, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, Download, Filter, X } from "lucide-react";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import { SelectScope } from "../../../components/SelectScope";
@@ -87,52 +88,70 @@ export function PlansFilters({
   const showReset = hasActiveFilters(filters);
   const idLocked = filters.id !== "";
 
+  // Modo del input combinado: ID (salto directo, numérico) o Título (búsqueda
+  // por texto). Se reconcilia con la URL: si vuelve un `id` desde fuera (link
+  // copiado, browser back) forzamos el modo a 'id'; si hay `q` y no hay id,
+  // forzamos 'q'. Default 'q' (búsqueda por título es lo más usado).
+  const [searchMode, setSearchMode] = useState<"id" | "q">(
+    filters.id ? "id" : "q",
+  );
+  useEffect(() => {
+    if (filters.id && searchMode !== "id") setSearchMode("id");
+    else if (filters.q && !filters.id && searchMode !== "q") setSearchMode("q");
+  }, [filters.id, filters.q, searchMode]);
+
+  const handleChangeMode = (mode: "id" | "q") => {
+    if (mode === searchMode) return;
+    setSearchMode(mode);
+    // Switching mode limpia los dos campos: el valor previo no aplica al
+    // nuevo criterio (un ID numérico no tiene sentido como búsqueda de título
+    // y viceversa). Mantener simple — el user re-escribe.
+    onPatch({ id: "", q: "" });
+  };
+
+  const searchValue = searchMode === "id" ? filters.id : filters.q;
+  const hasSearchValue = searchValue !== "";
+  const handleChangeSearch = (v: string) => {
+    if (searchMode === "id") onPatch({ id: v.replace(/\D/g, ""), q: "" });
+    else onPatch({ q: v, id: "" });
+  };
+  const handleClearSearch = () => onPatch({ id: "", q: "" });
+
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
-      {/* ID exacto (#1409) — salto directo al ítem. */}
-      <div className="col-span-2 md:col-span-2 xl:col-span-2">
+      {/* Búsqueda combinada — selector de criterio (ID / Título) en startContent
+          + un único input. Cuando el modo es ID, el campo se comporta como
+          salto directo (#1409) y bloquea el resto de los filtros via idLocked. */}
+      <div className="col-span-4 md:col-span-4 xl:col-span-5">
         <Input
           size="sm"
           variant="bordered"
           label=""
           startContent={
-            <span className="text-default-500 text-sm select-none">#</span>
+            <SearchModeSelector value={searchMode} onChange={handleChangeMode} />
           }
-          endContent={idLocked ? (
+          endContent={hasSearchValue ? (
             <button
               type="button"
-              aria-label="Limpiar filtro de ID"
-              onClick={() => onPatch({ id: "" })}
+              aria-label="Limpiar búsqueda"
+              onClick={handleClearSearch}
               className="text-default-400 hover:text-foreground"
             >
               <X size={14} />
             </button>
           ) : undefined}
-          value={filters.id}
-          onValueChange={(v) => onPatch({ id: v.replace(/\D/g, "") })}
-          placeholder="ID"
-          inputMode="numeric"
-          aria-label="Salto directo por ID de plan"
+          value={searchValue}
+          onValueChange={handleChangeSearch}
+          placeholder={searchMode === "id"
+            ? "ID exacto (ej. 1409)"
+            : "Buscar planes por título"}
+          inputMode={searchMode === "id" ? "numeric" : "text"}
+          aria-label={searchMode === "id"
+            ? "Salto directo por ID de plan"
+            : "Buscar planes por título"}
           color={idLocked ? "primary" : "default"}
         />
       </div>
-
-      {/* Búsqueda por título — bloqueada cuando hay ID. */}
-      <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
-        <div className="col-span-2 md:col-span-2 xl:col-span-3">
-          <Input
-            size="sm"
-            variant="bordered"
-            label=""
-            startContent={<Search size={14} className="text-default-400" />}
-            value={filters.q}
-            onValueChange={(v) => onPatch({ q: v })}
-            placeholder="Buscar planes por título"
-            aria-label="Buscar planes por título"
-            isDisabled={idLocked}
-          />
-        </div>
-      </Tooltip>
 
       {/* Switches — basic. El "Mine only" se oculta en mis-urgentes/mis-vencidos
           porque esas views ya implican mine semantics (toggle visible confundía:
@@ -221,6 +240,62 @@ export function PlansFilters({
         )}
       </div>
     </div>
+  );
+}
+
+// ---- Selector de criterio de búsqueda (ID / Título) ----------------
+
+const SEARCH_MODE_LABELS: Record<"id" | "q", string> = {
+  id: "ID",
+  q: "Título",
+};
+
+/** Botón compacto + Popover para elegir el criterio del input de búsqueda.
+ *  Va dentro del `startContent` del Input combinado. */
+function SearchModeSelector({
+  value,
+  onChange,
+}: {
+  value: "id" | "q";
+  onChange: (next: "id" | "q") => void;
+}) {
+  return (
+    <Popover placement="bottom-start">
+      <PopoverTrigger>
+        <button
+          type="button"
+          aria-label={`Criterio de búsqueda: ${SEARCH_MODE_LABELS[value]}`}
+          className="flex items-center gap-1 -ml-1 pr-2 pl-1 py-0.5 rounded text-default-600 hover:bg-default-100 transition text-sm border-r border-divider"
+        >
+          <span className="font-medium">{SEARCH_MODE_LABELS[value]}</span>
+          <ChevronDown size={12} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="p-1 min-w-[8rem]">
+        <ul className="flex flex-col" role="listbox">
+          {(["id", "q"] as const).map((mode) => {
+            const selected = value === mode;
+            return (
+              <li key={mode} role="option" aria-selected={selected}>
+                <button
+                  type="button"
+                  onClick={() => onChange(mode)}
+                  className={
+                    "w-full text-left px-3 py-1.5 text-sm rounded transition " + (
+                      selected
+                        ? "bg-primary-50 text-primary font-medium"
+                        : "hover:bg-default-100 text-foreground"
+                    )
+                  }
+                >
+                  {SEARCH_MODE_LABELS[mode]}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }
 

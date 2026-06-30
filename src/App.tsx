@@ -9,6 +9,7 @@ import { CatalogPage } from "./pages/Catalog/CatalogPage";
 import { ChatPage } from "./pages/Chat/ChatPage";
 import { ConfigPage } from "./pages/Config/ConfigPage";
 import { DevsPage } from "./pages/Devs/DevsPage";
+import { DirectivesPage } from "./pages/Directives/DirectivesPage";
 import { FeatureRequestsPage } from "./pages/FeatureRequests/FeatureRequestsPage";
 import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
@@ -44,6 +45,7 @@ export function App() {
                     path="/feature-requests"
                     element={<FeatureRequestsPage />}
                   />
+                  <Route path="/directives" element={<DirectivesPage />} />
                   <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/catalog" element={<CatalogPage />} />
