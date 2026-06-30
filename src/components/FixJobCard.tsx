@@ -12,6 +12,8 @@ import type {
   FixJob, FixJobOutcome, FixJobStatus, PlanEvent, PlanFull,
 } from "../api/types";
 import { ApiErrorMessage } from "./ApiErrorMessage";
+import { FixJobCostSummary } from "./FixJobCostSummary";
+import { FixJobPipeline } from "./FixJobPipeline";
 import { MarkdownView } from "./MarkdownView";
 import { PlanEventPayload } from "./PlanEventPayload";
 import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
@@ -152,6 +154,9 @@ export function FixJobCard({
   });
 
   const enrichedDiffStat = detailQuery.data?.diff_stat ?? job.diff_stat;
+  const costSummary = detailQuery.data?.cost_summary ?? null;
+  const pipelineRounds = detailQuery.data?.rounds;
+  const pipelinePhases = detailQuery.data?.phases;
   const planTitle = planDetailQuery.data?.title;
   const planBody = planDetailQuery.data?.body_md;
 
@@ -256,6 +261,11 @@ export function FixJobCard({
 
       {expanded && (
         <div className="space-y-3 pt-1">
+          {/* Costo agregado de la corrida — sólo cuando el detail cargó. */}
+          {detailQuery.data && (
+            <FixJobCostSummary summary={costSummary} />
+          )}
+
           {/* Descripción del bug — colapsable porque puede ser larga. */}
           {planTitle && (
             <div className="bg-default-50 rounded p-3 space-y-2">
@@ -328,6 +338,16 @@ export function FixJobCard({
                 })}
               </ol>
             </div>
+          )}
+
+          {/* Pipeline del bot: rounds + phases con I/O y métricas. Sólo
+              cuando el detail cargó (el listado no trae estos campos). */}
+          {detailQuery.data && (
+            <FixJobPipeline
+              jobId={job.id}
+              rounds={pipelineRounds}
+              phases={pipelinePhases}
+            />
           )}
 
           {/* Diff_stat — el commit del fix, si hubo. */}

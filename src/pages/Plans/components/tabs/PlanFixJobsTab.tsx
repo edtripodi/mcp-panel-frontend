@@ -10,23 +10,22 @@ export interface PlanFixJobsTabProps {
 }
 
 export function PlanFixJobsTab({ plan }: PlanFixJobsTabProps) {
-  // El endpoint filtra por service_slug pero no por plan_id; traemos las
-  // corridas del service y matcheamos por plan_id client-side.
+  const planIdValid = typeof plan.id === "number" && plan.id > 0;
+
   const { data, isLoading, error } = useQuery({
-    queryKey: ["getListarFixJobs", plan.scope_id, plan.id],
+    queryKey: ["getListarFixJobs", plan.id],
     queryFn: async () => (
       await mcp.get<FixJobsListResponse>("/api/management/fix_jobs", {
-        params: { service_slug: plan.scope_id, limit: 50 },
+        params: { plan_id: plan.id },
       })
     ).data,
+    enabled: planIdValid,
   });
 
   if (isLoading) return <Spinner size="sm" label="Cargando corridas del bot…" />;
   if (error) return <ApiErrorMessage error={error} />;
 
-  const jobs = (data?.fix_jobs ?? []).filter(
-    (j) => j && j.plan_id === plan.id,
-  );
+  const jobs = (data?.fix_jobs ?? []).filter(Boolean);
 
   if (jobs.length === 0) {
     return (

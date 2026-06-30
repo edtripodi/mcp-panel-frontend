@@ -429,11 +429,99 @@ export interface FixJob {
   diff_stat: FixJobDiffStat | null;
   picked_at: string | null;
   finished_at: string | null;
+  /** Pipeline completo — sólo presente en el detalle
+   *  (`GET /fix_jobs/{job_id}`), no en el listado. `undefined` o `[]` en
+   *  corridas previas al tracking de fases. */
+  rounds?: FixJobRound[];
+  phases?: FixJobPhase[];
+  cost_summary?: FixJobCostSummary | null;
 }
 
 export interface FixJobsListResponse {
   fix_jobs: FixJob[];
   count: number;
+}
+
+// ---- Pipeline detail (rounds + phases + cost) -----------------------
+//
+// Sólo presente en `GET /fix_jobs/{job_id}`. Cubre el loop fixer↔panel y
+// cada ejecución de agente (triage, fixer×ronda, V1/V2/V3×ronda) con su
+// I/O, métricas y costo. La fase `triage` corre ANTES del fix_job y se
+// asocia por `plan_id` (`fix_job_id=null`).
+
+export type FixJobPhaseKind =
+  | "triage" | "fixer" | "v1" | "v2" | "v3" | string;
+
+export type FixJobPhaseModel = "opus" | "sonnet" | "haiku" | string;
+
+/** Veredictos: `success/fail/no_fix_needed/needs_human` para fixer;
+ *  `pass/fail` para V1/V2/V3. Permisivo con strings nuevos. */
+export type FixJobPhaseOutcome =
+  | "success" | "fail" | "no_fix_needed" | "needs_human"
+  | "pass" | "rejected" | string;
+
+export interface FixJobVerdict {
+  outcome: FixJobPhaseOutcome;
+  reason?: string | null;
+}
+
+export interface FixJobRound {
+  round_idx: number;
+  /** Veredictos del trio V1 (diff) / V2 (E2E) / V3 (seguridad). Cada
+   *  uno opcional — puede no haberse ejecutado en una ronda dada. */
+  verdicts?: {
+    v1?: FixJobVerdict | null;
+    v2?: FixJobVerdict | null;
+    v3?: FixJobVerdict | null;
+  };
+}
+
+export interface FixJobPhase {
+  id: number;
+  phase: FixJobPhaseKind;
+  round_idx: number | null;
+  model: FixJobPhaseModel | null;
+  outcome: FixJobPhaseOutcome | null;
+  /** Prompt completo que recibió el agente (~5-12 KB). */
+  input_md: string | null;
+  /** Output del agente: veredicto + razón. */
+  result_md: string | null;
+  /** True cuando hay transcript turn-by-turn descargable vía
+   *  `/fix_jobs/{job_id}/phases/{phase_id}/transcript`. False en
+   *  corridas previas a la config del bucket S3. */
+  has_transcript: boolean;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
+  cache_creation_tokens: number | null;
+  num_turns: number | null;
+  duration_s: number | null;
+  cost_usd: number | null;
+  /** `null` para la fase triage (corre ANTES del fix_job). */
+  fix_job_id: number | null;
+  created_at: string;
+}
+
+export interface FixJobCostByPhase {
+  cost_usd: number;
+  count: number;
+}
+
+export interface FixJobCostSummary {
+  total_cost_usd: number;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  /** Llave = `FixJobPhaseKind`. */
+  by_phase: Record<string, FixJobCostByPhase>;
+}
+
+export interface FixJobTranscriptResponse {
+  /** Presigned URL S3 — vence en `expires_in_sec` (default 900s = 15 min).
+   *  NO cachear: regenerar on-click. */
+  url: string;
+  expires_in_sec: number;
+  phase: FixJobPhaseKind;
+  round_idx: number | null;
 }
 
 // ---- Caller introspection (/me) -------------------------------------
