@@ -8,21 +8,23 @@ import { PlanDetailHeader } from "./PlanDetailHeader";
 import { PlanBodyTab } from "./tabs/PlanBodyTab";
 import { PlanCommitsTab } from "./tabs/PlanCommitsTab";
 import { PlanEventsTab } from "./tabs/PlanEventsTab";
-import { PlanFixJobsTab } from "./tabs/PlanFixJobsTab";
 import { PlanSubplansTab } from "./tabs/PlanSubplansTab";
 import { PlanTimeTab } from "./tabs/PlanTimeTab";
 
 // Regla 18: componente agnóstico al contenedor. Header + tabs + footer slot;
 // el consumidor decide el envoltorio (Modal, Drawer, página, etc.).
 
-type TabKey =
-  | "body" | "events" | "commits" | "subplans" | "time" | "fix_jobs";
+type TabKey = "body" | "events" | "commits" | "subplans" | "time";
 
 interface TabDef {
   key: TabKey;
   label: string;
 }
 
+// La tab "Auto-fix" fue movida a la página /bugs (tab dedicada) y se accede
+// al detalle de cada corrida vía modal full-screen. Mantenerla acá duplicaba
+// la información y obligaba a drillear: ahora con verla en /bugs > Auto-fix
+// alcanza para saber si un bug fue auto-fixeado.
 const BASE_TABS: TabDef[] = [
   { key: "body", label: "Body" },
   { key: "events", label: "Eventos" },
@@ -31,15 +33,8 @@ const BASE_TABS: TabDef[] = [
   { key: "time", label: "Tiempo" },
 ];
 
-/** Tab "Auto-fix" sólo aplica a bugs sobre backends (el pipeline auto_fix
- *  pivota sobre `kind=bug` + `scope_type=service`). Para otros plans no
- *  hay corridas del bot que mostrar. */
-function buildTabs(plan: PlanFull): TabDef[] {
-  const tabs = [...BASE_TABS];
-  if (plan.kind === "bug" && plan.scope_type === "service") {
-    tabs.push({ key: "fix_jobs", label: "Auto-fix" });
-  }
-  return tabs;
+function buildTabs(_plan: PlanFull): TabDef[] {
+  return BASE_TABS;
 }
 
 /** Render-prop o nodo estático para el slot inferior. Si es función, recibe
@@ -129,7 +124,6 @@ export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
             <PlanSubplansTab subPlans={plan.children} onOpenSub={onOpenSub} />
           )}
           {activeTab === "time" && <PlanTimeTab planId={plan.id} />}
-          {activeTab === "fix_jobs" && <PlanFixJobsTab plan={plan} />}
         </div>
       </main>
 

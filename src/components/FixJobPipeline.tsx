@@ -9,6 +9,7 @@ import type {
 import {
   formatDurationSeconds, formatUsd,
 } from "../pages/Metrics/utils/formatDuration";
+import { FixJobPhaseMetricsBar } from "./FixJobPhaseMetricsBar";
 import { FixJobPhaseTranscriptButton } from "./FixJobPhaseTranscriptButton";
 import { MarkdownView } from "./MarkdownView";
 
@@ -149,6 +150,10 @@ export interface FixJobPipelineProps {
   jobId: number;
   rounds: FixJobRound[] | undefined;
   phases: FixJobPhase[] | undefined;
+  /** Si false, omite el bar chart de métricas por fase del header. Usado por
+   *  el modal de detalle, que ya tiene el bar chart en la columna sticky de
+   *  la derecha y mostrarlo dos veces sería ruido. */
+  showMetricsBar?: boolean;
 }
 
 /** Pipeline ejecutado por el bot: agrupa las phases por round_idx (con un
@@ -156,7 +161,7 @@ export interface FixJobPipelineProps {
  *  con el prompt completo (`input_md`), el output (`result_md`) y el trigger
  *  de transcript cuando `has_transcript=true`. Acordeón uno-a-la-vez. */
 export function FixJobPipeline({
-  jobId, rounds, phases,
+  jobId, rounds, phases, showMetricsBar = true,
 }: FixJobPipelineProps) {
   const [openPhaseId, setOpenPhaseId] = useState<number | null>(null);
 
@@ -181,11 +186,18 @@ export function FixJobPipeline({
     );
   }
 
+  // El bar chart sólo aparece si hay >=2 fases con métricas para comparar;
+  // con una sola fase no agrega valor sobre el detalle granular de la lista.
+  const hasMetricsToCompare = cleanPhases.length >= 2;
+
   return (
     <div className="space-y-3">
       <p className="text-xs font-semibold text-default-500 uppercase">
         Pipeline del bot
       </p>
+      {hasMetricsToCompare && showMetricsBar && (
+        <FixJobPhaseMetricsBar phases={cleanPhases} />
+      )}
       {groups.map((g) => (
         <div
           key={g.round_idx ?? "pre"}

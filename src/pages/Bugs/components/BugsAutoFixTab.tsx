@@ -6,10 +6,11 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type {
-  FixJobStatus, FixJobsListResponse, ServiceLite,
+  FixJob, FixJobStatus, FixJobsListResponse, ServiceLite,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { FixJobCard } from "../../../components/FixJobCard";
+import { FixJobDetailModal } from "../../../components/FixJobDetailModal";
 import { Selector } from "../../../components/Selector";
 
 const STATUS_OPTIONS: { value: FixJobStatus; label: string }[] = [
@@ -35,6 +36,7 @@ export interface BugsAutoFixTabProps {
 export function BugsAutoFixTab({ onOpenBug }: BugsAutoFixTabProps) {
   const [serviceSlug, setServiceSlug] = useState<string>("");
   const [status, setStatus] = useState<FixJobStatus | "">("");
+  const [selectedJob, setSelectedJob] = useState<FixJob | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["getListarFixJobsGlobal", serviceSlug || "any", status || "any"],
@@ -145,12 +147,22 @@ export function BugsAutoFixTab({ onOpenBug }: BugsAutoFixTabProps) {
                   job={j}
                   showServiceSlug={!serviceSlug}
                   onOpenBug={onOpenBug}
+                  onOpenDetail={setSelectedJob}
                 />
               ))}
             </ul>
           </div>
         )}
       </div>
+
+      <FixJobDetailModal
+        job={selectedJob}
+        onClose={() => setSelectedJob(null)}
+        onOpenBug={(planId) => {
+          setSelectedJob(null);
+          onOpenBug(planId);
+        }}
+      />
     </div>
   );
 }
