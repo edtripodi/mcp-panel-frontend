@@ -1,6 +1,7 @@
+import { ArrowRight, Sparkles, UserCog } from "lucide-react";
 import { Fragment } from "react";
 import {
-  planPriorityLabel, planStatusLabel,
+  planKindLabel, planPriorityLabel, planStatusLabel,
 } from "../api/labels";
 import {
   tryParseBotPayload, type BotEventMetadata,
@@ -85,6 +86,9 @@ export function PlanEventPayload({
       </div>
     );
   }
+  if (kind === "reclassified" || kind === "reclassify" || kind === "kind_changed") {
+    return <ReclassifyBlock payload={payload} />;
+  }
   if (kind === "status_changed") {
     return (
       <FromToInline
@@ -166,13 +170,18 @@ export function PlanEventPayload({
     const body = asString(payload.body_md)
       ?? asString(payload.summary_md)
       ?? asString(payload.text);
-    if (body) {
+    const reclassifyTo = readReclassifyKind(payload, "to");
+    const reclassifyFrom = readReclassifyKind(payload, "from");
+    if (body || reclassifyTo) {
       return (
-        <div className="bg-secondary-50 border border-secondary-200 rounded p-3 mt-2">
-          <p className="text-xs font-semibold text-secondary-700 uppercase mb-1">
+        <div className="bg-secondary-50 border border-secondary-200 rounded p-3 mt-2 space-y-2">
+          <p className="text-xs font-semibold text-secondary-700 uppercase">
             Análisis IA
           </p>
-          <MarkdownView source={body} />
+          {body && <MarkdownView source={body} />}
+          {reclassifyTo && (
+            <ReclassifyInlineNote from={reclassifyFrom} to={reclassifyTo} />
+          )}
         </div>
       );
     }
@@ -206,6 +215,87 @@ function FromToInline({ from, to, formatter, asCode = true }: FromToInlineProps)
 
 function asString(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v : null;
+}
+
+// ---- Reclassify (dedicated + triage_ai sub-note) ---------------------
+
+const RECLASSIFY_FROM_KEYS = ["from_kind", "from", "old_kind", "previous_kind"];
+const RECLASSIFY_TO_KEYS = ["to_kind", "to", "new_kind", "next_kind"];
+
+function readReclassifyKind(
+  payload: Record<string, unknown>,
+  side: "from" | "to",
+): string | null {
+  const keys = side === "from" ? RECLASSIFY_FROM_KEYS : RECLASSIFY_TO_KEYS;
+  for (const k of keys) {
+    const v = payload[k];
+    if (typeof v === "string" && v.length > 0) return v;
+  }
+  return null;
+}
+
+/** Renderer dedicado para los kinds `reclassified`/`reclassify`/`kind_changed`.
+ *  El render para `triage_ai` con reclassify info usa `ReclassifyInlineNote`
+ *  como sub-bloque dentro del bloque "Análisis IA". */
+function ReclassifyBlock({
+  payload,
+}: { payload: Record<string, unknown> }) {
+  const from = readReclassifyKind(payload, "from");
+  const to = readReclassifyKind(payload, "to");
+  const reason = asString(payload.reason_md) ?? asString(payload.reason);
+  const triggeredBy = asString(payload.actor_kind) ?? asString(payload.source);
+  const Icon = triggeredBy === "triage_ai" ? Sparkles : UserCog;
+
+  if (!from && !to && !reason) return null;
+
+  return (
+    <div className="bg-secondary-50 border border-secondary-200 rounded p-3 mt-2 space-y-2">
+      <div className="flex items-center gap-2">
+        <Icon size={14} className="text-secondary-700 shrink-0" />
+        <p className="text-xs font-semibold text-secondary-700 uppercase">
+          {triggeredBy === "triage_ai" ? "Reclasificado por triage IA" : "Reclasificado"}
+        </p>
+      </div>
+      {(from || to) && (
+        <ReclassifyInlineNote from={from} to={to} compact={false} />
+      )}
+      {reason && <MarkdownView source={reason} />}
+    </div>
+  );
+}
+
+interface ReclassifyInlineNoteProps {
+  from: string | null;
+  to: string | null;
+  /** True dentro del bloque de Análisis IA (compact: una sola línea, sin
+   *  borde). False en el bloque dedicado (con borde, más prominente). */
+  compact?: boolean;
+}
+
+function ReclassifyInlineNote({
+  from, to, compact = true,
+}: ReclassifyInlineNoteProps) {
+  if (!from && !to) return null;
+  const wrap = (v: string) => (
+    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-secondary-100 text-secondary-700">
+      {planKindLabel(v)}
+    </span>
+  );
+  const content = (
+    <span className="inline-flex flex-wrap items-center gap-1 text-xs text-secondary-700">
+      {from && wrap(from)}
+      {from && to && <ArrowRight size={12} className="text-secondary-500" />}
+      {to && wrap(to)}
+    </span>
+  );
+  if (compact) {
+    return (
+      <p className="text-xs text-secondary-700">
+        <span className="font-medium">Tipo:</span> {content}
+      </p>
+    );
+  }
+  return content;
 }
 
 const NUM_FORMATTER = new Intl.NumberFormat("es-AR");

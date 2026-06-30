@@ -28,6 +28,9 @@ const EVENT_KIND_COLOR: Record<
   fixed: "success",
   reopened: "warning",
   triage_ai: "secondary",
+  reclassified: "secondary",
+  reclassify: "secondary",
+  kind_changed: "secondary",
   // Auto-fix bot pipeline kinds
   fix_job_queued: "default",
   autofix_claimed: "secondary",

@@ -2,15 +2,17 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Sparkles, UserCog } from "lucide-react";
 import { useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import {
   PLAN_KIND_LABELS, PLAN_PRIORITY_LABELS, PLAN_STATUS_LABELS,
   scopeTypeLabel,
 } from "../../../api/labels";
-import type { LocalDev, PlanFull } from "../../../api/types";
+import type { LocalDev, PlanEvent, PlanFull } from "../../../api/types";
 import { DevName } from "../../../components/DevName";
+import { derivePlanReclassify } from "../../../lib/derivePlanReclassify";
+import { formatDateTime } from "../utils/formatDateTime";
 import { formatDeadline } from "../utils/formatDeadline";
 import {
   KIND_COLOR, PRIORITY_COLOR, statusChipProps,
@@ -37,6 +39,27 @@ export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
     }
     return map;
   }, [devsList]);
+
+  // Camino A para mostrar el chip "Reportado como X" en el header: pedir
+  // events si el BE todavía no expone los campos derivados (FR #1484 al
+  // MCP). Cuando el FR entregue, `plan.original_kind`/`plan.reclassified`
+  // van a estar definidos y `enabled` se apaga — la utility ya prefiere
+  // los campos del plan sobre la derivación desde events. Compartimos la
+  // query key con `PlanEventsTab` para que el fetch se cachee.
+  const caminoBReady = plan.original_kind !== undefined
+    && plan.reclassified !== undefined;
+  const { data: eventsForReclassify } = useQuery({
+    queryKey: ["getListarPlanEvents", plan.id],
+    queryFn: async () => (
+      await mcp.get<PlanEvent[]>(`/api/management/plans/${plan.id}/events`)
+    ).data,
+    enabled: !caminoBReady,
+    staleTime: 60 * 1000,
+  });
+  const reclassify = useMemo(
+    () => derivePlanReclassify(eventsForReclassify, plan),
+    [eventsForReclassify, plan],
+  );
 
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const handleCopyId = async () => {
@@ -100,6 +123,12 @@ export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
           <Chip size="sm" variant="bordered" color="default">
             sub-plan de #{plan.parent_plan_id}
           </Chip>
+        )}
+        {reclassify.reclassified && (
+          <ReclassifyChip
+            summary={reclassify}
+            devsById={devsById}
+          />
         )}
         {plan.sprint_id != null && (
           <Chip size="sm" variant="flat" color="secondary">
@@ -171,6 +200,63 @@ function Field({
       <dd className="flex flex-wrap items-center gap-1 text-default-700">
         {children}
       </dd>
+    </div>
+  );
+}
+
+interface ReclassifyChipProps {
+  summary: ReturnType<typeof derivePlanReclassify>;
+  devsById: Map<number, LocalDev>;
+}
+
+function ReclassifyChip({ summary, devsById }: ReclassifyChipProps) {
+  const originalLabel = PLAN_KIND_LABELS[summary.originalKind]
+    ?? summary.originalKind;
+  const Icon = summary.last?.actorKind === "triage_ai" ? Sparkles : UserCog;
+
+  return (
+    <Tooltip content={<ReclassifyTooltipBody summary={summary} devsById={devsById} />}>
+      <Chip
+        size="sm"
+        variant="bordered"
+        color="secondary"
+        startContent={<Icon size={12} />}
+      >
+        Reportado como {originalLabel}
+      </Chip>
+    </Tooltip>
+  );
+}
+
+function ReclassifyTooltipBody({
+  summary, devsById,
+}: ReclassifyChipProps) {
+  const last = summary.last;
+  if (!last) {
+    return (
+      <div className="text-xs max-w-xs">
+        <p className="text-default-700">
+          El plan fue reclasificado en algún punto. El evento puntual no
+          quedó documentado — revisá la tab Eventos para el detalle.
+        </p>
+      </div>
+    );
+  }
+  const actor: React.ReactNode = last.actorKind === "triage_ai"
+    ? <span className="text-secondary-700">Triage IA</span>
+    : last.actorDevId != null
+      ? <DevName devId={last.actorDevId} devsById={devsById} />
+      : <span className="text-default-500">Actor desconocido</span>;
+  return (
+    <div className="text-xs max-w-xs space-y-1">
+      <p>
+        <span className="text-default-500">Reclasificado el </span>
+        <span className="text-default-700">{formatDateTime(last.at)}</span>
+      </p>
+      <p>
+        <span className="text-default-500">Por </span>
+        {actor}
+      </p>
     </div>
   );
 }

@@ -313,6 +313,24 @@ export interface PlanLite {
 export interface PlanFull extends PlanLite {
   body_md: string;
   children: PlanLite[];
+  // Lineage de reclassify — todos opcionales hasta que el BE entregue el
+  // FR #1484 al MCP ("Exponer original_kind y reclassify metadata en GET
+  // /plans y /plans/{id}"). Mientras tanto se derivan FE-side desde
+  // `GET /plans/{id}/events` (ver `lib/derivePlanReclassify.ts`). Cuando
+  // el BE los devuelva, la utility los prefiere automáticamente y el
+  // header drop-ea el fetch de events.
+  /** PlanKind del evento `created` del audit log. */
+  original_kind?: PlanKind;
+  /** `original_kind !== kind`. */
+  reclassified?: boolean;
+  last_reclassify?: {
+    at: string;
+    from_kind: PlanKind;
+    to_kind: PlanKind;
+    /** Null cuando reclasificó el triage IA del auto-fixer. */
+    actor_dev_id: number | null;
+    actor_kind: "human" | "triage_ai";
+  } | null;
 }
 
 /** Evento del audit log de un plan — `GET /plans/{id}/events`.
