@@ -5,11 +5,9 @@ import { PlanActions } from "./PlanActions";
 import { PlanAssignForm } from "./PlanAssignForm";
 import { FeatureRequestCreateForm } from "./FeatureRequestCreateForm";
 import { PlanClaimOtherForm } from "./PlanClaimOtherForm";
-import { PlanCloseForm } from "./PlanCloseForm";
 import { PlanCreateForm } from "./PlanCreateForm";
 import { PlanDetail } from "./PlanDetail";
 import { PlanLinkSprintForm } from "./PlanLinkSprintForm";
-import { PlanLogProgressForm } from "./PlanLogProgressForm";
 import { PlanReclassifyForm } from "./PlanReclassifyForm";
 import { PlanReportBugForm } from "./PlanReportBugForm";
 import { PlanSetFixedForm } from "./PlanSetFixedForm";
@@ -91,18 +89,6 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
         )}
         {view?.kind === "report_bug" && (
           <PlanReportBugForm onClose={onClose} />
-        )}
-        {view?.kind === "close" && (
-          <PlanCloseForm
-            plan={view.plan}
-            onClose={closeToDetail(view.plan.id)}
-          />
-        )}
-        {view?.kind === "log_progress" && (
-          <PlanLogProgressForm
-            plan={view.plan}
-            onClose={closeToDetail(view.plan.id)}
-          />
         )}
         {view?.kind === "update" && (
           <PlanUpdateForm

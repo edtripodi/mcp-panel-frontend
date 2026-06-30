@@ -8,8 +8,6 @@ export type PlansModalView =
   | { kind: "create" }
   | { kind: "create_feature_request" }
   | { kind: "report_bug" }
-  | { kind: "close"; plan: PlanFull }
-  | { kind: "log_progress"; plan: PlanFull }
   | { kind: "update"; plan: PlanFull }
   | { kind: "assign"; plan: PlanFull }
   | { kind: "claim_other"; plan: PlanFull }

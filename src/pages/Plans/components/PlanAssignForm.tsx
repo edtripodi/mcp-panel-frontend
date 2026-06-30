@@ -2,9 +2,11 @@ import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
 import { useMemo, useState } from "react";
+import { UserCheck } from "lucide-react";
 import type { PlanFull } from "../../../api/types";
 import { ClaudeCodeCommandPreview } from "../../../components/ClaudeCodeCommandPreview";
 import { SelectAssignee } from "../../../components/SelectAssignee";
+import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { formatToolCall } from "../../../lib/formatToolCall";
 
 type AssignTarget = "dev" | "team";
@@ -27,9 +29,25 @@ export interface PlanAssignFormProps {
 }
 
 export function PlanAssignForm({ plan, onClose }: PlanAssignFormProps) {
+  const { me } = useWorkspace();
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const setField = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setForm((prev) => ({ ...prev, [k]: v }));
+
+  const myEmail = me.email ?? "";
+  // El plan ya está asignado al caller — el quick-action "Asignarme a mí"
+  // dejaría de tener sentido (sería un no-op). Lo ocultamos.
+  const alreadyMine =
+    !!myEmail && (plan.assignee?.email === myEmail);
+  const canSelfAssign = !!myEmail && !alreadyMine;
+
+  const handleAssignToSelf = () => {
+    setForm({
+      target: "dev",
+      assigned_dev_email: myEmail,
+      assigned_team_role_slug: "",
+    });
+  };
 
   const command = useMemo(() => {
     const args: Record<string, unknown> = { plan_id: plan.id };
@@ -50,11 +68,28 @@ export function PlanAssignForm({ plan, onClose }: PlanAssignFormProps) {
         <p className="text-xs text-default-500 mt-1">
           Armá el comando <code>assign_task</code> y pegalo en Claude Code.
           Asignar a un dev requiere capability <code>assign_to_others</code>;
-          al team es libre.
+          asignarte a vos mismo o al team es libre.
         </p>
       </header>
 
       <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
+        {canSelfAssign && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="flat"
+              color="primary"
+              startContent={<UserCheck size={14} />}
+              onPress={handleAssignToSelf}
+            >
+              Asignarme a mí
+            </Button>
+            <span className="text-xs text-default-500">
+              Atajo del flujo de Claim: setea el target en tu email.
+            </span>
+          </div>
+        )}
+
         <Select
           size="sm"
           variant="bordered"

@@ -1,7 +1,9 @@
 import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
 import { Tooltip } from "@heroui/tooltip";
-import { Search, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { SearchModeSelector } from "../../../components/SearchModeSelector";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import {
   hasActiveFilters, type NotesFilters,
@@ -15,61 +17,87 @@ export interface NotesFiltersProps {
 
 const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican";
 
-/** Filtros de Notas. Más simples que Plans: ID (#1409), búsqueda +
- *  prioridad + reset. Cuando hay `id` activo, el resto queda bloqueado
- *  con Tooltip explicativo. Grid 4/8/12 (CLAUDE.md regla 22). */
+/** Filtros de Notas. Búsqueda unificada con selector ID/Contenido (paridad
+ *  con /plans) + prioridad + reset. Cuando hay `id` activo, el resto queda
+ *  bloqueado con Tooltip explicativo. Grid 4/8/12 (CLAUDE.md regla 22). */
 export function NotesFilters({
   filters, onPatch, onReset,
 }: NotesFiltersProps) {
   const showReset = hasActiveFilters(filters);
   const idLocked = filters.id !== "";
 
+  // Modo del input combinado: ID (salto directo, numérico) o Contenido
+  // (búsqueda full-text del body). Default 'id' — paridad con /plans, el
+  // panel se usa principalmente con deep-links a notas puntuales. Se
+  // reconcilia con la URL: si entra un `q` sin `id`, forzamos el modo a 'q'.
+  const [searchMode, setSearchMode] = useState<"id" | "q">(
+    filters.q && !filters.id ? "q" : "id",
+  );
+  useEffect(() => {
+    if (filters.id && searchMode !== "id") setSearchMode("id");
+    else if (filters.q && !filters.id && searchMode !== "q") setSearchMode("q");
+  }, [filters.id, filters.q, searchMode]);
+
+  const handleChangeMode = (mode: "id" | "q") => {
+    if (mode === searchMode) return;
+    setSearchMode(mode);
+    // Cambiar de modo limpia ambos campos: el valor previo no aplica al
+    // nuevo criterio (un ID numérico no tiene sentido como búsqueda por
+    // contenido y viceversa).
+    onPatch({ id: "", q: "" });
+  };
+
+  const searchValue = searchMode === "id" ? filters.id : filters.q;
+  const hasSearchValue = searchValue !== "";
+  const handleChangeSearch = (v: string) => {
+    if (searchMode === "id") onPatch({ id: v.replace(/\D/g, ""), q: "" });
+    else onPatch({ q: v, id: "" });
+  };
+  const handleClearSearch = () => onPatch({ id: "", q: "" });
+
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
-      <div className="col-span-2 md:col-span-2 xl:col-span-2">
+      {/* Búsqueda combinada — selector de criterio (ID / Contenido) en
+          startContent + un único input. Cuando el modo es ID, el campo se
+          comporta como salto directo y bloquea el resto de los filtros via
+          idLocked. */}
+      <div className="col-span-4 md:col-span-4 xl:col-span-7">
         <Input
           size="sm"
           variant="bordered"
           label=""
           startContent={
-            <span className="text-default-500 text-sm select-none">#</span>
+            <SearchModeSelector
+              value={searchMode}
+              onChange={handleChangeMode}
+              labels={{ id: "ID", q: "Contenido" }}
+            />
           }
-          endContent={idLocked ? (
+          endContent={hasSearchValue ? (
             <button
               type="button"
-              aria-label="Limpiar filtro de ID"
-              onClick={() => onPatch({ id: "" })}
+              aria-label="Limpiar búsqueda"
+              onClick={handleClearSearch}
               className="text-default-400 hover:text-foreground"
             >
               <X size={14} />
             </button>
           ) : undefined}
-          value={filters.id}
-          onValueChange={(v) => onPatch({ id: v.replace(/\D/g, "") })}
-          placeholder="ID"
-          inputMode="numeric"
-          aria-label="Salto directo por ID de nota"
+          value={searchValue}
+          onValueChange={handleChangeSearch}
+          placeholder={searchMode === "id"
+            ? "ID exacto (ej. 1409)"
+            : "Buscar notas por contenido"}
+          inputMode={searchMode === "id" ? "numeric" : "text"}
+          aria-label={searchMode === "id"
+            ? "Salto directo por ID de nota"
+            : "Buscar notas por contenido"}
           color={idLocked ? "primary" : "default"}
         />
       </div>
 
       <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
-        <div className="col-span-2 md:col-span-3 xl:col-span-5">
-          <Input
-            size="sm"
-            variant="bordered"
-            startContent={<Search size={14} className="text-default-400" />}
-            placeholder="Buscar por contenido"
-            value={filters.q}
-            onValueChange={(v) => onPatch({ q: v })}
-            aria-label="Buscar notas por contenido"
-            isDisabled={idLocked}
-          />
-        </div>
-      </Tooltip>
-
-      <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
-        <div className="col-span-4 md:col-span-2 xl:col-span-3">
+        <div className="col-span-4 md:col-span-3 xl:col-span-3">
           <SelectPrioridad
             value={filters.priority}
             onChange={(p) => onPatch({ priority: p })}

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { Note } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { CopyButton } from "../../../components/CopyButton";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { NoteDetailHeader } from "./NoteDetailHeader";
 
@@ -65,9 +66,18 @@ export function NoteDetail({ noteId, footerSlot }: NoteDetailProps) {
       </div>
 
       <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6">
-        <div className="min-h-full">
+        <div className="min-h-full space-y-3">
           {data.body_md.trim() ? (
-            <MarkdownView source={data.body_md} />
+            <>
+              <div className="flex justify-end">
+                <CopyButton
+                  text={data.body_md}
+                  label="Copiar body"
+                  tooltip="Copiar el body markdown de la nota al portapapeles"
+                />
+              </div>
+              <MarkdownView source={data.body_md} />
+            </>
           ) : (
             <p className="text-default-500">
               Esta nota no tiene contenido.

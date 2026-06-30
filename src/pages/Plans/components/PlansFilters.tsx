@@ -11,7 +11,8 @@ import {
   type DateValue, getLocalTimeZone, parseDate,
 } from "@internationalized/date";
 import { useEffect, useState } from "react";
-import { ChevronDown, Download, Filter, X } from "lucide-react";
+import { Download, Filter, X } from "lucide-react";
+import { SearchModeSelector } from "../../../components/SearchModeSelector";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import { SelectScope } from "../../../components/SelectScope";
@@ -89,11 +90,11 @@ export function PlansFilters({
   const idLocked = filters.id !== "";
 
   // Modo del input combinado: ID (salto directo, numérico) o Título (búsqueda
-  // por texto). Se reconcilia con la URL: si vuelve un `id` desde fuera (link
-  // copiado, browser back) forzamos el modo a 'id'; si hay `q` y no hay id,
-  // forzamos 'q'. Default 'q' (búsqueda por título es lo más usado).
+  // por texto). Default 'id' — el panel se usa principalmente con deep-links
+  // a planes puntuales. Se reconcilia con la URL: si entra un `q` desde
+  // fuera (link copiado, browser back) sin `id`, forzamos el modo a 'q'.
   const [searchMode, setSearchMode] = useState<"id" | "q">(
-    filters.id ? "id" : "q",
+    filters.q && !filters.id ? "q" : "id",
   );
   useEffect(() => {
     if (filters.id && searchMode !== "id") setSearchMode("id");
@@ -128,7 +129,11 @@ export function PlansFilters({
           variant="bordered"
           label=""
           startContent={
-            <SearchModeSelector value={searchMode} onChange={handleChangeMode} />
+            <SearchModeSelector
+              value={searchMode}
+              onChange={handleChangeMode}
+              labels={{ id: "ID", q: "Título" }}
+            />
           }
           endContent={hasSearchValue ? (
             <button
@@ -240,62 +245,6 @@ export function PlansFilters({
         )}
       </div>
     </div>
-  );
-}
-
-// ---- Selector de criterio de búsqueda (ID / Título) ----------------
-
-const SEARCH_MODE_LABELS: Record<"id" | "q", string> = {
-  id: "ID",
-  q: "Título",
-};
-
-/** Botón compacto + Popover para elegir el criterio del input de búsqueda.
- *  Va dentro del `startContent` del Input combinado. */
-function SearchModeSelector({
-  value,
-  onChange,
-}: {
-  value: "id" | "q";
-  onChange: (next: "id" | "q") => void;
-}) {
-  return (
-    <Popover placement="bottom-start">
-      <PopoverTrigger>
-        <button
-          type="button"
-          aria-label={`Criterio de búsqueda: ${SEARCH_MODE_LABELS[value]}`}
-          className="flex items-center gap-1 -ml-1 pr-2 pl-1 py-0.5 rounded text-default-600 hover:bg-default-100 transition text-sm border-r border-divider"
-        >
-          <span className="font-medium">{SEARCH_MODE_LABELS[value]}</span>
-          <ChevronDown size={12} />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="p-1 min-w-[8rem]">
-        <ul className="flex flex-col" role="listbox">
-          {(["id", "q"] as const).map((mode) => {
-            const selected = value === mode;
-            return (
-              <li key={mode} role="option" aria-selected={selected}>
-                <button
-                  type="button"
-                  onClick={() => onChange(mode)}
-                  className={
-                    "w-full text-left px-3 py-1.5 text-sm rounded transition " + (
-                      selected
-                        ? "bg-primary-50 text-primary font-medium"
-                        : "hover:bg-default-100 text-foreground"
-                    )
-                  }
-                >
-                  {SEARCH_MODE_LABELS[mode]}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </PopoverContent>
-    </Popover>
   );
 }
 
