@@ -7,6 +7,12 @@ import {
 // URL ⇄ NotesFilters. Patrón idéntico al de Plans: cada filter en su default
 // se omite, view default (active) no va en URL.
 
+function readPositiveInt(raw: string | null): string {
+  if (!raw) return "";
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? String(n) : "";
+}
+
 export function filtersFromUrl(sp: URLSearchParams): NotesFilters {
   const rawView = sp.get("view") ?? "";
   const rawPriority = sp.get("priority") ?? "";
@@ -14,6 +20,7 @@ export function filtersFromUrl(sp: URLSearchParams): NotesFilters {
 
   return {
     view,
+    id: readPositiveInt(sp.get("id")),
     priority: PLAN_PRIORITY_VALUES.includes(rawPriority as PlanPriority)
       ? (rawPriority as PlanPriority) : "",
     target_dev_id: sp.get("target_dev_id") ?? "",
@@ -24,22 +31,25 @@ export function filtersFromUrl(sp: URLSearchParams): NotesFilters {
 export function filtersToUrl(f: NotesFilters): URLSearchParams {
   const sp = new URLSearchParams();
   if (f.view === "archived") sp.set("view", "archived");
+  if (f.id) sp.set("id", f.id);
   if (f.priority) sp.set("priority", f.priority);
   if (f.target_dev_id) sp.set("target_dev_id", f.target_dev_id);
   if (f.q) sp.set("q", f.q);
   return sp;
 }
 
-/** Args para `GET /api/management/notes`. El endpoint solo acepta
- *  `status` + `target_dev_id` — `priority` y `q` se aplican client-side
- *  porque el backend los ignora silenciosamente (CLAUDE.md regla 23:
- *  autorizado por ausencia de param server-side). */
+/** Args para `GET /api/management/notes`. El endpoint acepta `status`,
+ *  `target_dev_id` y `id` (confirmado empíricamente 2026-06-30, bug
+ *  #1468 abierto contra el doc stale). `priority` y `q` se aplican
+ *  client-side porque el backend los ignora silenciosamente
+ *  (CLAUDE.md regla 23: autorizado por ausencia de param server-side). */
 export function filtersToServerParams(
   f: NotesFilters,
 ): Record<string, string | number> {
   const params: Record<string, string | number> = {
     status: viewToStatus(f.view),
   };
+  if (f.id) params.id = Number(f.id);
   if (f.target_dev_id) params.target_dev_id = Number(f.target_dev_id);
   return params;
 }

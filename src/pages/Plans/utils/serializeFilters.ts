@@ -44,6 +44,7 @@ export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
 
   return {
     view,
+    id: readPositiveInt(sp.get("id")),
     status: PLAN_STATUS_VALUES.includes(rawStatus as PlanStatus)
       ? (rawStatus as PlanStatus) : "",
     kinds: rawKinds.filter((k) => PLAN_KIND_VALUES.includes(k)),
@@ -73,6 +74,7 @@ export function filtersToUrl(f: PlansFilters): URLSearchParams {
   if (f.view !== "all") {
     sp.set("view", f.view);
   }
+  if (f.id) sp.set("id", f.id);
   if (f.status) sp.set("status", f.status);
   if (f.kinds.length > 0) sp.set("kinds", f.kinds.join(","));
   if (f.priority) sp.set("priority", f.priority);
@@ -96,23 +98,36 @@ export function filtersToUrl(f: PlansFilters): URLSearchParams {
 /** Construye los params para `GET /api/management/plans`. Solo los campos
  *  que el backend soporta — `q` se aplica client-side.
  *
- *  Contrato confirmado vía `get_endpoint_context(1430)`:
- *  - `kind_in` y `team_role_slugs` van como CSV (`?kind_in=bug,task`), NO
- *    como repeated keys (axios serializaría arrays con `?k=a&k=b`).
+ *  Contrato confirmado empíricamente 2026-06-30 (sprint-39-track5):
+ *  - **Paginación offset-based**: `?page=N&page_size=N`. Cap a 200,
+ *    default 50. Respuesta `{items, page, page_size, total, total_pages,
+ *    has_more}` (cursor-based legacy quedó deprecado).
+ *  - **Filtro `id`** (#1409): `?id=N` salta al item puntual; el resto de
+ *    los filtros queda sobre-escrito por la búsqueda. Valor inválido →
+ *    0 items.
+ *  - `kind_in` y `team_role_slugs` van como CSV (`?kind_in=bug,task`),
+ *    NO como repeated keys.
  *  - Valores inválidos se ignoran silenciosamente; no devuelve error.
- *  - `limit` clamped a 200 (default 50).
  *
  *  `kindsOverride` (opcional): si se provee, reemplaza por completo a
  *  `f.kinds` al armar `kind_in`. Lo usan /plans (para excluir bugs según
  *  view) y /bugs (para fijar `['bug']`). */
 export function filtersToServerParams(
   f: PlansFilters,
-  extras: { limit: number; cursor?: string; kindsOverride?: PlanKind[] },
+  extras: {
+    page: number;
+    page_size: number;
+    kindsOverride?: PlanKind[];
+  },
 ): Record<string, string | number | boolean> {
   const params: Record<string, string | number | boolean> = {
-    limit: extras.limit,
+    page: extras.page,
+    page_size: extras.page_size,
   };
-  if (extras.cursor) params.cursor = extras.cursor;
+  // Cuando hay ID exacto, el server lo aplica directo (#1409). El resto
+  // de los filtros se manda igual para que el usuario "vea" al menos el
+  // estado del input — pero el BE ignora todo lo demás cuando hay id.
+  if (f.id) params.id = Number(f.id);
   if (f.status) params.status = f.status;
   const effectiveKinds = extras.kindsOverride ?? f.kinds;
   if (effectiveKinds.length > 0) params.kind_in = effectiveKinds.join(",");

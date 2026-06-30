@@ -1,24 +1,51 @@
 import type { PlanLite } from "../../../api/types";
 
-/** El endpoint `GET /api/management/plans` devuelve `{ items, next_cursor }`
- *  con cursor-based pagination. Aceptamos también `results` por compat y array
- *  crudo por defensa, normalizando a un único shape. */
-
+/** Shape canónico tras migración a paginación offset (#1421 / sprint-39).
+ *  `GET /api/management/plans` devuelve:
+ *  `{ items, page, page_size, total, total_pages, has_more }`. */
 export interface PlansPage {
   items: PlanLite[];
-  next_cursor: string | null;
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+  has_more: boolean;
 }
 
 type RawPlansPage =
   | PlanLite[]
-  | { items?: PlanLite[]; results?: PlanLite[]; next_cursor?: string | null };
+  | {
+    items?: PlanLite[];
+    results?: PlanLite[];
+    page?: number;
+    page_size?: number;
+    total?: number;
+    total_pages?: number;
+    has_more?: boolean;
+    /** Fallback defensivo: BE legacy / endpoints fuera de /plans que
+     *  todavía no migraron. Lo aceptamos para no romper aunque hoy /plans
+     *  no lo devuelve. */
+    next_cursor?: string | null;
+  };
 
 export function normalizePlansResponse(raw: RawPlansPage): PlansPage {
   if (Array.isArray(raw)) {
-    return { items: raw, next_cursor: null };
+    return {
+      items: raw,
+      page: 1,
+      page_size: raw.length,
+      total: raw.length,
+      total_pages: 1,
+      has_more: false,
+    };
   }
+  const items = raw.items ?? raw.results ?? [];
   return {
-    items: raw.items ?? raw.results ?? [],
-    next_cursor: raw.next_cursor ?? null,
+    items,
+    page: raw.page ?? 1,
+    page_size: raw.page_size ?? items.length,
+    total: raw.total ?? items.length,
+    total_pages: raw.total_pages ?? 1,
+    has_more: raw.has_more ?? false,
   };
 }

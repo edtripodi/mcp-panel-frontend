@@ -28,6 +28,10 @@ export const FINALIZED_STATUSES: ReadonlySet<PlanStatus> = new Set<PlanStatus>([
 export interface PlansFilters {
   /** Segmented control: activos vs finalizados. */
   view: PlansView;
+  /** Salto directo a un ítem puntual (#1409). String para roundtrip URL
+   *  + validación numérica. Si está seteado, el resto de los filtros se
+   *  bloquea visualmente (la búsqueda por ID es exacta). */
+  id: string;
   /** Single-value server-side. Si "" no filtra. */
   status: PlanStatus | "";
   /** Multi server-side vía `kind_in`. Vacío = sin filtro. */
@@ -63,6 +67,7 @@ export interface PlansFilters {
 
 export const EMPTY_FILTERS: PlansFilters = {
   view: "all",
+  id: "",
   status: "",
   kinds: [],
   priority: "",
@@ -85,6 +90,7 @@ export const EMPTY_FILTERS: PlansFilters = {
 /** True si al menos un filtro está aplicado. Útil para mostrar botón "limpiar". */
 export function hasActiveFilters(f: PlansFilters): boolean {
   return (
+    f.id !== "" ||
     f.status !== "" ||
     f.kinds.length > 0 ||
     f.priority !== "" ||

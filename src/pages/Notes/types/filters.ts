@@ -6,6 +6,9 @@ export type NotesView = "active" | "archived";
 
 export interface NotesFilters {
   view: NotesView;
+  /** Salto directo a una nota puntual (#1409, paridad con /plans). Si
+   *  está seteado, el resto de los filtros queda bloqueado. */
+  id: string;
   /** Single-value server-side. Null/empty = sin filtro. */
   priority: PlanPriority | "";
   /** Target dev (admin/manage_devs only). Vacío = self. */
@@ -16,6 +19,7 @@ export interface NotesFilters {
 
 export const EMPTY_FILTERS: NotesFilters = {
   view: "active",
+  id: "",
   priority: "",
   target_dev_id: "",
   q: "",
@@ -23,7 +27,8 @@ export const EMPTY_FILTERS: NotesFilters = {
 
 /** True si al menos un filtro está aplicado (sin contar view, que es modo). */
 export function hasActiveFilters(f: NotesFilters): boolean {
-  return f.priority !== "" || f.target_dev_id !== "" || f.q !== "";
+  return f.id !== "" || f.priority !== "" || f.target_dev_id !== ""
+    || f.q !== "";
 }
 
 /** Status que corresponde a cada view (para mandar al backend). */

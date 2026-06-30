@@ -102,7 +102,12 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
   if (filtered.length === 0) {
     return (
       <p className="text-default-500 mt-2">
-        {filters.view === "archived"
+        {filters.id ? (
+          <>
+            No existe la nota <code>#{filters.id}</code> o no tenés permisos
+            para verla.
+          </>
+        ) : filters.view === "archived"
           ? "No tenés notas archivadas que matcheen estos filtros."
           : "No tenés notas activas. Creá una con el botón \"Crear nota\"."}
       </p>

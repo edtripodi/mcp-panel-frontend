@@ -74,9 +74,19 @@ export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
         <Chip size="sm" variant="flat" color={KIND_COLOR[plan.kind]}>
           {PLAN_KIND_LABELS[plan.kind] ?? plan.kind}
         </Chip>
-        <Chip size="sm" {...statusChipProps(plan.status)}>
-          {PLAN_STATUS_LABELS[plan.status] ?? plan.status}
-        </Chip>
+        {plan.status === "triaging" ? (
+          <Tooltip content="El bot/team todavía no clasificó este reporte. Vos como autor mantenés visibilidad sobre el plan en cualquier status (#1421).">
+            <div>
+              <Chip size="sm" {...statusChipProps(plan.status)}>
+                {PLAN_STATUS_LABELS[plan.status] ?? plan.status}
+              </Chip>
+            </div>
+          </Tooltip>
+        ) : (
+          <Chip size="sm" {...statusChipProps(plan.status)}>
+            {PLAN_STATUS_LABELS[plan.status] ?? plan.status}
+          </Chip>
+        )}
         {plan.priority ? (
           <Chip size="sm" variant="bordered" color={PRIORITY_COLOR[plan.priority]}>
             {PLAN_PRIORITY_LABELS[plan.priority]}

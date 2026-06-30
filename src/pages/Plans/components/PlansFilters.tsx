@@ -75,53 +75,96 @@ function countAdvancedActive(f: PlansFilters, includeKind: boolean): number {
   return n;
 }
 
-/** Barra de filtros: basic (input + switches) siempre visible; advanced
- *  (status / kind / scope / assignee) en popover. Grid 4/8/12 (regla 22). */
+const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican";
+
+/** Barra de filtros: ID (#1409), búsqueda por título, switches básicos +
+ *  popover de avanzados. Cuando hay `id` activo, todo lo demás queda
+ *  bloqueado visualmente con Tooltip explicativo. Grid 4/8/12 (regla 22). */
 export function PlansFilters({
   filters, onPatch, onReset, showKindFilter = true,
 }: PlansFiltersProps) {
   const advancedCount = countAdvancedActive(filters, showKindFilter);
   const showReset = hasActiveFilters(filters);
+  const idLocked = filters.id !== "";
 
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
-      {/* Búsqueda — basic */}
-      <div className="col-span-4 md:col-span-4 xl:col-span-5">
+      {/* ID exacto (#1409) — salto directo al ítem. */}
+      <div className="col-span-2 md:col-span-2 xl:col-span-2">
         <Input
           size="sm"
           variant="bordered"
           label=""
-          startContent={<Search size={14} className="text-default-400" />}
-          value={filters.q}
-          onValueChange={(v) => onPatch({ q: v })}
-          placeholder="Buscar planes por título"
-          aria-label="Buscar planes por título"
+          startContent={
+            <span className="text-default-500 text-sm select-none">#</span>
+          }
+          endContent={idLocked ? (
+            <button
+              type="button"
+              aria-label="Limpiar filtro de ID"
+              onClick={() => onPatch({ id: "" })}
+              className="text-default-400 hover:text-foreground"
+            >
+              <X size={14} />
+            </button>
+          ) : undefined}
+          value={filters.id}
+          onValueChange={(v) => onPatch({ id: v.replace(/\D/g, "") })}
+          placeholder="ID"
+          inputMode="numeric"
+          aria-label="Salto directo por ID de plan"
+          color={idLocked ? "primary" : "default"}
         />
       </div>
+
+      {/* Búsqueda por título — bloqueada cuando hay ID. */}
+      <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
+        <div className="col-span-2 md:col-span-2 xl:col-span-3">
+          <Input
+            size="sm"
+            variant="bordered"
+            label=""
+            startContent={<Search size={14} className="text-default-400" />}
+            value={filters.q}
+            onValueChange={(v) => onPatch({ q: v })}
+            placeholder="Buscar planes por título"
+            aria-label="Buscar planes por título"
+            isDisabled={idLocked}
+          />
+        </div>
+      </Tooltip>
 
       {/* Switches — basic. El "Mine only" se oculta en mis-urgentes/mis-vencidos
           porque esas views ya implican mine semantics (toggle visible confundía:
           ON/OFF no cambiaba el resultado). */}
       <div className="col-span-4 md:col-span-4 xl:col-span-4 flex flex-wrap items-center gap-4">
         {filters.view !== "mine_urgent" && filters.view !== "mine_overdue" && (
-          <Tooltip content="Sólo plans donde soy author o assignee">
+          <Tooltip
+            content={idLocked ? LOCK_TOOLTIP
+              : "Sólo plans donde soy author o assignee"}
+          >
             <div>
               <Switch
                 size="sm"
                 isSelected={filters.mine_only}
                 onValueChange={(v) => onPatch({ mine_only: v })}
+                isDisabled={idLocked}
               >
                 <span className="text-xs">Mine only</span>
               </Switch>
             </div>
           </Tooltip>
         )}
-        <Tooltip content="Excluye sub-plans (parent_plan_id != null)">
+        <Tooltip
+          content={idLocked ? LOCK_TOOLTIP
+            : "Excluye sub-plans (parent_plan_id != null)"}
+        >
           <div>
             <Switch
               size="sm"
               isSelected={filters.only_top_level}
               onValueChange={(v) => onPatch({ only_top_level: v })}
+              isDisabled={idLocked}
             >
               <span className="text-xs">Top-level only</span>
             </Switch>
@@ -131,32 +174,37 @@ export function PlansFilters({
 
       {/* Botón avanzado + export + limpiar */}
       <div className="col-span-4 md:col-span-8 xl:col-span-3 flex flex-wrap items-center justify-end gap-2">
-        <Popover placement="bottom-end" backdrop="opaque">
-          <PopoverTrigger>
-            <Button
-              size="sm"
-              variant="flat"
-              color={advancedCount > 0 ? "primary" : "default"}
-              startContent={<Filter size={14} />}
-              endContent={
-                advancedCount > 0 ? (
-                  <Chip size="sm" variant="flat" color="primary">
-                    {advancedCount}
-                  </Chip>
-                ) : undefined
-              }
-            >
-              Filtros avanzados
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="p-4 w-[min(90vw,32rem)] max-h-[80vh] overflow-y-auto">
-            <AdvancedFiltersPanel
-              filters={filters}
-              onPatch={onPatch}
-              showKindFilter={showKindFilter}
-            />
-          </PopoverContent>
-        </Popover>
+        <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
+          <div>
+            <Popover placement="bottom-end" backdrop="opaque">
+              <PopoverTrigger>
+                <Button
+                  size="sm"
+                  variant="flat"
+                  color={advancedCount > 0 ? "primary" : "default"}
+                  startContent={<Filter size={14} />}
+                  endContent={
+                    advancedCount > 0 ? (
+                      <Chip size="sm" variant="flat" color="primary">
+                        {advancedCount}
+                      </Chip>
+                    ) : undefined
+                  }
+                  isDisabled={idLocked}
+                >
+                  Filtros avanzados
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="p-4 w-[min(90vw,32rem)] max-h-[80vh] overflow-y-auto">
+                <AdvancedFiltersPanel
+                  filters={filters}
+                  onPatch={onPatch}
+                  showKindFilter={showKindFilter}
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
+        </Tooltip>
 
         <ExportXlsxButton filters={filters} />
 
@@ -183,8 +231,9 @@ function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
     mutationFn: async () => {
       // El body acepta los mismos filtros que /plans para acotar el export.
       // Si el endpoint los ignora, el server hace dump completo (fine).
-      const { limit: _limit, cursor: _cursor, ...body } =
-        filtersToServerParams(filters, { limit: 0 });
+      // Saco page/page_size porque el export no pagina (es un dump).
+      const { page: _page, page_size: _page_size, ...body } =
+        filtersToServerParams(filters, { page: 1, page_size: 1 });
       return (
         await mcp.post<ProgressLogsReportResponse>(
           "/api/management/reports/progress-logs", body,
@@ -251,7 +300,7 @@ function AdvancedFiltersPanel({
           value={filters.kinds}
           onChange={(next) => onPatch({ kinds: next })}
           ariaLabel="Filtrar por tipo"
-          hiddenKinds={filters.view === "finalized" ? undefined : ["bug"]}
+          hiddenKinds={["bug", "directive", "feature_request"]}
         />
       )}
 

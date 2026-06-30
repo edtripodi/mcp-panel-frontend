@@ -1,4 +1,3 @@
-import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import {
@@ -6,7 +5,7 @@ import {
 } from "@heroui/table";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import {
@@ -14,6 +13,7 @@ import {
 } from "../../../api/labels";
 import type { LocalDev, PlanKind, PlanLite, PlanPriority } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { Pagination } from "../../../components/Pagination";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
@@ -23,9 +23,7 @@ import { FINALIZED_STATUSES, type PlansFilters } from "../types/filters";
 import { assigneeLabel } from "../utils/assigneeLabel";
 import { formatDateTime } from "../utils/formatDateTime";
 import { formatDeadline } from "../utils/formatDeadline";
-import {
-  normalizePlansResponse, type PlansPage,
-} from "../utils/normalizePlansResponse";
+import { normalizePlansResponse } from "../utils/normalizePlansResponse";
 import {
   KIND_COLOR, PRIORITY_COLOR, statusChipProps,
 } from "../utils/planChipColors";
@@ -187,14 +185,13 @@ export function PlansTable({
   const isMineOverdue = filters.view === "mine_overdue";
   const isMine = isMineUrgent || isMineOverdue;
 
-  // Cursor pagination ephemeral — solo aplica al branch REST (active/finalized/
-  // all). Los views mis-* piden un set único de MINE_LIMIT items y filtran/
-  // ordenan client-side, sin pasar por accumulated.
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
-  const [accumulated, setAccumulated] = useState<PlanLite[]>([]);
+  // Paginación offset-based (sprint-39 / BE migrado). Solo aplica al branch
+  // REST (active/finalized/all). Los views mis-* piden un set único de
+  // MINE_LIMIT items y filtran/ordenan client-side, sin pasar por page.
+  const [page, setPage] = useState<number>(1);
 
   // Hash del scope efectivo del query (filtros + override) como queryKey
-  // discriminator. Cambios resetean cursor.
+  // discriminator. Cambios resetean a la página 1.
   const overrideKey = kindsOverride ? kindsOverride.join(",") : "none";
   const filterKey = useMemo(
     () => `${JSON.stringify(filters)}|kinds:${overrideKey}`,
@@ -202,8 +199,7 @@ export function PlansTable({
   );
 
   useEffect(() => {
-    setCursor(undefined);
-    setAccumulated([]);
+    setPage(1);
   }, [filterKey]);
 
   // Tie-breaker estable cuando dos plans comparten created_at exacto (poco
@@ -217,29 +213,27 @@ export function PlansTable({
   };
 
   // Branch del data source según view:
-  //  - active / finalized → REST GET /plans (con filtros, cursor pagination).
+  //  - active / finalized / all → REST GET /plans (con filtros, offset pagination).
   //  - mine_urgent / mine_overdue → mismo REST GET /plans?mine_only=true.
   //    Filtro y sort client-side (ver `filterUrgent` / `filterOverdueMine`).
   const restQuery = useQuery({
-    queryKey: ["getListarPlans", filterKey, cursor ?? "start"],
+    queryKey: ["getListarPlans", filterKey, page],
     queryFn: async () => {
       const params = filtersToServerParams(filters, {
-        limit: PAGE_SIZE,
-        cursor,
+        page,
+        page_size: PAGE_SIZE,
         kindsOverride,
       });
-      const raw = (await mcp.get<
-        | PlanLite[]
-        | { items?: PlanLite[]; results?: PlanLite[]; next_cursor?: string | null }
-      >("/api/management/plans", { params })).data;
+      const raw = (await mcp.get("/api/management/plans", { params })).data;
       return normalizePlansResponse(raw);
     },
     enabled: !isMine,
   });
 
-  // mine_*: una sola fetch con `mine_only=true`. El BE resuelve al caller
-  // desde el JWT. Sobre el resultado anotamos `overdue`; el filtrado al
-  // subset urgente/vencido lo hacemos en el `filtered` useMemo según view.
+  // mine_*: una sola fetch con `mine_only=true` y page_size=MINE_LIMIT
+  // (200, cap del BE). El BE resuelve al caller desde el JWT. Sobre el
+  // resultado anotamos `overdue`; el filtrado al subset urgente/vencido
+  // lo hacemos en el `filtered` useMemo según view.
   const mineQuery = useQuery({
     queryKey: [
       "getMisPlans",
@@ -249,12 +243,9 @@ export function PlansTable({
     queryFn: async () => {
       const params = filtersToServerParams(
         { ...filters, mine_only: true },
-        { limit: MINE_LIMIT, kindsOverride },
+        { page: 1, page_size: MINE_LIMIT, kindsOverride },
       );
-      const raw = (await mcp.get<
-        | PlanLite[]
-        | { items?: PlanLite[]; results?: PlanLite[]; next_cursor?: string | null }
-      >("/api/management/plans", { params })).data;
+      const raw = (await mcp.get("/api/management/plans", { params })).data;
       return annotateOverdue(normalizePlansResponse(raw).items);
     },
     enabled: isMine,
@@ -280,26 +271,13 @@ export function PlansTable({
     return map;
   }, [devsList]);
 
-  // Acumulación de páginas: SOLO para REST. Los views mis-* leen mineQuery.data
-  // directo en `filtered` — no pasan por accumulated, así toggles de filtros que
-  // no estén en mineQuery.queryKey (mine_only, priority, scope, etc.) no
-  // dejan la tabla vacía mientras el cache no cambia.
-  useEffect(() => {
-    if (isMine) return;
-    if (!restQuery.data) return;
-    setAccumulated((prev) => {
-      if (cursor === undefined) return restQuery.data.items;
-      // Anti-doble-append: chequeamos que el último id sea distinto.
-      const prevLastId = prev[prev.length - 1]?.id;
-      const incomingFirstId = restQuery.data.items[0]?.id;
-      if (prev.length > 0 && prevLastId === incomingFirstId) return prev;
-      return [...prev, ...restQuery.data.items];
-    });
-  }, [restQuery.data, cursor, isMine]);
-
   // Filtros + sort client-side por view:
   //  - all: sin filtro de status, sort by created_at desc.
   //  - active/finalized: split por status, sort by created_at desc.
+  //    Importante: ahora con paginación offset el "active" y "finalized"
+  //    operan SOLO sobre los items de la página actual, no sobre un
+  //    acumulado. Si queremos exactitud por status, el filtro debería ir
+  //    server-side via `filters.status` — el view es UX, no acota la query.
   //  - mine_urgent: subset urgente, sort by deadline asc → priority desc.
   //  - mine_overdue: subset vencido, sort by deadline asc → priority desc.
   //  - `q`: búsqueda por título (CLAUDE.md regla 23: autorizado).
@@ -316,7 +294,7 @@ export function PlansTable({
       if (q) arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
       return arr;
     }
-    let arr = accumulated;
+    let arr = restQuery.data?.items ?? [];
     if (filters.view === "active") {
       arr = arr.filter((p) => !FINALIZED_STATUSES.has(p.status));
     } else if (filters.view === "finalized") {
@@ -326,9 +304,9 @@ export function PlansTable({
     if (q) arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
     return [...arr].sort(createdAtDescCmp);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accumulated, mineQuery.data, filters.q, filters.view]);
+  }, [restQuery.data, mineQuery.data, filters.q, filters.view]);
 
-  if (isLoading && accumulated.length === 0) {
+  if (isLoading && !restQuery.data && !mineQuery.data) {
     return (
       <Spinner
         size="sm"
@@ -344,7 +322,12 @@ export function PlansTable({
   if (filtered.length === 0) {
     return (
       <p className="text-default-500 mt-2">
-        {isMineUrgent
+        {filters.id ? (
+          <>
+            No existe el plan <code>#{filters.id}</code> o no tenés permisos
+            para verlo.
+          </>
+        ) : isMineUrgent
           ? "No tenés plans próximos a vencer con prioridad alta. Tranqui por ahora."
           : isMineOverdue
           ? "Sin vencidos. Bien hecho."
@@ -374,21 +357,32 @@ export function PlansTable({
     }
   };
 
+  // Resumen del contador: mine usa el total client-side de mineQuery; rest
+  // muestra "X mostrados · total Y · pág. N de M" usando la metadata del BE.
+  const restTotal = restQuery.data?.total ?? 0;
+  const restTotalPages = restQuery.data?.total_pages ?? 1;
+  const restPageSize = restQuery.data?.page_size ?? PAGE_SIZE;
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-xs text-default-500">
-          {filtered.length} plan{filtered.length === 1 ? "" : "s"}
-          {isMineUrgent && <> · deadline en ≤7d + priority high/critical</>}
-          {isMineOverdue && <> · vencidos (deadline pasado)</>}
-          {(() => {
-            const sourceLen = isMine
-              ? (mineQuery.data?.length ?? 0)
-              : accumulated.length;
-            return filters.q && sourceLen !== filtered.length ? (
-              <> · filtrado client-side de {sourceLen}</>
-            ) : null;
-          })()}
+          {isMine ? (
+            <>
+              {filtered.length} plan{filtered.length === 1 ? "" : "s"}
+              {isMineUrgent && <> · deadline en ≤7d + priority high/critical</>}
+              {isMineOverdue && <> · vencidos (deadline pasado)</>}
+            </>
+          ) : (
+            <>
+              {filtered.length} de {restTotal}
+              {restTotalPages > 1 && <> · pág. {page} de {restTotalPages}</>}
+              {restTotal !== restPageSize * (page - 1) + filtered.length
+                && filters.q && (
+                  <> · filtrado client-side</>
+                )}
+            </>
+          )}
         </p>
         <TableColumnsMenu
           columns={columns}
@@ -433,12 +427,11 @@ export function PlansTable({
       </div>
 
       {!isMine && (
-        <LoadMoreButton
-          page={restQuery.data}
-          isLoading={isFetching}
-          onClick={() =>
-            restQuery.data?.next_cursor && setCursor(restQuery.data.next_cursor)
-          }
+        <Pagination
+          page={page}
+          totalPages={restTotalPages}
+          isFetching={isFetching}
+          onPageChange={setPage}
         />
       )}
     </div>
@@ -563,26 +556,3 @@ function renderCellContent(
   }
 }
 
-function LoadMoreButton({
-  page, isLoading, onClick,
-}: {
-  page: PlansPage | undefined;
-  isLoading: boolean;
-  onClick: () => void;
-}) {
-  if (!page || !page.next_cursor) return null;
-  return (
-    <div className="flex justify-center pt-2">
-      <Button
-        size="sm"
-        variant="flat"
-        color="default"
-        isLoading={isLoading}
-        startContent={!isLoading && <ChevronDown size={14} />}
-        onPress={onClick}
-      >
-        Cargar más
-      </Button>
-    </div>
-  );
-}

@@ -20,23 +20,19 @@ import {
 /** Sección para namespacing del pin de vista por defecto en localStorage. */
 const PIN_SECTION = "plans";
 
-/** Kinds no-bug. Lo usan los views que ocultan bugs (active / mine_*).
- *  feature_request es kind ortodoxo: aparece en todas las vistas como un
- *  plan más (no se trata como bug aunque comparta el flujo de reclassify). */
-const NON_BUG_KINDS: PlanKind[] = [
-  "plan", "task", "directive", "feature_request",
-];
+/** Kinds que viven en /plans. Bugs, feature_requests y directivas tienen su
+ *  propia sección dedicada — esta página queda restringida a plan + task. */
+const PLAN_KINDS_ONLY: PlanKind[] = ["plan", "task"];
 
-/** Calcula el override de kinds para `/plans`:
- *  - `finalized`: respeta la elección del user (puede incluir bugs).
- *  - resto de views: oculta bugs. Si el user no eligió kinds → manda
- *    `['plan','task','directive']`; si eligió, intersecta para sacar 'bug'
- *    (si queda vacío, cae al set no-bug para no terminar sin filtro). */
-function computeKindsOverride(filters: Filters): PlanKind[] | undefined {
-  if (filters.view === "finalized") return undefined;
-  if (filters.kinds.length === 0) return NON_BUG_KINDS;
-  const noBug = filters.kinds.filter((k) => k !== "bug");
-  return noBug.length > 0 ? noBug : NON_BUG_KINDS;
+/** Calcula el override de kinds para `/plans`. Siempre forzamos a plan+task,
+ *  incluso en `finalized`: las otras secciones (Bugs / Features / Directivas)
+ *  manejan sus propios finalizados. Si el user eligió kinds en el filtro
+ *  avanzado, intersectamos con el set permitido; si queda vacío, caemos al
+ *  set completo para no terminar sin filtro. */
+function computeKindsOverride(filters: Filters): PlanKind[] {
+  if (filters.kinds.length === 0) return PLAN_KINDS_ONLY;
+  const allowed = filters.kinds.filter((k) => PLAN_KINDS_ONLY.includes(k));
+  return allowed.length > 0 ? allowed : PLAN_KINDS_ONLY;
 }
 
 interface PageState {
@@ -95,8 +91,9 @@ export function PlansPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Plans</h1>
           <p className="text-sm text-default-500 mt-1">
-            Planes, tasks y directives del MCP. Los bugs viven en su propia
-            sección. Vista global con filtros (persistidos en la URL).
+            Planes y tasks del MCP. Bugs, directivas y feature requests viven
+            en sus propias secciones. Vista global con filtros (persistidos en
+            la URL).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
