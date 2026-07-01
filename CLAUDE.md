@@ -162,6 +162,65 @@ const [modalView, setModalView] = useState<ModalViewType>(null);
 - Un único `<Modal>` que cambia contenido según `modalView`.
 - Abrir: `setModalView('X')`. Cerrar: `setModalView(null)`.
 
+### Cabecera de listado — filtros + resumen en layout 2-columnas
+
+Para páginas de listado que exponen filtros + una vista agregada del catálogo
+(`/plans`, `/bugs`, `/directives`, `/feature-requests`), la cabecera va en un
+grid `xl:grid-cols-3` con `PlansFilters` ocupando 2/3 y `PlansSummaryTable`
+1/3. Mobile/tablet apilan (1 columna). Wrapper canónico:
+
+```tsx
+<div className="grid grid-cols-1 xl:grid-cols-3 gap-4 flex-shrink-0 items-start">
+  <div className="xl:col-span-2">
+    <PlansFilters filters={...} onPatch={...} onReset={...} />
+  </div>
+  <div className="xl:col-span-1">
+    <PlansSummaryTable
+      filters={...}
+      kinds={KINDS_ARRAY}
+      unitLabel="<Plans|Bugs|FR|Directivas>"
+      cacheNamespace="<slug único>"
+    />
+  </div>
+</div>
+```
+
+- `PlansSummaryTable` es agnóstica al contenedor y fetchea aparte del listado
+  principal (query con `staleTime 60s`, cap `page_size=200`). Agrega
+  100% client-side sobre el dump; cuando el catálogo excede el cap emite un
+  warning inline explicitando el truncamiento.
+- `cacheNamespace` es obligatorio y único por sección — las 4 páginas
+  reutilizan el mismo componente y necesitan caches independientes.
+- Si el volumen esperado supera el cap, primero pedir al BE un endpoint de
+  agregación por scope antes de aumentar `DUMP_PAGE_SIZE`.
+
+### Grouping de listados — `PlansTable.groupBy`
+
+`PlansTable` acepta `groupBy?: "scope" | "team" | "sprint"`. Cuando está
+definido, renderiza secciones agrupadas (una `<Table>` por grupo) en lugar
+de la lista plana; buckets "sin valor" (team/sprint null) van al final con
+label contextual (regla 14). El pivot es sobre la página server-side actual
+(no acota la query, regla 23 sigue vigente); al activar grouping la tabla
+sube `page_size` a 100 para que los grupos no queden fragmentados. Vistas
+`mine_*` ignoran groupBy internamente (subset ya acotado por criterio propio).
+
+El selector de agrupación es un componente aparte por sección (ej.
+`GroupBySelector` en `/feature-requests`) y su valor se serializa como
+**view-mode** en la URL (`?group=`), fuera de `serializeFilters` — sobrevive
+al botón "Limpiar filtros" (igual que `view`). El default de cada sección
+se elige por contexto y **no** se escribe en URL para dejarla limpia.
+
+### Contratos opt-out de `PlansFilters`
+
+Todas las variantes de la barra reusan el mismo componente. Overrides:
+
+- `showKindFilter?: boolean` (default `true`) — apaga el selector "Tipo" del
+  popover avanzado. `/bugs`, `/directives` y `/feature-requests` lo apagan
+  porque el `kind` queda lockeado por la sección.
+- `showXlsxExport?: boolean` (default `true`) — apaga el botón "Exportar
+  XLSX". Se usa cuando el resumen por scope (PlansSummaryTable) ya cumple
+  el rol operativo del dump (ej. `/feature-requests`).
+
 ---
 
 ## Responsividad
