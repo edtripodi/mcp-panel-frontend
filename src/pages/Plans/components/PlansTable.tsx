@@ -364,8 +364,8 @@ export function PlansTable({
   const restPageSize = restQuery.data?.page_size ?? PAGE_SIZE;
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+    <div className="flex flex-col h-full gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
         <p className="text-xs text-default-500">
           {isMine ? (
             <>
@@ -390,7 +390,7 @@ export function PlansTable({
           onChange={handleColumnVisibilityChange}
         />
       </div>
-      <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 overflow-auto">
         <Table
           aria-label="Plans"
           removeWrapper
@@ -427,12 +427,14 @@ export function PlansTable({
       </div>
 
       {!isMine && (
-        <Pagination
-          page={page}
-          totalPages={restTotalPages}
-          isFetching={isFetching}
-          onPageChange={setPage}
-        />
+        <div className="flex-shrink-0">
+          <Pagination
+            page={page}
+            totalPages={restTotalPages}
+            isFetching={isFetching}
+            onPageChange={setPage}
+          />
+        </div>
       )}
     </div>
   );
