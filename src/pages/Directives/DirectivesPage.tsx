@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import type { PlanKind } from "../../api/types";
 import { PlansFilters } from "../Plans/components/PlansFilters";
 import { PlansModal } from "../Plans/components/PlansModal";
+import { PlansSummaryTable } from "../Plans/components/PlansSummaryTable";
 import { PlansTable } from "../Plans/components/PlansTable";
 import { PlansViewTabs } from "../Plans/components/PlansViewTabs";
 import {
@@ -84,13 +85,23 @@ export function DirectivesPage() {
 
       <Card shadow="sm" className="flex-1 min-h-0">
         <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
-          <div className="flex-shrink-0">
-            <PlansFilters
-              filters={filters}
-              onPatch={handlePatchFilters}
-              onReset={handleResetFilters}
-              showKindFilter={false}
-            />
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 flex-shrink-0 items-start">
+            <div className="xl:col-span-2">
+              <PlansFilters
+                filters={filters}
+                onPatch={handlePatchFilters}
+                onReset={handleResetFilters}
+                showKindFilter={false}
+              />
+            </div>
+            <div className="xl:col-span-1">
+              <PlansSummaryTable
+                filters={filters}
+                kinds={DIRECTIVE_ONLY}
+                unitLabel="Directivas"
+                cacheNamespace="directives"
+              />
+            </div>
           </div>
           <div className="flex-shrink-0">
             <PlansViewTabs

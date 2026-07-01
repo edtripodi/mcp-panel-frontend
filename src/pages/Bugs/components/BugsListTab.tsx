@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { PlanKind } from "../../../api/types";
 import { PlansFilters } from "../../Plans/components/PlansFilters";
+import { PlansSummaryTable } from "../../Plans/components/PlansSummaryTable";
 import { PlansTable } from "../../Plans/components/PlansTable";
 import { PlansViewTabs } from "../../Plans/components/PlansViewTabs";
 import {
@@ -60,13 +61,23 @@ export function BugsListTab({ onSelectBug }: BugsListTabProps) {
 
   return (
     <div className="flex flex-col gap-4 h-full overflow-hidden">
-      <div className="flex-shrink-0">
-        <PlansFilters
-          filters={filters}
-          onPatch={handlePatchFilters}
-          onReset={handleResetFilters}
-          showKindFilter={false}
-        />
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 flex-shrink-0 items-start">
+        <div className="xl:col-span-2">
+          <PlansFilters
+            filters={filters}
+            onPatch={handlePatchFilters}
+            onReset={handleResetFilters}
+            showKindFilter={false}
+          />
+        </div>
+        <div className="xl:col-span-1">
+          <PlansSummaryTable
+            filters={filters}
+            kinds={BUG_ONLY}
+            unitLabel="Bugs"
+            cacheNamespace="bugs"
+          />
+        </div>
       </div>
       <div className="flex-shrink-0">
         <PlansViewTabs

@@ -16,6 +16,7 @@ import { readPinnedView, writePinnedView } from "../Plans/utils/pinnedView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
+import { PlansSummaryTable } from "../Plans/components/PlansSummaryTable";
 import { GroupBySelector, type GroupByMode } from "./components/GroupBySelector";
 
 const FEATURE_REQUEST_ONLY: PlanKind[] = ["feature_request"];
@@ -141,13 +142,24 @@ export function FeatureRequestsPage() {
 
       <Card shadow="sm" className="flex-1 min-h-0">
         <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
-          <div className="flex-shrink-0">
-            <PlansFilters
-              filters={filters}
-              onPatch={handlePatchFilters}
-              onReset={handleResetFilters}
-              showKindFilter={false}
-            />
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 flex-shrink-0 items-start">
+            <div className="xl:col-span-2">
+              <PlansFilters
+                filters={filters}
+                onPatch={handlePatchFilters}
+                onReset={handleResetFilters}
+                showKindFilter={false}
+                showXlsxExport={false}
+              />
+            </div>
+            <div className="xl:col-span-1">
+              <PlansSummaryTable
+                filters={filters}
+                kinds={FEATURE_REQUEST_ONLY}
+                unitLabel="FR"
+                cacheNamespace="feature_requests"
+              />
+            </div>
           </div>
           <div className="flex-shrink-0">
             <PlansViewTabs

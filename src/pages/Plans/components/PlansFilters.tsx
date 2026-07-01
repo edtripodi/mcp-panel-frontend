@@ -57,6 +57,10 @@ export interface PlansFiltersProps {
   /** Oculta el filtro "Tipo" del popover avanzado. Lo usa /bugs (donde el
    *  kind queda lockeado a 'bug'). Default true. */
   showKindFilter?: boolean;
+  /** Muestra el botón "Exportar XLSX" en la barra. Default true. Se apaga en
+   *  secciones que no necesitan export dedicado (ej. /feature-requests, donde
+   *  el resumen por scope reemplaza al dump XLSX como resumen operativo). */
+  showXlsxExport?: boolean;
 }
 
 /** Cantidad de filtros "avanzados" activos — para badge del botón.
@@ -83,6 +87,7 @@ const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican"
  *  bloqueado visualmente con Tooltip explicativo. Grid 4/8/12 (regla 22). */
 export function PlansFilters({
   filters, onPatch, onReset, showKindFilter = true,
+  showXlsxExport = true,
 }: PlansFiltersProps) {
   const advancedCount = countAdvancedActive(filters, showKindFilter);
   const showReset = hasActiveFilters(filters);
@@ -208,9 +213,9 @@ export function PlansFilters({
         </Tooltip>
       </div>
 
-      {/* Acciones — export + limpiar */}
+      {/* Acciones — export (opcional) + limpiar */}
       <div className="col-span-4 md:col-span-8 xl:col-span-3 flex flex-wrap items-center justify-end gap-2">
-        <ExportXlsxButton filters={filters} />
+        {showXlsxExport && <ExportXlsxButton filters={filters} />}
 
         {showReset && (
           <Button

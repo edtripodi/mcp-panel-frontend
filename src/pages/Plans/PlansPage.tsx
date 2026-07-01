@@ -6,6 +6,7 @@ import { useSearchParams } from "react-router-dom";
 import type { PlanKind } from "../../api/types";
 import { PlansFilters } from "./components/PlansFilters";
 import { PlansModal } from "./components/PlansModal";
+import { PlansSummaryTable } from "./components/PlansSummaryTable";
 import { PlansTable } from "./components/PlansTable";
 import { PlansViewTabs } from "./components/PlansViewTabs";
 import {
@@ -111,12 +112,22 @@ export function PlansPage() {
 
       <Card shadow="sm" className="flex-1 min-h-0">
         <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
-          <div className="flex-shrink-0">
-            <PlansFilters
-              filters={filters}
-              onPatch={handlePatchFilters}
-              onReset={handleResetFilters}
-            />
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 flex-shrink-0 items-start">
+            <div className="xl:col-span-2">
+              <PlansFilters
+                filters={filters}
+                onPatch={handlePatchFilters}
+                onReset={handleResetFilters}
+              />
+            </div>
+            <div className="xl:col-span-1">
+              <PlansSummaryTable
+                filters={filters}
+                kinds={kindsOverride}
+                unitLabel="Plans"
+                cacheNamespace="plans"
+              />
+            </div>
           </div>
           <div className="flex-shrink-0">
             <PlansViewTabs
