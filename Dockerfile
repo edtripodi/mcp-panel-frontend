@@ -10,6 +10,7 @@ COPY package.json ./
 RUN npm install --no-audit --no-fund --legacy-peer-deps
 COPY tsconfig.json vite.config.ts postcss.config.js hero.ts index.html ./
 COPY src ./src
+COPY public ./public
 RUN npm run build
 
 # ---- Stage 2: serve ----
