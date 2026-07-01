@@ -10,8 +10,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import {
   PLAN_KIND_LABELS, PLAN_PRIORITY_LABELS, PLAN_STATUS_LABELS,
+  SCOPE_TYPE_LABELS,
 } from "../../../api/labels";
-import type { LocalDev, PlanKind, PlanLite, PlanPriority } from "../../../api/types";
+import type {
+  LocalDev, PlanKind, PlanLite, PlanPriority, SprintLite, Team,
+} from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { Pagination } from "../../../components/Pagination";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
@@ -99,6 +102,120 @@ function filterOverdueMine(items: PlanLite[]): PlanLite[] {
     .sort(deadlineThenPriorityCmp);
 }
 
+/** Sentinel keys de los buckets "sin valor" en grouping. Se pintan al final,
+ *  con label contextual (CLAUDE.md regla 14). */
+const NONE_TEAM_KEY = "__no_team__";
+const NONE_SPRINT_KEY = "__no_sprint__";
+
+export interface PlanGroup {
+  key: string;
+  label: string;
+  /** Extra info opcional para el header (ej. slug del team, `scope_id`). */
+  secondary?: string;
+  items: PlanLite[];
+  /** True si es un bucket "sin valor" (team/sprint null). Se pintan al final. */
+  isNone: boolean;
+}
+
+interface GroupResolvers {
+  teamsBySlug: Map<string, Team>;
+  sprintsById: Map<number, SprintLite>;
+}
+
+function scopeGroupKey(p: PlanLite): string {
+  return `${p.scope_type}:${p.scope_id}`;
+}
+
+function scopeGroupLabel(p: PlanLite): { label: string; secondary?: string } {
+  const typeLabel =
+    (SCOPE_TYPE_LABELS as Record<string, { label: string }>)[p.scope_type]
+      ?.label ?? p.scope_type;
+  if (p.scope_type === "global") {
+    return { label: "Global", secondary: undefined };
+  }
+  return { label: typeLabel, secondary: p.scope_id };
+}
+
+/** Agrupa un array de plans por la dimensión pedida. Ordena los grupos por
+ *  label asc; los buckets "sin valor" (team/sprint null) van al final. Los
+ *  items dentro de cada grupo mantienen el orden en que llegaron (el caller
+ *  ya los sortea por created_at desc). */
+function groupItems(
+  items: PlanLite[],
+  mode: PlansTableGroupBy,
+  resolvers: GroupResolvers,
+): PlanGroup[] {
+  const buckets = new Map<string, PlanGroup>();
+
+  const push = (
+    key: string,
+    build: () => Omit<PlanGroup, "items" | "key">,
+    p: PlanLite,
+  ) => {
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.items.push(p);
+      return;
+    }
+    const base = build();
+    buckets.set(key, {
+      key,
+      label: base.label,
+      secondary: base.secondary,
+      isNone: base.isNone,
+      items: [p],
+    });
+  };
+
+  for (const p of items) {
+    if (mode === "scope") {
+      const key = scopeGroupKey(p);
+      push(key, () => {
+        const { label, secondary } = scopeGroupLabel(p);
+        return { label, secondary, isNone: false };
+      }, p);
+      continue;
+    }
+    if (mode === "team") {
+      const slug = p.assigned_team_role_slug;
+      if (!slug) {
+        push(NONE_TEAM_KEY, () => ({
+          label: "Sin team asignado",
+          isNone: true,
+        }), p);
+      } else {
+        push(slug, () => ({
+          label: resolvers.teamsBySlug.get(slug)?.name ?? slug,
+          secondary: slug,
+          isNone: false,
+        }), p);
+      }
+      continue;
+    }
+    // sprint
+    const sid = p.sprint_id ?? null;
+    if (sid == null) {
+      push(NONE_SPRINT_KEY, () => ({
+        label: "Sin sprint",
+        isNone: true,
+      }), p);
+    } else {
+      push(String(sid), () => ({
+        label: resolvers.sprintsById.get(sid)?.title ?? `Sprint #${sid}`,
+        secondary: `#${sid}`,
+        isNone: false,
+      }), p);
+    }
+  }
+
+  const groups = Array.from(buckets.values());
+  groups.sort((a, b) => {
+    if (a.isNone !== b.isNone) return a.isNone ? 1 : -1;
+    return a.label.localeCompare(b.label);
+  });
+  return groups;
+}
+
 // Identidad de la tabla — clave en localStorage para column visibility.
 // Bugs y Plans comparten render pero son tableId distintos para que cada uno
 // guarde su preferencia.
@@ -127,6 +244,25 @@ const BASE_COLUMNS: ReadonlyArray<TableColumnSpec<PlansTableColumnKey>> = [
   { key: "closed_at", label: "Cerrado", defaultVisible: false },
 ];
 
+// Anchos absolutos por columna. Se pasan a cada `<TableColumn>` para que el
+// layout no dependa del contenido: sin esto, cada `<Table>` de un grupo
+// calcula sus propios anchos y las columnas quedan desalineadas entre
+// secciones (y también entre modo flat y agrupado). Con `overflow-x-auto`
+// en el contenedor, el scroll horizontal absorbe el exceso en pantallas
+// chicas.
+const COLUMN_WIDTHS: Record<PlansTableColumnKey, number> = {
+  id: 70,
+  kind: 120,
+  title: 380,
+  status: 110,
+  priority: 110,
+  scope: 150,
+  assignee: 150,
+  deadline: 140,
+  created_at: 150,
+  closed_at: 150,
+};
+
 function resolveColumns(
   defaultOverrides?: Partial<Record<PlansTableColumnKey, boolean>>,
 ): ReadonlyArray<TableColumnSpec<PlansTableColumnKey>> {
@@ -137,6 +273,10 @@ function resolveColumns(
     return { ...c, defaultVisible: override };
   });
 }
+
+/** Dimensión por la que la tabla puede pivotear cuando renderiza secciones
+ *  agrupadas en lugar de una lista plana. */
+export type PlansTableGroupBy = "scope" | "team" | "sprint";
 
 export interface PlansTableProps {
   filters: PlansFilters;
@@ -153,12 +293,19 @@ export interface PlansTableProps {
   /** Cambia el `defaultVisible` de columnas puntuales sin modificar la spec
    *  base. /bugs lo usa para que Creado/Cerrado vengan prendidas. */
   columnDefaultOverrides?: Partial<Record<PlansTableColumnKey, boolean>>;
+  /** Si se provee, la tabla renderiza secciones agrupadas por esa dimensión
+   *  en lugar de una lista plana. Cuando se activa, page_size sube a 100
+   *  para que los grupos no queden fragmentados por paginación.
+   *  Solo aplica al branch REST (all/active/finalized); los views mine_*
+   *  ignoran groupBy (subset ya acotado, no aporta). */
+  groupBy?: PlansTableGroupBy;
 }
 
 export function PlansTable({
   filters, onSelectPlan, kindsOverride,
   tableId = "plans-table",
   columnDefaultOverrides,
+  groupBy,
 }: PlansTableProps) {
   const columns = useMemo(
     () => resolveColumns(columnDefaultOverrides),
@@ -185,17 +332,28 @@ export function PlansTable({
   const isMineOverdue = filters.view === "mine_overdue";
   const isMine = isMineUrgent || isMineOverdue;
 
+  // mine_* usa un subset acotado con criterio propio (deadline+priority) y
+  // groupBy no aporta ahí — lo ignoramos internamente para no acoplar la
+  // decisión al consumidor.
+  const effectiveGroupBy: PlansTableGroupBy | undefined = isMine
+    ? undefined : groupBy;
+  // Cuando se agrupa, subimos page_size al cap útil (100) para que los grupos
+  // no queden fragmentados por paginación. 200 es el cap del BE pero 100
+  // equilibra payload sin sacrificar cobertura.
+  const effectivePageSize = effectiveGroupBy ? 100 : PAGE_SIZE;
+
   // Paginación offset-based (sprint-39 / BE migrado). Solo aplica al branch
   // REST (active/finalized/all). Los views mis-* piden un set único de
   // MINE_LIMIT items y filtran/ordenan client-side, sin pasar por page.
   const [page, setPage] = useState<number>(1);
 
-  // Hash del scope efectivo del query (filtros + override) como queryKey
-  // discriminator. Cambios resetean a la página 1.
+  // Hash del scope efectivo del query (filtros + override + groupBy) como
+  // queryKey discriminator. Cambios resetean a la página 1.
   const overrideKey = kindsOverride ? kindsOverride.join(",") : "none";
+  const groupKey = effectiveGroupBy ?? "flat";
   const filterKey = useMemo(
-    () => `${JSON.stringify(filters)}|kinds:${overrideKey}`,
-    [filters, overrideKey],
+    () => `${JSON.stringify(filters)}|kinds:${overrideKey}|group:${groupKey}`,
+    [filters, overrideKey, groupKey],
   );
 
   useEffect(() => {
@@ -221,7 +379,7 @@ export function PlansTable({
     queryFn: async () => {
       const params = filtersToServerParams(filters, {
         page,
-        page_size: PAGE_SIZE,
+        page_size: effectivePageSize,
         kindsOverride,
       });
       const raw = (await mcp.get("/api/management/plans", { params })).data;
@@ -271,6 +429,39 @@ export function PlansTable({
     return map;
   }, [devsList]);
 
+  // Resolvers para labels de grupos. Comparten queryKey con TeamRoleFilter
+  // (PlansFilters.tsx) y SelectSprint.tsx — TanStack Query dedupica la fetch
+  // en el mismo cache. `enabled` acota el trabajo a los modos que los usan.
+  const { data: teamsList } = useQuery({
+    queryKey: ["getListarTeamsPicker"],
+    queryFn: async () => (await mcp.get<Team[]>("/api/management/teams")).data,
+    staleTime: 60_000,
+    enabled: effectiveGroupBy === "team",
+  });
+  const teamsBySlug = useMemo(() => {
+    const map = new Map<string, Team>();
+    for (const t of teamsList ?? []) {
+      if (t) map.set(t.slug, t);
+    }
+    return map;
+  }, [teamsList]);
+
+  const { data: mineSprintsList } = useQuery({
+    queryKey: ["getListarMisSprints"],
+    queryFn: async () => (
+      await mcp.get<SprintLite[]>("/api/management/sprints/mine")
+    ).data,
+    staleTime: 60_000,
+    enabled: effectiveGroupBy === "sprint",
+  });
+  const sprintsById = useMemo(() => {
+    const map = new Map<number, SprintLite>();
+    for (const s of mineSprintsList ?? []) {
+      if (s) map.set(s.id, s);
+    }
+    return map;
+  }, [mineSprintsList]);
+
   // Filtros + sort client-side por view:
   //  - all: sin filtro de status, sort by created_at desc.
   //  - active/finalized: split por status, sort by created_at desc.
@@ -305,6 +496,16 @@ export function PlansTable({
     return [...arr].sort(createdAtDescCmp);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restQuery.data, mineQuery.data, filters.q, filters.view]);
+
+  // Grouping presentacional sobre `filtered`. Solo se calcula cuando el modo
+  // está activo y no estamos en mine_* (isMine ya lo neutraliza vía
+  // effectiveGroupBy). Los grupos operan sobre la página actual — CLAUDE.md
+  // regla 23 (filtrado server-side) sigue vigente porque acá el grouping
+  // pivotea sobre el subset ya paginado, no acota la query.
+  const groups = useMemo<PlanGroup[] | null>(() => {
+    if (!effectiveGroupBy) return null;
+    return groupItems(filtered, effectiveGroupBy, { teamsBySlug, sprintsById });
+  }, [effectiveGroupBy, filtered, teamsBySlug, sprintsById]);
 
   if (isLoading && !restQuery.data && !mineQuery.data) {
     return (
@@ -363,6 +564,51 @@ export function PlansTable({
   const restTotalPages = restQuery.data?.total_pages ?? 1;
   const restPageSize = restQuery.data?.page_size ?? PAGE_SIZE;
 
+  // Renderer de una tabla dado un array de items. Se usa una vez para el
+  // branch flat y N veces (una por grupo) para el branch agrupado.
+  const renderTable = (items: PlanLite[], ariaLabel: string) => (
+    <Table
+      aria-label={ariaLabel}
+      removeWrapper
+      classNames={PLANS_TABLE_CLASS_NAMES}
+      selectionMode="single"
+      onRowAction={(key) => onSelectPlan(Number(key))}
+    >
+      <TableHeader columns={visibleColumns}>
+        {(col) => (
+          <TableColumn
+            key={col.key}
+            className={responsiveClass(col.key)}
+            width={COLUMN_WIDTHS[col.key]}
+          >
+            {col.label === "#" ? "#" : col.label}
+          </TableColumn>
+        )}
+      </TableHeader>
+      <TableBody items={items}>
+        {(p) => (
+          <TableRow key={p.id} className="cursor-pointer">
+            {(columnKey) => (
+              <TableCell
+                className={responsiveClass(columnKey as PlansTableColumnKey)}
+              >
+                {renderCellContent(
+                  p,
+                  columnKey as PlansTableColumnKey,
+                  devsById,
+                  {
+                    showStatusInline: isCol("status"),
+                    showPriorityInline: isCol("priority"),
+                  },
+                )}
+              </TableCell>
+            )}
+          </TableRow>
+        )}
+      </TableBody>
+    </Table>
+  );
+
   return (
     <div className="flex flex-col h-full gap-2">
       <div className="flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
@@ -377,6 +623,9 @@ export function PlansTable({
             <>
               {filtered.length} de {restTotal}
               {restTotalPages > 1 && <> · pág. {page} de {restTotalPages}</>}
+              {groups && (
+                <> · {groups.length} grupo{groups.length === 1 ? "" : "s"}</>
+              )}
               {restTotal !== restPageSize * (page - 1) + filtered.length
                 && filters.q && (
                   <> · filtrado client-side</>
@@ -391,39 +640,39 @@ export function PlansTable({
         />
       </div>
       <div className="flex-1 min-h-0 overflow-auto">
-        <Table
-          aria-label="Plans"
-          removeWrapper
-          classNames={PLANS_TABLE_CLASS_NAMES}
-          selectionMode="single"
-          onRowAction={(key) => onSelectPlan(Number(key))}
-        >
-          <TableHeader columns={visibleColumns}>
-            {(col) => (
-              <TableColumn key={col.key} className={responsiveClass(col.key)}>
-                {col.label === "#" ? "#" : col.label}
-              </TableColumn>
-            )}
-          </TableHeader>
-          <TableBody items={filtered}>
-            {(p) => (
-              <TableRow key={p.id} className="cursor-pointer">
-                {(columnKey) => (
-                  <TableCell
-                    className={responsiveClass(columnKey as PlansTableColumnKey)}
+        {groups ? (
+          <div className="flex flex-col gap-4">
+            {groups.map((g) => (
+              <section key={g.key} aria-label={g.label}>
+                <header
+                  className={
+                    "flex items-center gap-2 px-3 py-2 bg-content2 "
+                    + "border-b border-divider rounded-t-md flex-wrap"
+                  }
+                >
+                  <span className="text-sm font-semibold text-foreground">
+                    {g.label}
+                  </span>
+                  {g.secondary && (
+                    <code className="text-xs text-default-500">
+                      {g.secondary}
+                    </code>
+                  )}
+                  <Chip
+                    size="sm"
+                    variant="flat"
+                    color={g.isNone ? "default" : "primary"}
                   >
-                    {renderCellContent(
-                      p,
-                      columnKey as PlansTableColumnKey,
-                      devsById,
-                      { showStatusInline: isCol("status"), showPriorityInline: isCol("priority") },
-                    )}
-                  </TableCell>
-                )}
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+                    {g.items.length}
+                  </Chip>
+                </header>
+                {renderTable(g.items, `Plans — ${g.label}`)}
+              </section>
+            ))}
+          </div>
+        ) : (
+          renderTable(filtered, "Plans")
+        )}
       </div>
 
       {!isMine && (

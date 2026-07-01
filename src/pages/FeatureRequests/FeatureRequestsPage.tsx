@@ -16,8 +16,26 @@ import { readPinnedView, writePinnedView } from "../Plans/utils/pinnedView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
+import { GroupBySelector, type GroupByMode } from "./components/GroupBySelector";
 
 const FEATURE_REQUEST_ONLY: PlanKind[] = ["feature_request"];
+
+const VALID_GROUP_MODES = new Set<GroupByMode>([
+  "none", "scope", "team", "sprint",
+]);
+
+/** Default cuando la URL no trae `?group=` (o trae un valor inválido).
+ *  `scope` es la vista más útil para PMs: agrupa los feature requests por
+ *  service/frontend del scope. Al ser default implícito, la URL queda
+ *  limpia (`/feature-requests`) cuando estamos en este modo. */
+const DEFAULT_GROUP_BY: GroupByMode = "scope";
+
+function groupByFromUrl(sp: URLSearchParams): GroupByMode {
+  const raw = sp.get("group");
+  return raw && VALID_GROUP_MODES.has(raw as GroupByMode)
+    ? (raw as GroupByMode)
+    : DEFAULT_GROUP_BY;
+}
 
 /** Sección de pin de vista por defecto (localStorage). Independiente de
  *  /plans y /bugs para que cada sección recuerde su tab pinneada. */
@@ -66,8 +84,33 @@ export function FeatureRequestsPage() {
   }, [setSp, sp]);
 
   const handleResetFilters = useCallback(() => {
-    setSp(filtersToUrl(EMPTY_FILTERS), { replace: true });
-  }, [setSp]);
+    // `?group=` es view-mode (no filtro): sobrevive al reset, igual que la
+    // tab de view en PlansViewTabs. El default (scope) no se escribe en URL,
+    // así que solo lo preservamos cuando difiere del default.
+    const next = filtersToUrl(EMPTY_FILTERS);
+    const group = sp.get("group");
+    if (
+      group && VALID_GROUP_MODES.has(group as GroupByMode)
+      && group !== DEFAULT_GROUP_BY
+    ) {
+      next.set("group", group);
+    }
+    setSp(next, { replace: true });
+  }, [setSp, sp]);
+
+  // Group-by es view-mode (no filtro): vive en su propia key `?group=` para no
+  // pasar por PlansFilters ni serializeFilters. `reset` no lo limpia — coherente
+  // con `view`, que tampoco se resetea desde el botón de filtros. El default
+  // (scope) mantiene la URL limpia; cualquier otro modo (incluido `none`) se
+  // escribe explícito.
+  const groupBy = useMemo<GroupByMode>(() => groupByFromUrl(sp), [sp]);
+
+  const handleChangeGroupBy = useCallback((next: GroupByMode) => {
+    const nextSp = new URLSearchParams(sp);
+    if (next === DEFAULT_GROUP_BY) nextSp.delete("group");
+    else nextSp.set("group", next);
+    setSp(nextSp, { replace: true });
+  }, [sp, setSp]);
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
@@ -114,6 +157,12 @@ export function FeatureRequestsPage() {
               onTogglePin={handleTogglePin}
             />
           </div>
+          <div className="flex justify-end flex-shrink-0">
+            <GroupBySelector
+              value={groupBy}
+              onChange={handleChangeGroupBy}
+            />
+          </div>
           <div className="flex-1 min-h-0">
             <PlansTable
               filters={filters}
@@ -122,6 +171,7 @@ export function FeatureRequestsPage() {
                 setKey("modalView", { kind: "detail", planId: id })}
               tableId="feature-requests-table"
               columnDefaultOverrides={{ created_at: true }}
+              groupBy={groupBy === "none" ? undefined : groupBy}
             />
           </div>
         </CardBody>
