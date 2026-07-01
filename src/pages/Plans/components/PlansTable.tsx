@@ -35,7 +35,7 @@ import { PLANS_TABLE_CLASS_NAMES } from "../utils/tableClassNames";
 // no necesita tratamiento aparte.
 const HIDE_ON_SM = "hidden md:table-cell";
 const HIDE_ON_MD = "hidden lg:table-cell";
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 25;
 // 200 = clamp del endpoint. Pedimos completo porque el sort REST es id-desc
 // y los views "mis-*" filtran client-side; con menos podríamos perder items
 // urgentes detrás de un bloque grande de plans finalizados.
