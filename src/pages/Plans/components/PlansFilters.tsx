@@ -1,5 +1,4 @@
 import { Button } from "@heroui/button";
-import { Chip } from "@heroui/chip";
 import { DatePicker } from "@heroui/date-picker";
 import { Input } from "@heroui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
@@ -120,9 +119,11 @@ export function PlansFilters({
 
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
-      {/* Búsqueda combinada — selector de criterio (ID / Título) en startContent
-          + un único input. Cuando el modo es ID, el campo se comporta como
-          salto directo (#1409) y bloquea el resto de los filtros via idLocked. */}
+      {/* Búsqueda combinada — selector de criterio (ID / Título) en startContent,
+          y en endContent: X para limpiar (cuando hay valor) + IconButton de
+          filtros avanzados (Popover). Cuando el modo es ID, el campo se
+          comporta como salto directo (#1409) y bloquea el resto de los
+          filtros via idLocked. */}
       <div className="col-span-4 md:col-span-4 xl:col-span-5">
         <Input
           size="sm"
@@ -135,16 +136,27 @@ export function PlansFilters({
               labels={{ id: "ID", q: "Título" }}
             />
           }
-          endContent={hasSearchValue ? (
-            <button
-              type="button"
-              aria-label="Limpiar búsqueda"
-              onClick={handleClearSearch}
-              className="text-default-400 hover:text-foreground"
-            >
-              <X size={14} />
-            </button>
-          ) : undefined}
+          endContent={
+            <div className="flex items-center gap-1">
+              {hasSearchValue && (
+                <button
+                  type="button"
+                  aria-label="Limpiar búsqueda"
+                  onClick={handleClearSearch}
+                  className="text-default-400 hover:text-foreground"
+                >
+                  <X size={14} />
+                </button>
+              )}
+              <AdvancedFiltersIconButton
+                filters={filters}
+                onPatch={onPatch}
+                showKindFilter={showKindFilter}
+                advancedCount={advancedCount}
+                idLocked={idLocked}
+              />
+            </div>
+          }
           value={searchValue}
           onValueChange={handleChangeSearch}
           placeholder={searchMode === "id"
@@ -196,40 +208,8 @@ export function PlansFilters({
         </Tooltip>
       </div>
 
-      {/* Botón avanzado + export + limpiar */}
+      {/* Acciones — export + limpiar */}
       <div className="col-span-4 md:col-span-8 xl:col-span-3 flex flex-wrap items-center justify-end gap-2">
-        <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
-          <div>
-            <Popover placement="bottom-end" backdrop="opaque">
-              <PopoverTrigger>
-                <Button
-                  size="sm"
-                  variant="flat"
-                  color={advancedCount > 0 ? "primary" : "default"}
-                  startContent={<Filter size={14} />}
-                  endContent={
-                    advancedCount > 0 ? (
-                      <Chip size="sm" variant="flat" color="primary">
-                        {advancedCount}
-                      </Chip>
-                    ) : undefined
-                  }
-                  isDisabled={idLocked}
-                >
-                  Filtros avanzados
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="p-4 w-[min(90vw,32rem)] max-h-[80vh] overflow-y-auto">
-                <AdvancedFiltersPanel
-                  filters={filters}
-                  onPatch={onPatch}
-                  showKindFilter={showKindFilter}
-                />
-              </PopoverContent>
-            </Popover>
-          </div>
-        </Tooltip>
-
         <ExportXlsxButton filters={filters} />
 
         {showReset && (
@@ -245,6 +225,70 @@ export function PlansFilters({
         )}
       </div>
     </div>
+  );
+}
+
+// ---- Icon Button de filtros avanzados (endContent del Input) ----------
+
+function AdvancedFiltersIconButton({
+  filters, onPatch, showKindFilter, advancedCount, idLocked,
+}: {
+  filters: PlansFilters;
+  onPatch: (patch: Partial<PlansFilters>) => void;
+  showKindFilter: boolean;
+  advancedCount: number;
+  idLocked: boolean;
+}) {
+  const hasActive = advancedCount > 0;
+  const tooltipContent = idLocked
+    ? LOCK_TOOLTIP
+    : hasActive
+      ? `Filtros avanzados (${advancedCount} activo${advancedCount === 1 ? "" : "s"})`
+      : "Filtros avanzados";
+
+  return (
+    <Popover placement="bottom-end" backdrop="opaque">
+      <Tooltip content={tooltipContent} isDisabled={false}>
+        <div className="inline-flex">
+          <PopoverTrigger>
+            <button
+              type="button"
+              aria-label={tooltipContent}
+              disabled={idLocked}
+              className={
+                "relative inline-flex items-center justify-center min-w-6 h-6 "
+                + "rounded-md transition "
+                + (idLocked
+                  ? "text-default-300 cursor-not-allowed"
+                  : hasActive
+                    ? "text-primary hover:bg-primary-50"
+                    : "text-default-400 hover:text-foreground hover:bg-default-100")
+              }
+            >
+              <Filter size={14} />
+              {hasActive && (
+                <span
+                  className={
+                    "absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full "
+                    + "bg-primary text-primary-foreground text-[10px] "
+                    + "font-semibold flex items-center justify-center"
+                  }
+                >
+                  {advancedCount}
+                </span>
+              )}
+            </button>
+          </PopoverTrigger>
+        </div>
+      </Tooltip>
+      <PopoverContent className="p-4 w-[min(90vw,32rem)] max-h-[80vh] overflow-y-auto">
+        <AdvancedFiltersPanel
+          filters={filters}
+          onPatch={onPatch}
+          showKindFilter={showKindFilter}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
