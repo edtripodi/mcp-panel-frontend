@@ -3,6 +3,7 @@ import { DatePicker } from "@heroui/date-picker";
 import { Input } from "@heroui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Select, SelectItem } from "@heroui/select";
+import { Spinner } from "@heroui/spinner";
 import { Switch } from "@heroui/switch";
 import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -21,6 +22,7 @@ import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
 import { mcp } from "../../../api/managementClient";
 import type { Team } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { hasActiveFilters, type PlansFilters } from "../types/filters";
 import { filtersToServerParams } from "../utils/serializeFilters";
 
@@ -89,9 +91,13 @@ export function PlansFilters({
   filters, onPatch, onReset, showKindFilter = true,
   showXlsxExport = true,
 }: PlansFiltersProps) {
+  const { has } = useWorkspace();
   const advancedCount = countAdvancedActive(filters, showKindFilter);
   const showReset = hasActiveFilters(filters);
   const idLocked = filters.id !== "";
+  // El endpoint de export gatea por is_admin O manage_devs global (403 si no).
+  // `has` devuelve true para admin (sentinel), así que cubre ambos casos.
+  const canExport = has("manage_devs");
 
   // Modo del input combinado: ID (salto directo, numérico) o Título (búsqueda
   // por texto). Default 'id' — el panel se usa principalmente con deep-links
@@ -215,7 +221,7 @@ export function PlansFilters({
 
       {/* Acciones — export (opcional) + limpiar */}
       <div className="col-span-4 md:col-span-8 xl:col-span-3 flex flex-wrap items-center justify-end gap-2">
-        {showXlsxExport && <ExportXlsxButton filters={filters} />}
+        {showXlsxExport && canExport && <ExportXlsxButton filters={filters} />}
 
         {showReset && (
           <Button
@@ -300,6 +306,12 @@ function AdvancedFiltersIconButton({
 // ---- Export XLSX (progress-logs) ------------------------------------
 
 function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
+  // El Popover (no-controlado) abre al presionar el botón y muestra el
+  // progreso y, al terminar, el link de descarga. NO abrimos la pestaña con
+  // window.open en onSuccess — al vivir en un callback async (fuera del gesto
+  // de click) los navegadores lo bloquean como popup. En su lugar renderizamos
+  // un ancla real que el usuario cliquea: ese sí es gesto directo, nunca se
+  // bloquea, y de paso el enlace presigned queda visible/reintentable.
   const exportReport = useMutation({
     mutationFn: async () => {
       // El body acepta los mismos filtros que /plans para acotar el export.
@@ -313,10 +325,12 @@ function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
         )
       ).data;
     },
-    onSuccess: (res) => {
-      if (res?.url) window.open(res.url, "_blank", "noopener,noreferrer");
-    },
   });
+
+  const res = exportReport.data;
+  const expiresLabel = typeof res?.expires_in === "number"
+    ? `El enlace expira en ~${Math.max(1, Math.round(res.expires_in / 60))} min.`
+    : "El enlace expira en unos minutos.";
 
   return (
     <Popover placement="bottom-end">
@@ -332,11 +346,44 @@ function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
           Exportar XLSX
         </Button>
       </PopoverTrigger>
-      {exportReport.isError && (
-        <PopoverContent className="p-3 max-w-sm">
-          <ApiErrorMessage error={exportReport.error} />
-        </PopoverContent>
-      )}
+      <PopoverContent className="p-3 max-w-sm">
+        {exportReport.isPending && (
+          <div className="flex items-center gap-2 text-sm text-default-500">
+            <Spinner size="sm" />
+            Generando XLSX…
+          </div>
+        )}
+
+        {exportReport.isError && <ApiErrorMessage error={exportReport.error} />}
+
+        {exportReport.isSuccess && res?.url && (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm text-foreground">
+              Reporte listo
+              {typeof res.rows === "number" ? ` · ${res.rows} avances` : ""}.
+            </p>
+            <Button
+              as="a"
+              href={res.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              size="sm"
+              color="primary"
+              variant="flat"
+              startContent={<Download size={14} />}
+            >
+              Descargar XLSX
+            </Button>
+            <p className="text-xs text-default-400">{expiresLabel}</p>
+          </div>
+        )}
+
+        {exportReport.isSuccess && !res?.url && (
+          <p className="text-sm text-default-500">
+            El reporte se generó pero no devolvió enlace de descarga.
+          </p>
+        )}
+      </PopoverContent>
     </Popover>
   );
 }
