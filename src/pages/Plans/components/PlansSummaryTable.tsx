@@ -200,7 +200,7 @@ export function PlansSummaryTable({
   // único state (regla de estado unificado). `tab: ""` = todavía sin
   // elección → cae al primer grupo.
   const [view, setView] = useState<{ open: boolean; tab: string; page: number }>({
-    open: true, tab: "", page: 0,
+    open: false, tab: "", page: 0,
   });
 
   if (isLoading && !data) {
