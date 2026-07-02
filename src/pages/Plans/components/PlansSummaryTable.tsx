@@ -1,9 +1,11 @@
+import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { Chip } from "@heroui/chip";
 import { Skeleton } from "@heroui/skeleton";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import { PLAN_PRIORITY_LABELS } from "../../../api/labels";
 import type {
@@ -21,10 +23,19 @@ import { filtersToServerParams } from "../utils/serializeFilters";
 // supera los 200) el warning inline explicita el truncamiento.
 const DUMP_PAGE_SIZE = 200;
 
+// Máx filas visibles por página del carousel. Con más scopes en una tab,
+// se pagina con flechas en lugar de scrollear.
+const PAGE_SIZE = 5;
+
+// Orden canónico de las tabs por scope_type. Solo se renderiza una tab si
+// el tipo tiene items en el dump (tabs dinámicas). Tipos desconocidos van
+// al final en el orden que aparezcan.
+const SCOPE_TAB_ORDER: string[] = ["service", "frontend_project", "cross", "global"];
+
 const PRIORITY_ORDER: PlanPriority[] = ["critical", "high", "med", "low"];
 
-// Abreviaturas para el diseño compacto: la tabla vive en 1/3 del ancho del
-// card padre y no hay espacio para "Servicio (backend)" completo.
+// Abreviaturas para el diseño compacto (badge de scope y labels de tab):
+// no hay espacio para "Servicio (backend)" completo.
 const SCOPE_TYPE_SHORT: Record<string, string> = {
   service: "BE",
   frontend_project: "FE",
@@ -42,6 +53,11 @@ const PRIORITY_DOT_CLASS: Record<PlanPriority | "none", string> = {
   low: "bg-default-400",
   none: "bg-default-300",
 };
+
+interface ScopeGroup {
+  type: string;
+  items: ScopeAggregate[];
+}
 
 interface ScopeAggregate {
   key: string;
@@ -160,6 +176,33 @@ export function PlansSummaryTable({
     [scopes],
   );
 
+  // Agrupa los scopes por scope_type para separarlos en tabs (FE/BE/…).
+  // `scopes` ya viene ordenado por total desc, así que cada grupo hereda ese
+  // orden.
+  const groups = useMemo<ScopeGroup[]>(() => {
+    const byType = new Map<string, ScopeAggregate[]>();
+    for (const s of scopes) {
+      const arr = byType.get(s.scopeType);
+      if (arr) arr.push(s);
+      else byType.set(s.scopeType, [s]);
+    }
+    const ordered = SCOPE_TAB_ORDER.filter((t) => byType.has(t));
+    const extras = Array.from(byType.keys()).filter(
+      (t) => !SCOPE_TAB_ORDER.includes(t),
+    );
+    return [...ordered, ...extras].map((type) => ({
+      type,
+      items: byType.get(type) ?? [],
+    }));
+  }, [scopes]);
+
+  // Abierto/cerrado del accordion + tab activa + página del carousel en un
+  // único state (regla de estado unificado). `tab: ""` = todavía sin
+  // elección → cae al primer grupo.
+  const [view, setView] = useState<{ open: boolean; tab: string; page: number }>({
+    open: true, tab: "", page: 0,
+  });
+
   if (isLoading && !data) {
     return (
       <Skeleton className="rounded-lg">
@@ -172,20 +215,60 @@ export function PlansSummaryTable({
 
   const truncated = (data?.total ?? 0) > DUMP_PAGE_SIZE;
 
+  const activeType = groups.some((g) => g.type === view.tab)
+    ? view.tab
+    : (groups[0]?.type ?? "");
+  const activeItems = groups.find((g) => g.type === activeType)?.items ?? [];
+  const pageCount = Math.max(1, Math.ceil(activeItems.length / PAGE_SIZE));
+  const page = Math.min(view.page, pageCount - 1);
+  const pageItems = activeItems.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+
   return (
     <Card shadow="sm">
       <CardBody className="p-2 flex flex-col gap-1.5">
         <header className="flex items-center justify-between gap-2 px-1 flex-shrink-0">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-default-500">
-            Resumen por scope
-          </span>
-          <Chip size="sm" variant="flat" color="primary">
-            {totalItems} {unitLabel}
-          </Chip>
+          <button
+            type="button"
+            onClick={() => setView((v) => ({ ...v, open: !v.open }))}
+            aria-expanded={view.open}
+            className="flex items-center gap-1.5 min-w-0 group"
+          >
+            <ChevronDown
+              className={
+                "w-3.5 h-3.5 text-default-400 transition-transform "
+                + (view.open ? "" : "-rotate-90")
+              }
+            />
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-default-500 group-hover:text-default-600">
+              Resumen por scope
+            </span>
+          </button>
+          <div className="flex items-center gap-2 min-w-0">
+            {truncated && (
+              <span
+                className="text-[10px] text-warning-600 truncate hidden sm:inline"
+                title={`Primeros ${DUMP_PAGE_SIZE} items; hay más en el catálogo.`}
+              >
+                Primeros {DUMP_PAGE_SIZE} items; hay más en el catálogo.
+              </span>
+            )}
+            <div className="flex-shrink-0">
+              <Chip size="sm" variant="flat" color="primary">
+                {totalItems} {unitLabel}
+              </Chip>
+            </div>
+          </div>
         </header>
 
-        <div className="max-h-56 overflow-auto">
-          <table className="w-full text-xs">
+        {view.open && (
+        <div>
+          <table className="w-full table-fixed text-xs">
+            <colgroup>
+              <col className="w-[42%]" />
+              <col className="w-[12%]" />
+              <col className="w-[32%]" />
+              <col className="w-[14%]" />
+            </colgroup>
             <thead>
               <tr className="text-[10px] uppercase tracking-wide text-default-400">
                 <th className="text-left font-medium py-1 pl-1 pr-2">Scope</th>
@@ -199,17 +282,87 @@ export function PlansSummaryTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-divider">
-              {scopes.map((agg) => (
+              {pageItems.map((agg) => (
                 <ScopeRow key={agg.key} agg={agg} />
+              ))}
+              {/* Relleno hasta PAGE_SIZE: la tabla siempre reserva 5 filas
+                  para que el layout de la página no salte entre páginas del
+                  carousel ni entre tabs con distinta cantidad de scopes. */}
+              {Array.from({ length: PAGE_SIZE - pageItems.length }).map((_, i) => (
+                <tr key={`empty-${i}`} className="h-7" aria-hidden>
+                  <td colSpan={4} />
+                </tr>
               ))}
             </tbody>
           </table>
         </div>
+        )}
 
-        {truncated && (
-          <p className="text-[10px] text-warning-600 flex-shrink-0 px-1">
-            Primeros {DUMP_PAGE_SIZE} items; hay más en el catálogo.
-          </p>
+        {view.open && (groups.length > 1 || pageCount > 1) && (
+          <footer className="flex items-center justify-between gap-2 px-1 flex-shrink-0">
+            {groups.length > 1 ? (
+              <div
+                role="tablist"
+                aria-label="Agrupar por tipo de scope"
+                className="inline-flex items-center gap-0.5 rounded-md bg-default-100 p-0.5"
+              >
+                {groups.map((g) => {
+                  const active = g.type === activeType;
+                  return (
+                    <button
+                      key={g.type}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setView((v) => ({ ...v, tab: g.type, page: 0 }))}
+                      className={
+                        "flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] "
+                        + "font-semibold uppercase tracking-wide transition-colors "
+                        + (active
+                          ? "bg-content1 text-foreground shadow-sm"
+                          : "text-default-500 hover:text-default-700")
+                      }
+                    >
+                      {scopeTypeShort(g.type)}
+                      <span className="tabular-nums font-normal text-default-400">
+                        {g.items.length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <span />
+            )}
+
+            {pageCount > 1 && (
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="light"
+                  aria-label="Página anterior"
+                  isDisabled={page === 0}
+                  onPress={() => setView((v) => ({ ...v, page: Math.max(0, page - 1) }))}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <span className="text-[11px] tabular-nums text-default-500">
+                  {page + 1} / {pageCount}
+                </span>
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="light"
+                  aria-label="Página siguiente"
+                  isDisabled={page >= pageCount - 1}
+                  onPress={() => setView((v) => ({ ...v, page: Math.min(pageCount - 1, page + 1) }))}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
+            )}
+          </footer>
         )}
       </CardBody>
     </Card>
@@ -219,8 +372,8 @@ export function PlansSummaryTable({
 function ScopeRow({ agg }: { agg: ScopeAggregate }) {
   const scopeLabel = agg.scopeType === "global" ? "*" : agg.scopeId;
   return (
-    <tr className="hover:bg-default-50 transition-colors">
-      <td className="py-1.5 pl-1 pr-2 min-w-0">
+    <tr className="h-7 hover:bg-default-50 transition-colors">
+      <td className="py-0.5 pl-1 pr-2 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
             className={
@@ -234,11 +387,11 @@ function ScopeRow({ agg }: { agg: ScopeAggregate }) {
           <code className="text-xs text-foreground truncate">{scopeLabel}</code>
         </div>
       </td>
-      <td className="py-1.5 px-2 text-right tabular-nums text-foreground">
+      <td className="py-0.5 px-2 text-right tabular-nums text-foreground">
         {agg.total}
       </td>
-      <td className="py-1.5 px-2">
-        <div className="flex items-center gap-2 flex-wrap">
+      <td className="py-0.5 px-2">
+        <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden">
           {PRIORITY_ORDER.map((p) => {
             const count = agg.byPriority[p];
             if (count === 0) return null;
@@ -260,7 +413,7 @@ function ScopeRow({ agg }: { agg: ScopeAggregate }) {
           )}
         </div>
       </td>
-      <td className="py-1.5 pl-2 pr-1 text-right whitespace-nowrap text-xs tabular-nums">
+      <td className="py-0.5 pl-2 pr-1 text-right whitespace-nowrap text-xs tabular-nums">
         <span className="text-secondary-600">{agg.openCount}</span>
         <span className="text-default-300 mx-1">/</span>
         <span className="text-success-600">{agg.finalizedCount}</span>
