@@ -110,9 +110,7 @@ export function PlanEventsTab({ planId }: PlanEventsTabProps) {
                 </span>
               )}
             </div>
-            {e.payload_json && Object.keys(e.payload_json).length > 0 && (
-              <PlanEventPayload kind={e.kind} payload={e.payload_json} />
-            )}
+            <PlanEventPayload kind={e.kind} payload={e.payload_json} />
           </li>
         );
       })}

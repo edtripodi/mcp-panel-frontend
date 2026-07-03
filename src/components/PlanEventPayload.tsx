@@ -1,4 +1,4 @@
-import { ArrowRight, Sparkles, UserCog } from "lucide-react";
+import { ArrowRight, Eye, PlayCircle, Sparkles, UserCog } from "lucide-react";
 import { Fragment } from "react";
 import {
   planKindLabel, planPriorityLabel, planStatusLabel,
@@ -12,7 +12,10 @@ import { MarkdownView } from "./MarkdownView";
 
 export interface PlanEventPayloadProps {
   kind: string;
-  payload: Record<string, unknown>;
+  /** Puede venir null desde el BE (ej. `viewed`, `started_work`). El renderer
+   *  emite prose contextual para esos kinds y `null` para los que no tienen
+   *  nada útil que agregar. */
+  payload: Record<string, unknown> | null;
   /** Si true, kinds sin render enriquecido caen al renderer genérico
    *  silencioso (null) en vez de mostrar la tabla clave/valor. Pensado para
    *  timelines embebidos donde no queremos ruido (ej. FixJobCard). Default
@@ -31,6 +34,27 @@ export interface PlanEventPayloadProps {
 export function PlanEventPayload({
   kind, payload, omitUnknownPayload = false,
 }: PlanEventPayloadProps) {
+  // Prose para kinds que suelen venir con payload null. Los kinds con datos
+  // caen en los `if` de abajo y usan `payload` con narrowing por typeof.
+  if (!payload || Object.keys(payload).length === 0) {
+    if (kind === "viewed") {
+      return (
+        <p className="text-xs text-default-500 italic mt-1 flex items-center gap-1">
+          <Eye size={12} className="text-default-400" />
+          Abrió el detalle del plan.
+        </p>
+      );
+    }
+    if (kind === "started_work") {
+      return (
+        <p className="text-xs text-default-600 mt-1 flex items-center gap-1">
+          <PlayCircle size={12} className="text-primary" />
+          Empezó a trabajar en el plan.
+        </p>
+      );
+    }
+    return null;
+  }
   if (kind === "answered" && typeof payload.response_md === "string") {
     const parsed = tryParseBotPayload(payload.response_md);
     return (
@@ -43,20 +67,30 @@ export function PlanEventPayload({
       </div>
     );
   }
-  if (kind === "need_human" && typeof payload.reason === "string") {
-    const parsed = tryParseBotPayload(payload.reason);
+  if (kind === "need_human") {
+    const reason = asString(payload.reason);
+    const fromStatus = asString(payload.from_status);
+    if (!reason && !fromStatus) return null;
+    const parsed = reason ? tryParseBotPayload(reason) : null;
     return (
       <div className="bg-danger-50 border border-danger-200 rounded p-3 mt-2 space-y-2">
-        <p className="text-xs font-semibold text-danger-700 uppercase">
-          Por qué se trabó
-        </p>
-        {parsed ? (
+        <div className="flex items-center gap-2 flex-wrap">
+          <p className="text-xs font-semibold text-danger-700 uppercase">
+            Por qué se trabó
+          </p>
+          {fromStatus && (
+            <span className="text-xs text-danger-700">
+              desde <code>{planStatusLabel(fromStatus)}</code>
+            </span>
+          )}
+        </div>
+        {reason && (parsed ? (
           <MarkdownView source={parsed.prose} />
         ) : (
           <p className="text-sm text-default-700 whitespace-pre-wrap">
-            {payload.reason}
+            {reason}
           </p>
-        )}
+        ))}
         {parsed && (
           <BotMetadataDetails metadata={parsed.metadata} accent="danger" />
         )}
@@ -196,11 +230,28 @@ export function PlanEventPayload({
   }
   if (kind === "fixed") {
     const sha = asString(payload.commit_sha);
-    if (!sha) return null;
+    const summary = asString(payload.summary_md);
+    const fromStatus = asString(payload.from_status);
+    if (!sha && !summary && !fromStatus) return null;
     return (
-      <p className="text-xs text-default-600 mt-1">
-        Commit: <code>{sha.slice(0, 12)}</code>
-      </p>
+      <div className="bg-success-50 border border-success-200 rounded p-3 mt-2 space-y-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <p className="text-xs font-semibold text-success-700 uppercase">
+            Fix aplicado
+          </p>
+          {fromStatus && (
+            <span className="text-xs text-success-700">
+              desde <code>{planStatusLabel(fromStatus)}</code>
+            </span>
+          )}
+        </div>
+        {summary && <MarkdownView source={summary} />}
+        {sha && (
+          <p className="text-xs text-success-700">
+            Commit: <code>{sha.slice(0, 12)}</code>
+          </p>
+        )}
+      </div>
     );
   }
   if (kind === "comment") {
@@ -214,14 +265,53 @@ export function PlanEventPayload({
   }
   if (kind === "reopened") {
     const reason = asString(payload.reason);
-    if (!reason) return null;
+    const fromStatus = asString(payload.from_status);
+    const requeued = payload.requeued_autofix === true;
+    if (!reason && !fromStatus && !requeued) return null;
     return (
-      <div className="bg-warning-50 border border-warning-200 rounded p-3 mt-2 space-y-1">
-        <p className="text-xs font-semibold text-warning-700 uppercase">
-          Motivo
-        </p>
-        <p className="text-sm text-default-700 whitespace-pre-wrap">{reason}</p>
+      <div className="bg-warning-50 border border-warning-200 rounded p-3 mt-2 space-y-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <p className="text-xs font-semibold text-warning-700 uppercase">
+            Reabierto
+          </p>
+          {fromStatus && (
+            <span className="text-xs text-warning-700">
+              desde <code>{planStatusLabel(fromStatus)}</code>
+            </span>
+          )}
+          {requeued && (
+            <span className="text-xs text-warning-700 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-warning-100">
+              <Sparkles size={11} />
+              Reencolado al auto-fixer
+            </span>
+          )}
+        </div>
+        {reason && (
+          <p className="text-sm text-default-700 whitespace-pre-wrap">
+            {reason}
+          </p>
+        )}
       </div>
+    );
+  }
+  if (kind === "fix_job_queued") {
+    const service = asString(payload.service_slug);
+    if (!service) return null;
+    return (
+      <p className="text-xs text-default-600 mt-1 flex items-center gap-1">
+        <Sparkles size={12} className="text-secondary-600" />
+        Encolado al bot de auto-fix sobre <code>{service}</code>.
+      </p>
+    );
+  }
+  if (kind === "autofix_claimed") {
+    const service = asString(payload.service_slug);
+    return (
+      <p className="text-xs text-default-600 mt-1 flex items-center gap-1">
+        <Sparkles size={12} className="text-secondary-600" />
+        El bot tomó el plan para auto-fix
+        {service && <> sobre <code>{service}</code></>}.
+      </p>
     );
   }
   if (kind === "triage_ai") {
