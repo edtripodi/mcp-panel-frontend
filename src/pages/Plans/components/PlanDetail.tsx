@@ -8,13 +8,20 @@ import { PlanDetailHeader } from "./PlanDetailHeader";
 import { PlanBodyTab } from "./tabs/PlanBodyTab";
 import { PlanCommitsTab } from "./tabs/PlanCommitsTab";
 import { PlanEventsTab } from "./tabs/PlanEventsTab";
+import { PlanProgressTab } from "./tabs/PlanProgressTab";
 import { PlanSubplansTab } from "./tabs/PlanSubplansTab";
 import { PlanTimeTab } from "./tabs/PlanTimeTab";
 
 // Regla 18: componente agnóstico al contenedor. Header + tabs + footer slot;
 // el consumidor decide el envoltorio (Modal, Drawer, página, etc.).
 
-type TabKey = "body" | "events" | "commits" | "subplans" | "time";
+type TabKey =
+  | "body"
+  | "resolucion"
+  | "events"
+  | "commits"
+  | "subplans"
+  | "time";
 
 interface TabDef {
   key: TabKey;
@@ -25,16 +32,19 @@ interface TabDef {
 // al detalle de cada corrida vía modal full-screen. Mantenerla acá duplicaba
 // la información y obligaba a drillear: ahora con verla en /bugs > Auto-fix
 // alcanza para saber si un bug fue auto-fixeado.
-const BASE_TABS: TabDef[] = [
-  { key: "body", label: "Body" },
-  { key: "events", label: "Eventos" },
-  { key: "commits", label: "Commits" },
-  { key: "subplans", label: "Sub-plans" },
-  { key: "time", label: "Tiempo" },
-];
-
-function buildTabs(_plan: PlanFull): TabDef[] {
-  return BASE_TABS;
+function buildTabs(plan: PlanFull): TabDef[] {
+  const progressCount = plan.progress?.length ?? 0;
+  const resolucionLabel = progressCount > 0
+    ? `Resolución (${progressCount})`
+    : "Resolución";
+  return [
+    { key: "body", label: "Body" },
+    { key: "resolucion", label: resolucionLabel },
+    { key: "events", label: "Eventos" },
+    { key: "commits", label: "Commits" },
+    { key: "subplans", label: "Sub-plans" },
+    { key: "time", label: "Tiempo" },
+  ];
 }
 
 /** Render-prop o nodo estático para el slot inferior. Si es función, recibe
@@ -118,6 +128,9 @@ export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
             espacio vacío, no se colapsa el área). */}
         <div className="min-h-full">
           {activeTab === "body" && <PlanBodyTab body_md={plan.body_md} />}
+          {activeTab === "resolucion" && (
+            <PlanProgressTab progress={plan.progress} />
+          )}
           {activeTab === "events" && <PlanEventsTab planId={plan.id} />}
           {activeTab === "commits" && <PlanCommitsTab planId={plan.id} />}
           {activeTab === "subplans" && (

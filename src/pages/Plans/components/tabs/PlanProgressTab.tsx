@@ -1,0 +1,133 @@
+import { Chip } from "@heroui/chip";
+import { Spinner } from "@heroui/spinner";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { AUTO_FIXER_DEV_ID } from "../../../../api/constants";
+import { mcp } from "../../../../api/managementClient";
+import type { LocalDev, ProgressEntry } from "../../../../api/types";
+import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { DevName } from "../../../../components/DevName";
+import { MarkdownView } from "../../../../components/MarkdownView";
+import { formatDateTime } from "../../utils/formatDateTime";
+
+export interface PlanProgressTabProps {
+  /** Array crudo del `PlanFull.progress` — puede llegar `undefined` si el
+   *  backend todavía no expone el campo (rollout aditivo). */
+  progress: ProgressEntry[] | undefined;
+}
+
+export function PlanProgressTab({ progress }: PlanProgressTabProps) {
+  const { data: devsList, isLoading: devsLoading, error: devsError } = useQuery({
+    queryKey: ["getListarDevsResolver"],
+    queryFn: async () => (
+      await mcp.get<LocalDev[]>("/api/management/devs")
+    ).data,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const devsById = useMemo(() => {
+    const map = new Map<number, LocalDev>();
+    for (const d of devsList ?? []) {
+      if (d) map.set(d.id, d);
+    }
+    return map;
+  }, [devsList]);
+
+  const sorted = useMemo(() => {
+    if (!progress || progress.length === 0) return [];
+    return [...progress].sort((a, b) => a.id - b.id);
+  }, [progress]);
+
+  if (devsLoading) return <Spinner size="sm" label="Cargando resoluciones…" />;
+  if (devsError) return <ApiErrorMessage error={devsError} />;
+
+  if (sorted.length === 0) {
+    return (
+      <p className="text-default-500">
+        Este plan todavía no tiene resoluciones registradas.
+      </p>
+    );
+  }
+
+  return (
+    <ol className="space-y-4">
+      {sorted.map((entry) => (
+        <ProgressEntryItem
+          key={entry.id}
+          entry={entry}
+          devsById={devsById}
+        />
+      ))}
+    </ol>
+  );
+}
+
+interface ProgressEntryItemProps {
+  entry: ProgressEntry;
+  devsById: Map<number, LocalDev>;
+}
+
+function ProgressEntryItem({ entry, devsById }: ProgressEntryItemProps) {
+  const isInternal = entry.visibility === "internal";
+  const isBot = entry.author_dev_id === AUTO_FIXER_DEV_ID;
+  const hasGitInfo = entry.git_branch != null || entry.git_head_sha != null;
+
+  const wrapperClass = isInternal
+    ? "border-l-2 border-warning-300 bg-warning-50/40 pl-4 py-2 rounded-r"
+    : "border-l-2 border-success-300 pl-4 py-2";
+
+  return (
+    <li className={wrapperClass}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip
+          size="sm"
+          variant="flat"
+          color={isInternal ? "warning" : "success"}
+        >
+          {isInternal ? "Interno" : "Público"}
+        </Chip>
+        {isBot ? (
+          <Chip size="sm" variant="flat" color="secondary">
+            🤖 Auto-fixer
+          </Chip>
+        ) : (
+          <span className="text-xs text-default-700">
+            <DevName devId={entry.author_dev_id} devsById={devsById} />
+          </span>
+        )}
+        <span className="text-xs text-default-500">
+          {formatDateTime(entry.created_at)}
+        </span>
+      </div>
+
+      <div className="mt-2">
+        {entry.body_md?.trim() ? (
+          <MarkdownView source={entry.body_md} />
+        ) : (
+          <p className="text-sm text-default-500">
+            Resolución sin contenido escrito.
+          </p>
+        )}
+      </div>
+
+      {hasGitInfo && (
+        <div className="flex flex-wrap gap-2 mt-2 text-xs">
+          {entry.git_branch && (
+            <Chip size="sm" variant="flat">
+              Rama:{" "}
+              <span className="font-mono">{entry.git_branch}</span>
+            </Chip>
+          )}
+          {entry.git_head_sha && (
+            <Chip size="sm" variant="flat">
+              SHA:{" "}
+              <span className="font-mono">
+                {entry.git_head_sha.slice(0, 7)}
+              </span>
+            </Chip>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}

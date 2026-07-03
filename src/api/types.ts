@@ -313,6 +313,11 @@ export interface PlanLite {
 export interface PlanFull extends PlanLite {
   body_md: string;
   children: PlanLite[];
+  /** Respuestas narrativas del team dueño / auto-fixer al reporter.
+   *  Aditivo y opcional durante rollout: puede faltar en responses de
+   *  backends viejos. El BE ya filtra por permisos: si el caller no es
+   *  del team dueño, solo llegan las `public`. */
+  progress?: ProgressEntry[];
   // Lineage de reclassify — todos opcionales hasta que el BE entregue el
   // FR #1484 al MCP ("Exponer original_kind y reclassify metadata en GET
   // /plans y /plans/{id}"). Mientras tanto se derivan FE-side desde
@@ -345,6 +350,23 @@ export interface PlanEvent {
   actor_dev_id: number | null;
   target_dev_id: number | null;
   payload_json: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/** Entrada narrativa de resolución/respuesta, adjunta al plan.
+ *  Llega inline en `PlanFull.progress[]` (no hay endpoint separado).
+ *  - `visibility`: `public` la ve el reporter y consumidores downstream;
+ *    `internal` es paso-a-paso del team dueño. El BE gatea por permisos.
+ *  - `author_dev_id === AUTO_FIXER_DEV_ID` (29) → el auto-fixer bot.
+ *  - `git_branch` / `git_head_sha` se llenan cuando el progress documenta
+ *    un fix; el repo de origen NO viene todavía en el payload. */
+export interface ProgressEntry {
+  id: number;
+  body_md: string;
+  visibility: "public" | "internal";
+  author_dev_id: number;
+  git_branch: string | null;
+  git_head_sha: string | null;
   created_at: string;
 }
 
