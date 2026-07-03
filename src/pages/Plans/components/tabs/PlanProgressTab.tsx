@@ -86,6 +86,15 @@ interface ProgressEntryItemProps {
   onToggle: () => void;
 }
 
+/** Deriva un título corto del `body_md` mirando la primera línea. Stripea
+ *  cualquier prefijo de heading markdown (`#`, `##`, …). Devuelve string
+ *  vacío si el body es null/vacío para que el header no renderice el slot. */
+function extractTitle(bodyMd: string | null | undefined): string {
+  if (!bodyMd) return "";
+  const firstLine = bodyMd.split("\n", 1)[0] ?? "";
+  return firstLine.replace(/^#+\s*/, "").trim();
+}
+
 function ProgressEntryItem({
   entry,
   devsById,
@@ -95,6 +104,7 @@ function ProgressEntryItem({
   const isInternal = entry.visibility === "internal";
   const isBot = entry.author_dev_id === AUTO_FIXER_DEV_ID;
   const hasGitInfo = entry.git_branch != null || entry.git_head_sha != null;
+  const title = extractTitle(entry.body_md);
 
   const wrapperClass = isInternal
     ? "border-l-2 border-warning-300 bg-warning-50/40 pl-4 py-2 rounded-r"
@@ -133,6 +143,11 @@ function ProgressEntryItem({
         ) : (
           <span className="text-xs text-default-700">
             <DevName devId={entry.author_dev_id} devsById={devsById} />
+          </span>
+        )}
+        {title && (
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+            {title}
           </span>
         )}
         <span className="text-xs text-default-500">
