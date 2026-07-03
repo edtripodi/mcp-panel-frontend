@@ -1,37 +1,41 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { ChevronDown } from "lucide-react";
 
-export type SearchMode = "id" | "q";
+export type SearchMode = "id" | "q" | "slug";
 
 export interface SearchModeSelectorProps {
   value: SearchMode;
   onChange: (next: SearchMode) => void;
   /** Etiquetas mostradas en el trigger y en el menú. Cada página elige
    *  el wording: "ID" / "Título" para Plans, "ID" / "Contenido" para Notes. */
-  labels: { id: string; q: string };
+  labels: Partial<Record<SearchMode, string>>;
+  /** Modos habilitados en el orden en que se muestran. Default: ["id", "q"]. */
+  modes?: readonly SearchMode[];
 }
 
 /** Botón compacto + Popover para alternar el criterio de un input de búsqueda
- *  unificado (ID exacto vs. texto libre). Va dentro del `startContent` de un
- *  <Input>. Mantiene paridad visual entre /plans y /notes. */
+ *  unificado (ID exacto vs. texto libre vs. slug del catálogo). Va dentro del
+ *  `startContent` de un <Input> o <Autocomplete>. Mantiene paridad visual
+ *  entre /plans y /notes. */
 export function SearchModeSelector({
-  value, onChange, labels,
+  value, onChange, labels, modes = ["id", "q"],
 }: SearchModeSelectorProps) {
+  const labelFor = (m: SearchMode): string => labels[m] ?? m;
   return (
     <Popover placement="bottom-start">
       <PopoverTrigger>
         <button
           type="button"
-          aria-label={`Criterio de búsqueda: ${labels[value]}`}
+          aria-label={`Criterio de búsqueda: ${labelFor(value)}`}
           className="flex items-center gap-1 -ml-1 pr-2 pl-1 py-0.5 rounded text-default-600 hover:bg-default-100 transition text-sm border-r border-divider"
         >
-          <span className="font-medium">{labels[value]}</span>
+          <span className="font-medium">{labelFor(value)}</span>
           <ChevronDown size={12} />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="p-1 min-w-[8rem]">
-        <ul className="flex flex-col" role="listbox">
-          {(["id", "q"] as const).map((mode) => {
+      <PopoverContent className="p-1 w-auto bg-content2 border-2 border-default-300 shadow-large rounded-medium">
+        <ul className="flex flex-col whitespace-nowrap" role="listbox">
+          {modes.map((mode) => {
             const selected = value === mode;
             return (
               <li key={mode} role="option" aria-selected={selected}>
@@ -46,7 +50,7 @@ export function SearchModeSelector({
                     )
                   }
                 >
-                  {labels[mode]}
+                  {labelFor(mode)}
                 </button>
               </li>
             );

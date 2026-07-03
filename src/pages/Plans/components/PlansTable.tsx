@@ -237,7 +237,7 @@ const BASE_COLUMNS: ReadonlyArray<TableColumnSpec<PlansTableColumnKey>> = [
   { key: "title", label: "Título", alwaysVisible: true },
   { key: "status", label: "Estado" },
   { key: "priority", label: "Prioridad" },
-  { key: "scope", label: "Scope" },
+  { key: "scope", label: "Slug" },
   { key: "assignee", label: "Assignee" },
   { key: "deadline", label: "Deadline" },
   { key: "created_at", label: "Creado", defaultVisible: false },

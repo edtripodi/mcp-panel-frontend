@@ -1,5 +1,6 @@
+import { Autocomplete, AutocompleteItem, AutocompleteSection } from "@heroui/autocomplete";
 import { Button } from "@heroui/button";
-import { DatePicker } from "@heroui/date-picker";
+import { Chip } from "@heroui/chip";
 import { Input } from "@heroui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Select, SelectItem } from "@heroui/select";
@@ -7,40 +8,49 @@ import { Spinner } from "@heroui/spinner";
 import { Switch } from "@heroui/switch";
 import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  type DateValue, getLocalTimeZone, parseDate,
-} from "@internationalized/date";
-import { useEffect, useState } from "react";
+import { getLocalTimeZone, parseDate } from "@internationalized/date";
+import { useEffect, useMemo, useState } from "react";
 import { Download, Filter, X } from "lucide-react";
-import { SearchModeSelector } from "../../../components/SearchModeSelector";
+import { SearchModeSelector, type SearchMode } from "../../../components/SearchModeSelector";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import { SelectScope } from "../../../components/SelectScope";
 import { SelectSprint } from "./SelectSprint";
 import { SelectState } from "../../../components/SelectState";
 import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
+import SelectorRangoFechas from "../../../components/SelectorRangoFechas/SelectorRangoFechas";
 import { mcp } from "../../../api/managementClient";
-import type { Team } from "../../../api/types";
+import type { FrontendProjectLite, ServiceLite, Team } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { hasActiveFilters, type PlansFilters } from "../types/filters";
 import { filtersToServerParams } from "../utils/serializeFilters";
 
-// Date helpers: ISO ⇄ CalendarDate. `since` se ancla al inicio del día
-// local; `until` al final del día (inclusivo). El BE acepta ISO-8601 UTC.
-function isoToCalendarDate(iso: string): DateValue | null {
-  if (!iso) return null;
-  try { return parseDate(iso.slice(0, 10)); } catch { return null; }
+const SEARCH_MODES: readonly SearchMode[] = ["id", "q", "slug"];
+const SEARCH_MODE_LABELS: Partial<Record<SearchMode, string>> = {
+  id: "ID", q: "Título", slug: "Slug",
+};
+
+// Date helpers: ISO-8601 UTC (con timestamp) ⇄ YYYY-MM-DD. El BE persiste
+// full timestamps, pero SelectorRangoFechas trabaja en date-only. `since` se
+// ancla al inicio del día local; `until` al final del día (inclusivo).
+function isoToYmd(iso: string): string {
+  if (!iso) return "";
+  return iso.slice(0, 10);
 }
-function calendarDateToIsoSince(v: DateValue | null): string {
-  if (!v) return "";
-  return v.toDate(getLocalTimeZone()).toISOString();
+function ymdToIsoSince(ymd: string): string {
+  if (!ymd) return "";
+  try {
+    return parseDate(ymd).toDate(getLocalTimeZone()).toISOString();
+  } catch { return ""; }
 }
-function calendarDateToIsoUntil(v: DateValue | null): string {
-  if (!v) return "";
-  const d = v.toDate(getLocalTimeZone());
-  d.setHours(23, 59, 59, 999);
-  return d.toISOString();
+function ymdToIsoUntil(ymd: string): string {
+  if (!ymd) return "";
+  try {
+    const d = parseDate(ymd).toDate(getLocalTimeZone());
+    d.setHours(23, 59, 59, 999);
+    return d.toISOString();
+  } catch { return ""; }
 }
 
 interface ProgressLogsReportResponse {
@@ -65,8 +75,9 @@ export interface PlansFiltersProps {
   showXlsxExport?: boolean;
 }
 
-/** Cantidad de filtros "avanzados" activos — para badge del botón.
- *  Rangos de fecha cuentan como un único filtro aunque tengan ambos extremos. */
+/** Cantidad de filtros "avanzados" activos — para badge del popover. Los
+ *  rangos de fecha y el slug (searchMode) viven fuera del popover, así que
+ *  no entran en este conteo. */
 function countAdvancedActive(f: PlansFilters, includeKind: boolean): number {
   let n = 0;
   if (f.status) n++;
@@ -77,8 +88,6 @@ function countAdvancedActive(f: PlansFilters, includeKind: boolean): number {
   if (f.assignee_email) n++;
   if (f.sprint_id) n++;
   if (f.parent_plan_id) n++;
-  if (f.created_since || f.created_until) n++;
-  if (f.deadline_since || f.deadline_until) n++;
   return n;
 }
 
@@ -99,34 +108,56 @@ export function PlansFilters({
   // `has` devuelve true para admin (sentinel), así que cubre ambos casos.
   const canExport = has("manage_devs");
 
-  // Modo del input combinado: ID (salto directo, numérico) o Título (búsqueda
-  // por texto). Default 'id' — el panel se usa principalmente con deep-links
-  // a planes puntuales. Se reconcilia con la URL: si entra un `q` desde
-  // fuera (link copiado, browser back) sin `id`, forzamos el modo a 'q'.
-  const [searchMode, setSearchMode] = useState<"id" | "q">(
-    filters.q && !filters.id ? "q" : "id",
-  );
+  // Modo del input combinado: ID (salto directo, numérico), Título (búsqueda
+  // por texto) o Slug (selección exacta de una lista del catálogo — services
+  // + frontend_projects). Default 'id'. Se reconcilia con la URL: si entra
+  // un `q`/`scope_id` desde fuera (link copiado, browser back) sin `id`,
+  // forzamos el modo consistente.
+  const initialMode: SearchMode = filters.id
+    ? "id"
+    : filters.q
+      ? "q"
+      : (filters.scope_id && !filters.scope_type)
+        ? "slug"
+        : "id";
+  const [searchMode, setSearchMode] = useState<SearchMode>(initialMode);
   useEffect(() => {
     if (filters.id && searchMode !== "id") setSearchMode("id");
     else if (filters.q && !filters.id && searchMode !== "q") setSearchMode("q");
-  }, [filters.id, filters.q, searchMode]);
+    else if (filters.scope_id && !filters.scope_type && !filters.q && !filters.id
+      && searchMode !== "slug") setSearchMode("slug");
+  }, [filters.id, filters.q, filters.scope_id, filters.scope_type, searchMode]);
 
-  const handleChangeMode = (mode: "id" | "q") => {
+  const handleChangeMode = (mode: SearchMode) => {
     if (mode === searchMode) return;
     setSearchMode(mode);
-    // Switching mode limpia los dos campos: el valor previo no aplica al
-    // nuevo criterio (un ID numérico no tiene sentido como búsqueda de título
-    // y viceversa). Mantener simple — el user re-escribe.
-    onPatch({ id: "", q: "" });
+    // Switching mode limpia los campos del modo saliente: el valor previo no
+    // aplica al nuevo criterio (un ID numérico no tiene sentido como búsqueda
+    // de título, ni un slug del catálogo como texto libre). `scope_id` solo
+    // se limpia si viene del modo slug (no queremos pisar un scope_id fijado
+    // por el SelectScope en el popover avanzado).
+    const patch: Partial<PlansFilters> = { id: "", q: "" };
+    if (searchMode === "slug" && !filters.scope_type) patch.scope_id = "";
+    onPatch(patch);
   };
 
   const searchValue = searchMode === "id" ? filters.id : filters.q;
-  const hasSearchValue = searchValue !== "";
+  const hasSearchValue = searchMode === "slug"
+    ? Boolean(filters.scope_id)
+    : searchValue !== "";
   const handleChangeSearch = (v: string) => {
     if (searchMode === "id") onPatch({ id: v.replace(/\D/g, ""), q: "" });
     else onPatch({ q: v, id: "" });
   };
-  const handleClearSearch = () => onPatch({ id: "", q: "" });
+  const handleClearSearch = () => {
+    if (searchMode === "slug") onPatch({ scope_id: "" });
+    else onPatch({ id: "", q: "" });
+  };
+  const handleSelectSlug = (slug: string) => {
+    // El modo slug siempre limpia id/q y setea scope_id sin fijar scope_type
+    // (el BE resuelve por slug puro).
+    onPatch({ scope_id: slug, id: "", q: "" });
+  };
 
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
@@ -135,56 +166,94 @@ export function PlansFilters({
           filtros avanzados (Popover). Cuando el modo es ID, el campo se
           comporta como salto directo (#1409) y bloquea el resto de los
           filtros via idLocked. */}
-      <div className="col-span-4 md:col-span-4 xl:col-span-5">
-        <Input
-          size="sm"
-          variant="bordered"
-          label=""
-          startContent={
-            <SearchModeSelector
-              value={searchMode}
-              onChange={handleChangeMode}
-              labels={{ id: "ID", q: "Título" }}
-            />
-          }
-          endContent={
-            <div className="flex items-center gap-1">
-              {hasSearchValue && (
-                <button
-                  type="button"
-                  aria-label="Limpiar búsqueda"
-                  onClick={handleClearSearch}
-                  className="text-default-400 hover:text-foreground"
-                >
-                  <X size={14} />
-                </button>
-              )}
-              <AdvancedFiltersIconButton
-                filters={filters}
-                onPatch={onPatch}
-                showKindFilter={showKindFilter}
-                advancedCount={advancedCount}
-                idLocked={idLocked}
+      <div className="col-span-4 md:col-span-4 xl:col-span-4">
+        {searchMode === "slug" ? (
+          <SlugSearchAutocomplete
+            value={filters.scope_id}
+            onChange={handleSelectSlug}
+            startContent={
+              <SearchModeSelector
+                value={searchMode}
+                onChange={handleChangeMode}
+                labels={SEARCH_MODE_LABELS}
+                modes={SEARCH_MODES}
               />
-            </div>
-          }
-          value={searchValue}
-          onValueChange={handleChangeSearch}
-          placeholder={searchMode === "id"
-            ? "ID exacto (ej. 1409)"
-            : "Buscar planes por título"}
-          inputMode={searchMode === "id" ? "numeric" : "text"}
-          aria-label={searchMode === "id"
-            ? "Salto directo por ID de plan"
-            : "Buscar planes por título"}
-          color={idLocked ? "primary" : "default"}
-        />
+            }
+            endContent={
+              <div className="flex items-center gap-1">
+                {hasSearchValue && (
+                  <button
+                    type="button"
+                    aria-label="Limpiar slug"
+                    onClick={handleClearSearch}
+                    className="text-default-400 hover:text-foreground"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+                <AdvancedFiltersIconButton
+                  filters={filters}
+                  onPatch={onPatch}
+                  showKindFilter={showKindFilter}
+                  advancedCount={advancedCount}
+                  idLocked={idLocked}
+                />
+              </div>
+            }
+            isDisabled={idLocked}
+          />
+        ) : (
+          <Input
+            size="sm"
+            variant="bordered"
+            label=""
+            startContent={
+              <SearchModeSelector
+                value={searchMode}
+                onChange={handleChangeMode}
+                labels={SEARCH_MODE_LABELS}
+                modes={SEARCH_MODES}
+              />
+            }
+            endContent={
+              <div className="flex items-center gap-1">
+                {hasSearchValue && (
+                  <button
+                    type="button"
+                    aria-label="Limpiar búsqueda"
+                    onClick={handleClearSearch}
+                    className="text-default-400 hover:text-foreground"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+                <AdvancedFiltersIconButton
+                  filters={filters}
+                  onPatch={onPatch}
+                  showKindFilter={showKindFilter}
+                  advancedCount={advancedCount}
+                  idLocked={idLocked}
+                />
+              </div>
+            }
+            value={searchValue}
+            onValueChange={handleChangeSearch}
+            placeholder={searchMode === "id"
+              ? "ID exacto (ej. 1409)"
+              : "Buscar planes por título"}
+            inputMode={searchMode === "id" ? "numeric" : "text"}
+            aria-label={searchMode === "id"
+              ? "Salto directo por ID de plan"
+              : "Buscar planes por título"}
+            color={idLocked ? "primary" : "default"}
+          />
+        )}
       </div>
 
       {/* Switches — basic. El "Mine only" se oculta en mis-urgentes/mis-vencidos
           porque esas views ya implican mine semantics (toggle visible confundía:
           ON/OFF no cambiaba el resultado). */}
-      <div className="col-span-4 md:col-span-4 xl:col-span-4 flex flex-wrap items-center gap-4">
+      <div className="col-span-4 md:col-span-4 xl:col-span-2 flex flex-wrap items-center gap-4">
         {filters.view !== "mine_urgent" && filters.view !== "mine_overdue" && (
           <Tooltip
             content={idLocked ? LOCK_TOOLTIP
@@ -219,8 +288,40 @@ export function PlansFilters({
         </Tooltip>
       </div>
 
+      {/* Rangos de fecha — antes vivían en el popover avanzado; ahora quedan
+          en la barra principal porque son de uso frecuente y su altura
+          desbordaba el viewport dentro del popover. */}
+      <div className="col-span-2 md:col-span-4 xl:col-span-2">
+        <SelectorRangoFechas
+          label="Creado"
+          desde={isoToYmd(filters.created_since)}
+          hasta={isoToYmd(filters.created_until)}
+          onChange={(desde, hasta) =>
+            onPatch({
+              created_since: ymdToIsoSince(desde),
+              created_until: ymdToIsoUntil(hasta),
+            })}
+          onReset={() =>
+            onPatch({ created_since: "", created_until: "" })}
+        />
+      </div>
+      <div className="col-span-2 md:col-span-4 xl:col-span-2">
+        <SelectorRangoFechas
+          label="Deadline"
+          desde={isoToYmd(filters.deadline_since)}
+          hasta={isoToYmd(filters.deadline_until)}
+          onChange={(desde, hasta) =>
+            onPatch({
+              deadline_since: ymdToIsoSince(desde),
+              deadline_until: ymdToIsoUntil(hasta),
+            })}
+          onReset={() =>
+            onPatch({ deadline_since: "", deadline_until: "" })}
+        />
+      </div>
+
       {/* Acciones — export (opcional) + limpiar */}
-      <div className="col-span-4 md:col-span-8 xl:col-span-3 flex flex-wrap items-center justify-end gap-2">
+      <div className="col-span-4 md:col-span-8 xl:col-span-2 flex flex-wrap items-center justify-end gap-2">
         {showXlsxExport && canExport && <ExportXlsxButton filters={filters} />}
 
         {showReset && (
@@ -292,12 +393,14 @@ function AdvancedFiltersIconButton({
           </PopoverTrigger>
         </div>
       </Tooltip>
-      <PopoverContent className="p-4 w-[min(90vw,32rem)] max-h-[80vh] overflow-y-auto">
-        <AdvancedFiltersPanel
-          filters={filters}
-          onPatch={onPatch}
-          showKindFilter={showKindFilter}
-        />
+      <PopoverContent className="p-0 w-[min(90vw,32rem)]">
+        <div className="p-4 max-h-[calc(100vh-8rem)] overflow-y-auto w-full">
+          <AdvancedFiltersPanel
+            filters={filters}
+            onPatch={onPatch}
+            showKindFilter={showKindFilter}
+          />
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -488,54 +591,125 @@ function AdvancedFiltersPanel({
         </div>
       </div>
 
-      <div className="pt-3 border-t border-divider space-y-3">
-        <p className="text-xs font-semibold text-default-500 uppercase">
-          Rangos de fecha
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <DatePicker
-            size="sm"
-            variant="bordered"
-            label="Creado desde"
-            value={isoToCalendarDate(filters.created_since)}
-            onChange={(v) =>
-              onPatch({ created_since: calendarDateToIsoSince(v) })}
-            aria-label="Filtrar plans creados desde"
-          />
-          <DatePicker
-            size="sm"
-            variant="bordered"
-            label="Creado hasta"
-            value={isoToCalendarDate(filters.created_until)}
-            onChange={(v) =>
-              onPatch({ created_until: calendarDateToIsoUntil(v) })}
-            aria-label="Filtrar plans creados hasta"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <DatePicker
-            size="sm"
-            variant="bordered"
-            label="Deadline desde"
-            value={isoToCalendarDate(filters.deadline_since)}
-            onChange={(v) =>
-              onPatch({ deadline_since: calendarDateToIsoSince(v) })}
-            aria-label="Filtrar plans con deadline desde"
-          />
-          <DatePicker
-            size="sm"
-            variant="bordered"
-            label="Deadline hasta"
-            value={isoToCalendarDate(filters.deadline_until)}
-            onChange={(v) =>
-              onPatch({ deadline_until: calendarDateToIsoUntil(v) })}
-            aria-label="Filtrar plans con deadline hasta"
-          />
-        </div>
-      </div>
     </div>
+  );
+}
+
+// ---- Autocomplete del modo "slug": lista combinada del catálogo ------
+//
+// Muestra services + frontend_projects agrupados en secciones. `key` del item
+// es el slug; se envía al backend como `scope_id` sin fijar `scope_type`, lo
+// cual el BE resuelve como filtro puro por slug. Regla 24 (CLAUDE.md):
+// isVirtualized={false} para evitar bug de superposición con description +
+// section.
+
+interface SlugCatalogItem {
+  slug: string;
+  name: string;
+  kind: "service" | "frontend_project";
+}
+
+function SlugSearchAutocomplete({
+  value, onChange,
+  startContent, endContent,
+  isDisabled,
+}: {
+  value: string;
+  onChange: (slug: string) => void;
+  startContent: React.ReactNode;
+  endContent: React.ReactNode;
+  isDisabled?: boolean;
+}) {
+  const servicesQ = useQuery({
+    queryKey: ["getListarServicesPicker"],
+    queryFn: async () => (
+      await mcp.get<ServiceLite[]>("/api/management/services")
+    ).data,
+    staleTime: 60_000,
+  });
+  const projectsQ = useQuery({
+    queryKey: ["getListarFrontendProjectsPicker"],
+    queryFn: async () => (
+      await mcp.get<FrontendProjectLite[]>("/api/management/frontend_projects")
+    ).data,
+    staleTime: 60_000,
+  });
+
+  const services = useMemo<SlugCatalogItem[]>(
+    () => (servicesQ.data ?? [])
+      .filter(Boolean)
+      .map((s) => ({ slug: s.slug, name: s.name, kind: "service" as const }))
+      .sort((a, b) => a.slug.localeCompare(b.slug)),
+    [servicesQ.data],
+  );
+  const projects = useMemo<SlugCatalogItem[]>(
+    () => (projectsQ.data ?? [])
+      .filter(Boolean)
+      .map((p) => ({
+        slug: p.slug, name: p.name, kind: "frontend_project" as const,
+      }))
+      .sort((a, b) => a.slug.localeCompare(b.slug)),
+    [projectsQ.data],
+  );
+
+  const isLoading = servicesQ.isLoading || projectsQ.isLoading;
+  const error = servicesQ.error ?? projectsQ.error;
+
+  return (
+    <>
+      <Autocomplete
+        size="sm"
+        variant="bordered"
+        label=""
+        aria-label="Filtrar por slug del catálogo"
+        placeholder="Elegir slug del catálogo"
+        isLoading={isLoading}
+        isDisabled={isDisabled}
+        isVirtualized={false}
+        selectedKey={value || null}
+        onSelectionChange={(key) => onChange(key ? String(key) : "")}
+        startContent={startContent}
+        endContent={endContent}
+      >
+        <AutocompleteSection title="Servicios (backend)">
+          {services.map((it) => (
+            <AutocompleteItem
+              key={it.slug}
+              textValue={`${it.name} (${it.slug})`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-sm truncate">{it.name}</span>
+                  <span className="text-xs text-default-500 truncate">
+                    {it.slug}
+                  </span>
+                </div>
+                <Chip size="sm" variant="flat" color="primary">Service</Chip>
+              </div>
+            </AutocompleteItem>
+          ))}
+        </AutocompleteSection>
+        <AutocompleteSection title="Frontend projects">
+          {projects.map((it) => (
+            <AutocompleteItem
+              key={it.slug}
+              textValue={`${it.name} (${it.slug})`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-sm truncate">{it.name}</span>
+                  <span className="text-xs text-default-500 truncate">
+                    {it.slug}
+                  </span>
+                </div>
+                <Chip size="sm" variant="flat" color="secondary">FE</Chip>
+              </div>
+            </AutocompleteItem>
+          ))}
+        </AutocompleteSection>
+      </Autocomplete>
+      {error && <ApiErrorMessage error={error} variant="inline" />}
+    </>
   );
 }
 

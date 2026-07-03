@@ -3,7 +3,9 @@ import { Input } from "@heroui/input";
 import { Tooltip } from "@heroui/tooltip";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { SearchModeSelector } from "../../../components/SearchModeSelector";
+import {
+  SearchModeSelector, type SearchMode,
+} from "../../../components/SearchModeSelector";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import {
   hasActiveFilters, type NotesFilters,
@@ -30,7 +32,7 @@ export function NotesFilters({
   // (búsqueda full-text del body). Default 'id' — paridad con /plans, el
   // panel se usa principalmente con deep-links a notas puntuales. Se
   // reconcilia con la URL: si entra un `q` sin `id`, forzamos el modo a 'q'.
-  const [searchMode, setSearchMode] = useState<"id" | "q">(
+  const [searchMode, setSearchMode] = useState<SearchMode>(
     filters.q && !filters.id ? "q" : "id",
   );
   useEffect(() => {
@@ -38,7 +40,7 @@ export function NotesFilters({
     else if (filters.q && !filters.id && searchMode !== "q") setSearchMode("q");
   }, [filters.id, filters.q, searchMode]);
 
-  const handleChangeMode = (mode: "id" | "q") => {
+  const handleChangeMode = (mode: SearchMode) => {
     if (mode === searchMode) return;
     setSearchMode(mode);
     // Cambiar de modo limpia ambos campos: el valor previo no aplica al
