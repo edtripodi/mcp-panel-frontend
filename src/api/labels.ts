@@ -4,7 +4,8 @@
  *  data-driven. Acá sólo lo estático: scope_type, plan_status y plan_kind
  *  son enums fijos del modelo del MCP. */
 import type {
-  AuditAction, NoteStatus, PlanKind, PlanPriority, PlanStatus, ScopeType,
+  AuditAction, FixJobLastError, NoteStatus, PlanKind, PlanPriority,
+  PlanStatus, ScopeType,
 } from "./types";
 
 export interface ScopeTypeLabel {
@@ -177,6 +178,98 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
 
 export function auditActionLabel(slug: string): string {
   return (AUDIT_ACTION_LABELS as Record<string, string>)[slug] ?? slug;
+}
+
+// ---- Fix jobs: last_error ("por qué falló la corrida") --------------
+//
+// El BE devuelve `last_error` como string libre (no enum estable): mezcla
+// slugs conocidos (`need_login_llm`) con categorías tipo `<slug>: <detalle>`
+// y con mensajes narrativos largos. El registry acá cubre los slugs que
+// sabemos triagear semánticamente (label + tooltip + color). Para el resto
+// caemos a un fallback que trunca el label y preserva el texto completo en
+// el tooltip.
+
+export interface FixJobLastErrorMeta {
+  label: string;
+  tooltip: string;
+  /** Color HeroUI de chip / bloque. `warning` para pausas recuperables
+   *  (bot vuelve solo cuando la infra se recupera); `danger` para fallas
+   *  que requieren intervención humana; `default` para desconocidos. */
+  color: "warning" | "danger" | "default";
+}
+
+export const FIX_JOB_LAST_ERROR_META: Record<string, FixJobLastErrorMeta> = {
+  need_login_llm: {
+    label: "Bot desloguado",
+    tooltip:
+      "El proceso del bot está desloguado (`Not logged in · Please run /login`). "
+      + "El worker reencola con backoff de 5 min sin consumir intentos. "
+      + "Cuando el admin loguee, sigue solo.",
+    color: "warning",
+  },
+  claim_for_autofix: {
+    label: "Claim rechazado",
+    tooltip:
+      "El worker no pudo claimear el plan para auto-fix (`already_claimed` "
+      + "u otro motivo). Revisar el estado actual del plan y sus fix_jobs.",
+    color: "default",
+  },
+};
+
+/** True si `raw` es un slug estable del registry. Útil para aggregate
+ *  counts que quieren agrupar solo por kinds conocidos y no explotar con
+ *  mensajes narrativos únicos. */
+export function isKnownFixJobLastError(
+  raw: string | null | undefined,
+): boolean {
+  if (!raw) return false;
+  return FIX_JOB_LAST_ERROR_META[raw] !== undefined
+    || FIX_JOB_LAST_ERROR_META[categoryOf(raw)] !== undefined;
+}
+
+const LABEL_MAX_LEN = 32;
+
+/** Resuelve un `last_error` (slug o mensaje libre) a `{label, tooltip, color}`.
+ *  Prioridad: (1) match exacto en el registry; (2) prefijo antes de `:` que
+ *  matchee un slug conocido (categoría + detalle); (3) fallback genérico
+ *  con label truncado y tooltip completo. */
+export function fixJobLastErrorMeta(
+  raw: FixJobLastError | string | null | undefined,
+): FixJobLastErrorMeta | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+
+  const exact = FIX_JOB_LAST_ERROR_META[trimmed];
+  if (exact) return exact;
+
+  const category = categoryOf(trimmed);
+  const catMeta = category ? FIX_JOB_LAST_ERROR_META[category] : null;
+  if (catMeta) {
+    return {
+      label: catMeta.label,
+      tooltip: `${catMeta.tooltip}\n\nDetalle: ${trimmed}`,
+      color: catMeta.color,
+    };
+  }
+
+  const truncated = trimmed.length > LABEL_MAX_LEN
+    ? trimmed.slice(0, LABEL_MAX_LEN - 1) + "…"
+    : trimmed;
+  return {
+    label: truncated,
+    tooltip: `Error no clasificado. Detalle:\n${trimmed}`,
+    color: "default",
+  };
+}
+
+/** Prefijo antes de un `:` — usamos como "categoría" para agrupar valores
+ *  tipo `claim_for_autofix: already_claimed` con su slug base. Empty si
+ *  no aplica el patrón. */
+function categoryOf(raw: string): string {
+  const idx = raw.indexOf(":");
+  if (idx <= 0 || idx > 40) return "";
+  return raw.slice(0, idx).trim();
 }
 
 export type AuditChipColor =

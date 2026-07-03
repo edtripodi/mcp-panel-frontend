@@ -2,7 +2,9 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bug, Edit, Link2, Shuffle, Unlink, UserCog, UserPlus } from "lucide-react";
+import {
+  Bug, Edit, Link2, RotateCw, Shuffle, Unlink, UserCog, UserPlus,
+} from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import type { PlanFull } from "../../../api/types";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
@@ -17,7 +19,8 @@ export type PlanActionKind =
   | "link_sprint"
   | "set_fixed"
   | "claim_other"
-  | "reclassify";
+  | "reclassify"
+  | "requeue_autofix";
 
 export interface PlanActionsProps {
   plan: PlanFull;
@@ -59,6 +62,21 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
     plan.kind === "bug" &&
     plan.status !== "done" &&
     plan.status !== "cancelled";
+  // requeue_autofix: re-encola una corrida fallida del bot. Aplica solo a
+  // bugs, en scopes con catálogo (service/frontend_project), en estados no
+  // terminales. Gate por capability `reopen_bug` sobre el scope; el server
+  // vuelve a validar igual.
+  const isRequeueableScope =
+    plan.scope_type === "service" || plan.scope_type === "frontend_project";
+  const canRequeueAutofix =
+    plan.kind === "bug" &&
+    plan.status !== "done" &&
+    plan.status !== "cancelled" &&
+    isRequeueableScope &&
+    has("reopen_bug", {
+      type: plan.scope_type as "service" | "frontend_project",
+      id: plan.scope_id,
+    });
 
   const unlinkSprint = useMutation({
     mutationFn: async () =>
@@ -112,6 +130,20 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
             onPress={() => onOpenAction("reclassify")}
           >
             Reclasificar
+          </Button>
+        </Tooltip>
+      )}
+
+      {canRequeueAutofix && (
+        <Tooltip content="Reencola una corrida fallida del bot de auto-fix. El BE decide si va a triage o al fixer. Requiere capability reopen_bug.">
+          <Button
+            size="sm"
+            variant="bordered"
+            color="warning"
+            startContent={<RotateCw size={14} />}
+            onPress={() => onOpenAction("requeue_autofix")}
+          >
+            Reencolar auto-fix
           </Button>
         </Tooltip>
       )}

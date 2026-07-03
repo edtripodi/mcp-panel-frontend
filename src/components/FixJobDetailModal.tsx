@@ -5,7 +5,8 @@ import { Spinner } from "@heroui/spinner";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChevronDown, ChevronUp, ExternalLink, GitBranch, GitCommitHorizontal, X,
+  ChevronDown, ChevronUp, ExternalLink, GitBranch, GitCommitHorizontal,
+  RotateCw, X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { mcp } from "../api/managementClient";
@@ -17,6 +18,7 @@ import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
 import { ApiErrorMessage } from "./ApiErrorMessage";
 import { CopyButton } from "./CopyButton";
 import { FixJobCostDonut } from "./FixJobCostDonut";
+import { FixJobLastErrorBanner } from "./FixJobLastErrorBanner";
 import { FixJobDiffChart } from "./FixJobDiffChart";
 import { FixJobPhaseMetricsChart } from "./FixJobPhaseMetricsChart";
 import { FixJobPhaseDetail, FixJobPipeline, phaseLabel } from "./FixJobPipeline";
@@ -186,6 +188,10 @@ export interface FixJobDetailModalProps {
    *  header del modal. La página contenedora decide qué hacer (típicamente
    *  cerrar este modal y abrir el de detail del bug). */
   onOpenBug?: (planId: number) => void;
+  /** Opcional: si está, se muestra el CTA "Reencolar" (banner + header). La
+   *  página contenedora resuelve el `PlanFull` para abrir el modal de
+   *  re-encolado. El gateo por capability `reopen_bug` corre en el caller. */
+  onRequeueBug?: (planId: number) => void;
 }
 
 /** Modal full-screen del detalle de un FixJob. Layout 2-col en desktop:
@@ -193,7 +199,7 @@ export interface FixJobDetailModalProps {
  *  derecha que cambian con IntersectionObserver según qué section del texto
  *  está visible. En mobile colapsa a single-col con los charts inline. */
 export function FixJobDetailModal({
-  job, onClose, onOpenBug,
+  job, onClose, onOpenBug, onRequeueBug,
 }: FixJobDetailModalProps) {
   const isOpen = job !== null;
   const jobId = job?.id ?? null;
@@ -389,15 +395,29 @@ export function FixJobDetailModal({
               </span>
             </Tooltip>
           )}
-          <Button
-            size="sm"
-            variant="light"
-            className="ml-auto"
-            onPress={onClose}
-            aria-label="Cerrar detalle del fix_job"
-          >
-            Cerrar
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            {onRequeueBug && (job.last_error || job.status === "failed") && (
+              <Tooltip content="Reencolar corrida fallida (requiere reopen_bug).">
+                <Button
+                  size="sm"
+                  variant="flat"
+                  color="warning"
+                  startContent={<RotateCw size={14} />}
+                  onPress={() => onRequeueBug(job.plan_id)}
+                >
+                  Reencolar
+                </Button>
+              </Tooltip>
+            )}
+            <Button
+              size="sm"
+              variant="light"
+              onPress={onClose}
+              aria-label="Cerrar detalle del fix_job"
+            >
+              Cerrar
+            </Button>
+          </div>
         </header>
 
         {/* Layout 2:3 (left:right) en md+: la izquierda scrollea, la derecha
@@ -418,6 +438,15 @@ export function FixJobDetailModal({
               )}
               {detailsError && (
                 <ApiErrorMessage error={detailsError} variant="inline" />
+              )}
+
+              {enrichedJob?.last_error && (
+                <FixJobLastErrorBanner
+                  lastError={enrichedJob.last_error}
+                  onRequeue={
+                    onRequeueBug ? () => onRequeueBug(job.plan_id) : undefined
+                  }
+                />
               )}
 
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-default-600 bg-default-50 rounded-md p-3">

@@ -10,6 +10,9 @@ import { PlanDetail } from "./PlanDetail";
 import { PlanLinkSprintForm } from "./PlanLinkSprintForm";
 import { PlanReclassifyForm } from "./PlanReclassifyForm";
 import { PlanReportBugForm } from "./PlanReportBugForm";
+import {
+  PlanRequeueAutofixForm, PlanRequeueAutofixSuccess,
+} from "./PlanRequeueAutofixForm";
 import { PlanSetFixedForm } from "./PlanSetFixedForm";
 import { PlanUpdateForm } from "./PlanUpdateForm";
 
@@ -127,6 +130,24 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
             plan={view.plan}
             onSuccess={closeToDetail(view.plan.id)}
             onCancel={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "requeue_autofix" && (
+          <PlanRequeueAutofixForm
+            plan={view.plan}
+            onSuccess={(resp) => onSetView({
+              kind: "requeue_autofix_success",
+              plan: view.plan,
+              action: resp.action,
+            })}
+            onCancel={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "requeue_autofix_success" && (
+          <PlanRequeueAutofixSuccess
+            plan={view.plan}
+            action={view.action}
+            onDone={closeToDetail(view.plan.id)}
           />
         )}
       </ModalContent>

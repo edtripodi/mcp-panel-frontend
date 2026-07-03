@@ -436,6 +436,27 @@ export type FixJobStatus =
 export type FixJobOutcome =
   | "fixed" | "no_fix_needed" | "needs_human" | "merged";
 
+/** Errores de infra detectados por el worker (parsea el log del run). NULL
+ *  cuando el fallo del job es de código, no de infra. Union extensible:
+ *  el BE hoy expone solo `need_login_llm` pero el FE tipa como `string`
+ *  para tolerar valores nuevos sin cambio de tipos (labels/color/tooltip
+ *  se resuelven en `api/labels.ts` con fallback genérico). Ver FR #1606
+ *  al MCP: hoy no está en el EndpointDoc, se agrega defensivamente. */
+export type FixJobLastError = "need_login_llm" | string;
+
+/** Respuesta de `POST /api/management/autofix/plans/{plan_id}/requeue`.
+ *  La lógica del BE decide sola dónde re-encolar:
+ *  - `triage_requeued`: triage falló → attempts en 0, plan a `triaging`.
+ *  - `fix_requeued`: cualquier otro fallo → plan a `open` + evento de
+ *    auditoría + fix_job nuevo heredando difficulty del anterior.
+ *  Ver FR #1606 al MCP: hoy sin EndpointDoc, tipo derivado del texto de
+ *  la directiva de Giuliano (2026-07-03). */
+export type RequeueAutofixAction = "triage_requeued" | "fix_requeued";
+
+export interface PostRequeueAutofixResponse {
+  action: RequeueAutofixAction;
+}
+
 export interface FixJobDiffFile {
   path: string;
   /** M=modified, A=added, D=deleted, R=renamed. */
@@ -475,6 +496,10 @@ export interface FixJob {
   rounds?: FixJobRound[];
   phases?: FixJobPhase[];
   cost_summary?: FixJobCostSummary | null;
+  /** Última causa de falla detectada por el worker. NULL cuando la corrida
+   *  no falló o cuando falló por causas no clasificables (código). Ver
+   *  `FixJobLastError` para el union conocido. */
+  last_error?: FixJobLastError | null;
 }
 
 export interface FixJobsListResponse {

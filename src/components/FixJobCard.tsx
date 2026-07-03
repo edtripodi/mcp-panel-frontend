@@ -1,9 +1,12 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
-import { GitBranch, GitCommitHorizontal, Maximize2 } from "lucide-react";
+import {
+  GitBranch, GitCommitHorizontal, Maximize2, RotateCw,
+} from "lucide-react";
 import type { FixJob, FixJobOutcome, FixJobStatus } from "../api/types";
 import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
+import { FixJobLastErrorChip } from "./FixJobLastErrorChip";
 
 const OUTCOME_LABEL: Record<FixJobOutcome, string> = {
   fixed: "Resuelto",
@@ -51,6 +54,9 @@ export interface FixJobCardProps {
   /** Si está, se llama al hacer click en el header "bug #M" para abrir el
    *  bug subyacente en otro modal. */
   onOpenBug?: (planId: number) => void;
+  /** Si está, se llama al pedir re-encolar el fix_job. La página contenedora
+   *  resuelve el PlanFull (por `plan_id`) y abre `PlanRequeueAutofixForm`. */
+  onRequeueBug?: (planId: number) => void;
   /** Si true, muestra un chip con `service_slug` del job. Útil en el
    *  panel global de fix_jobs (en /plans no hace falta porque ya estás
    *  parado en un service). Default false. */
@@ -61,7 +67,7 @@ export interface FixJobCardProps {
  *  El detalle completo (timeline, pipeline, costos, diff) vive en el modal
  *  full-screen que se abre con "Ver detalle". */
 export function FixJobCard({
-  job, onOpenDetail, onOpenBug, showServiceSlug = false,
+  job, onOpenDetail, onOpenBug, onRequeueBug, showServiceSlug = false,
 }: FixJobCardProps) {
   const outcomeLabel = job.outcome
     ? (OUTCOME_LABEL[job.outcome] ?? job.outcome)
@@ -100,16 +106,32 @@ export function FixJobCard({
             <code className="text-xs">{job.service_slug}</code>
           </Chip>
         )}
-        <Button
-          size="sm"
-          variant="flat"
-          color="primary"
-          className="ml-auto"
-          startContent={<Maximize2 size={14} />}
-          onPress={() => onOpenDetail(job)}
-        >
-          Ver detalle
-        </Button>
+        <FixJobLastErrorChip lastError={job.last_error} />
+        <div className="ml-auto flex items-center gap-2">
+          {onRequeueBug && (job.last_error || job.status === "failed") && (
+            <Tooltip content="Reencolar corrida fallida (requiere reopen_bug).">
+              <Button
+                size="sm"
+                variant="flat"
+                color="warning"
+                isIconOnly
+                aria-label={`Reencolar bug #${job.plan_id}`}
+                onPress={() => onRequeueBug(job.plan_id)}
+              >
+                <RotateCw size={14} />
+              </Button>
+            </Tooltip>
+          )}
+          <Button
+            size="sm"
+            variant="flat"
+            color="primary"
+            startContent={<Maximize2 size={14} />}
+            onPress={() => onOpenDetail(job)}
+          >
+            Ver detalle
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-default-600">

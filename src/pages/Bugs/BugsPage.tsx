@@ -1,7 +1,10 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
+import { useQueryClient } from "@tanstack/react-query";
 import { Bug } from "lucide-react";
 import { useState } from "react";
+import { mcp } from "../../api/managementClient";
+import type { PlanFull } from "../../api/types";
 import { PlansModal } from "../Plans/components/PlansModal";
 import type { PlansModalView } from "../Plans/types/modalView";
 import { BugsAutoFixTab } from "./components/BugsAutoFixTab";
@@ -20,9 +23,24 @@ export function BugsPage() {
   });
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
+  const qc = useQueryClient();
 
   const openDetail = (planId: number) =>
     setKey("modalView", { kind: "detail", planId });
+
+  // Resuelve `PlanFull` (usando el cache de la tab si ya lo leyó) para abrir
+  // el modal de re-encolado. El `staleTime` matchea el del PlanDetail para
+  // aprovechar la misma entry.
+  const openRequeue = async (planId: number) => {
+    const plan = await qc.ensureQueryData<PlanFull>({
+      queryKey: ["getPlan", planId],
+      queryFn: async () => (
+        await mcp.get<PlanFull>(`/api/management/plans/${planId}`)
+      ).data,
+      staleTime: 60 * 1000,
+    });
+    setKey("modalView", { kind: "requeue_autofix", plan });
+  };
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
@@ -59,7 +77,10 @@ export function BugsPage() {
             {state.tab === "list" ? (
               <BugsListTab onSelectBug={openDetail} />
             ) : (
-              <BugsAutoFixTab onOpenBug={openDetail} />
+              <BugsAutoFixTab
+                onOpenBug={openDetail}
+                onRequeueBug={openRequeue}
+              />
             )}
           </div>
         </CardBody>
