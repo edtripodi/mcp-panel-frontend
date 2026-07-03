@@ -1,7 +1,8 @@
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { ChevronDown } from "lucide-react";
+import { useMemo, useState } from "react";
 import { AUTO_FIXER_DEV_ID } from "../../../../api/constants";
 import { mcp } from "../../../../api/managementClient";
 import type { LocalDev, ProgressEntry } from "../../../../api/types";
@@ -38,6 +39,20 @@ export function PlanProgressTab({ progress }: PlanProgressTabProps) {
     return [...progress].sort((a, b) => a.id - b.id);
   }, [progress]);
 
+  // Trackeamos ids COLAPSADOS (invertido) para que las entradas nuevas
+  // aparezcan expandidas por default sin necesidad de sincronizar el set
+  // cuando el array crece.
+  const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set());
+
+  const toggle = (id: number) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   if (devsLoading) return <Spinner size="sm" label="Cargando resoluciones…" />;
   if (devsError) return <ApiErrorMessage error={devsError} />;
 
@@ -56,6 +71,8 @@ export function PlanProgressTab({ progress }: PlanProgressTabProps) {
           key={entry.id}
           entry={entry}
           devsById={devsById}
+          isOpen={!collapsedIds.has(entry.id)}
+          onToggle={() => toggle(entry.id)}
         />
       ))}
     </ol>
@@ -65,9 +82,16 @@ export function PlanProgressTab({ progress }: PlanProgressTabProps) {
 interface ProgressEntryItemProps {
   entry: ProgressEntry;
   devsById: Map<number, LocalDev>;
+  isOpen: boolean;
+  onToggle: () => void;
 }
 
-function ProgressEntryItem({ entry, devsById }: ProgressEntryItemProps) {
+function ProgressEntryItem({
+  entry,
+  devsById,
+  isOpen,
+  onToggle,
+}: ProgressEntryItemProps) {
   const isInternal = entry.visibility === "internal";
   const isBot = entry.author_dev_id === AUTO_FIXER_DEV_ID;
   const hasGitInfo = entry.git_branch != null || entry.git_head_sha != null;
@@ -75,10 +99,26 @@ function ProgressEntryItem({ entry, devsById }: ProgressEntryItemProps) {
   const wrapperClass = isInternal
     ? "border-l-2 border-warning-300 bg-warning-50/40 pl-4 py-2 rounded-r"
     : "border-l-2 border-success-300 pl-4 py-2";
+  const contentId = `progress-content-${entry.id}`;
 
   return (
     <li className={wrapperClass}>
-      <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        aria-controls={contentId}
+        className="flex w-full flex-wrap items-center gap-2 text-left"
+      >
+        <ChevronDown
+          size={14}
+          className={
+            "text-default-500 transition-transform " + (
+              isOpen ? "rotate-0" : "-rotate-90"
+            )
+          }
+          aria-hidden
+        />
         <Chip
           size="sm"
           variant="flat"
@@ -98,33 +138,37 @@ function ProgressEntryItem({ entry, devsById }: ProgressEntryItemProps) {
         <span className="text-xs text-default-500">
           {formatDateTime(entry.created_at)}
         </span>
-      </div>
+      </button>
 
-      <div className="mt-2">
-        {entry.body_md?.trim() ? (
-          <MarkdownView source={entry.body_md} />
-        ) : (
-          <p className="text-sm text-default-500">
-            Resolución sin contenido escrito.
-          </p>
-        )}
-      </div>
+      {isOpen && (
+        <div id={contentId}>
+          <div className="mt-2">
+            {entry.body_md?.trim() ? (
+              <MarkdownView source={entry.body_md} />
+            ) : (
+              <p className="text-sm text-default-500">
+                Resolución sin contenido escrito.
+              </p>
+            )}
+          </div>
 
-      {hasGitInfo && (
-        <div className="flex flex-wrap gap-2 mt-2 text-xs">
-          {entry.git_branch && (
-            <Chip size="sm" variant="flat">
-              Rama:{" "}
-              <span className="font-mono">{entry.git_branch}</span>
-            </Chip>
-          )}
-          {entry.git_head_sha && (
-            <Chip size="sm" variant="flat">
-              SHA:{" "}
-              <span className="font-mono">
-                {entry.git_head_sha.slice(0, 7)}
-              </span>
-            </Chip>
+          {hasGitInfo && (
+            <div className="flex flex-wrap gap-2 mt-2 text-xs">
+              {entry.git_branch && (
+                <Chip size="sm" variant="flat">
+                  Rama:{" "}
+                  <span className="font-mono">{entry.git_branch}</span>
+                </Chip>
+              )}
+              {entry.git_head_sha && (
+                <Chip size="sm" variant="flat">
+                  SHA:{" "}
+                  <span className="font-mono">
+                    {entry.git_head_sha.slice(0, 7)}
+                  </span>
+                </Chip>
+              )}
+            </div>
           )}
         </div>
       )}
