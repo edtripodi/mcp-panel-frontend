@@ -19,7 +19,12 @@ export function FixJobLastErrorChip({
   const meta = fixJobLastErrorMeta(lastError);
   if (!meta) return null;
   return (
-    <Tooltip content={meta.tooltip}>
+    <Tooltip
+      content={meta.tooltip}
+      classNames={{
+        content: "max-w-xs whitespace-pre-line break-words text-xs",
+      }}
+    >
       <Chip
         size="sm"
         variant="flat"

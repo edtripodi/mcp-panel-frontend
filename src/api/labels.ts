@@ -191,11 +191,19 @@ export function auditActionLabel(slug: string): string {
 
 export interface FixJobLastErrorMeta {
   label: string;
+  /** Explicación breve y legible del error. Nunca contiene el raw dump del
+   *  BE — para narrativa larga o valores libres usar `detail`. Segura para
+   *  renderear inline (chip tooltip, banner). */
   tooltip: string;
   /** Color HeroUI de chip / bloque. `warning` para pausas recuperables
    *  (bot vuelve solo cuando la infra se recupera); `danger` para fallas
    *  que requieren intervención humana; `default` para desconocidos. */
   color: "warning" | "danger" | "default";
+  /** Texto crudo del BE cuando existe (fallback no clasificado o detalle
+   *  después del `:` en prefijo conocido). El consumer decide si mostrarlo
+   *  y con qué contenedor (típicamente colapsable en el banner). No debe
+   *  meterse en el tooltip del chip porque puede pesar KBs. */
+  detail?: string | null;
 }
 
 export const FIX_JOB_LAST_ERROR_META: Record<string, FixJobLastErrorMeta> = {
@@ -241,15 +249,16 @@ export function fixJobLastErrorMeta(
   if (!trimmed) return null;
 
   const exact = FIX_JOB_LAST_ERROR_META[trimmed];
-  if (exact) return exact;
+  if (exact) return { ...exact, detail: null };
 
   const category = categoryOf(trimmed);
   const catMeta = category ? FIX_JOB_LAST_ERROR_META[category] : null;
   if (catMeta) {
     return {
       label: catMeta.label,
-      tooltip: `${catMeta.tooltip}\n\nDetalle: ${trimmed}`,
+      tooltip: catMeta.tooltip,
       color: catMeta.color,
+      detail: trimmed,
     };
   }
 
@@ -258,8 +267,11 @@ export function fixJobLastErrorMeta(
     : trimmed;
   return {
     label: truncated,
-    tooltip: `Error no clasificado. Detalle:\n${trimmed}`,
+    tooltip:
+      "El bot devolvió un mensaje libre que no coincide con ningún error "
+      + "conocido. Abrí el detalle del fix_job para leer el mensaje completo.",
     color: "default",
+    detail: trimmed,
   };
 }
 
