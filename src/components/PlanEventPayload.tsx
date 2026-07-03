@@ -119,12 +119,70 @@ export function PlanEventPayload({
   }
   if (kind === "created") {
     const priority = asString(payload.priority);
-    if (!priority) return null;
+    const team = asString(payload.assigned_team_role_slug);
+    const sprintId = typeof payload.sprint_id === "number"
+      ? payload.sprint_id
+      : null;
+    if (!priority && !team && sprintId == null) return null;
+    return (
+      <dl className="mt-1 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-xs">
+        {priority && (
+          <>
+            <dt className="text-default-500">Prioridad inicial</dt>
+            <dd className="text-default-700">{planPriorityLabel(priority)}</dd>
+          </>
+        )}
+        {team && (
+          <>
+            <dt className="text-default-500">Equipo asignado</dt>
+            <dd className="text-default-700"><code>{team}</code></dd>
+          </>
+        )}
+        {sprintId != null && (
+          <>
+            <dt className="text-default-500">Sprint inicial</dt>
+            <dd className="text-default-700"><code>#{sprintId}</code></dd>
+          </>
+        )}
+      </dl>
+    );
+  }
+  if (kind === "triage_job_queued") {
+    const service = asString(payload.service_slug);
+    if (!service) return null;
     return (
       <p className="text-xs text-default-600 mt-1">
-        Prioridad inicial:{" "}
-        <span className="text-default-700">{planPriorityLabel(priority)}</span>
+        Encolado al triage IA sobre <code>{service}</code>.
       </p>
+    );
+  }
+  if (kind === "triage_routed") {
+    const classification = asString(payload.classification);
+    const to = asString(payload.to);
+    if (!classification && !to) return null;
+    return (
+      <div className="bg-secondary-50 border border-secondary-200 rounded p-3 mt-2 space-y-1">
+        <div className="flex items-center gap-2">
+          <Sparkles size={14} className="text-secondary-700 shrink-0" />
+          <p className="text-xs font-semibold text-secondary-700 uppercase">
+            Ruteo del triage IA
+          </p>
+        </div>
+        {classification && (
+          <p className="text-xs text-secondary-700">
+            <span className="text-secondary-500">Clasificación:</span>{" "}
+            <span className="font-medium">{classification}</span>
+          </p>
+        )}
+        {to && (
+          <p className="text-xs text-secondary-700 flex items-center gap-1">
+            <span className="text-secondary-500">Enrutado a:</span>
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-secondary-100 text-secondary-700 font-medium">
+              {planKindLabel(to)}
+            </span>
+          </p>
+        )}
+      </div>
     );
   }
   if (kind === "claimed" || kind === "assigned" || kind === "derivated") {
