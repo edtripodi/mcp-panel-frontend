@@ -2,7 +2,7 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, Sparkles, UserCog } from "lucide-react";
+import { Check, Copy, Eye, Sparkles, UserCog } from "lucide-react";
 import { useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import {
@@ -20,9 +20,15 @@ import {
 
 export interface PlanDetailHeaderProps {
   plan: PlanFull;
+  /** Callback para saltar a la tab "Eventos" desde el banner de "Origen"
+   *  cuando el plan fue reclasificado. Si no se pasa, el banner igual se
+   *  renderiza pero sin CTA. */
+  onOpenEventsTab?: () => void;
 }
 
-export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
+export function PlanDetailHeader({
+  plan, onOpenEventsTab,
+}: PlanDetailHeaderProps) {
   // Resolver author_dev_id / assigned_dev_id → nombre cuando el get_plan
   // no devuelve el objeto expandido. Shared cache con la tabla.
   const { data: devsList } = useQuery({
@@ -124,12 +130,6 @@ export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
             sub-plan de #{plan.parent_plan_id}
           </Chip>
         )}
-        {reclassify.reclassified && (
-          <ReclassifyChip
-            summary={reclassify}
-            devsById={devsById}
-          />
-        )}
         {plan.sprint_id != null && (
           <Chip size="sm" variant="flat" color="secondary">
             sprint #{plan.sprint_id}
@@ -140,6 +140,15 @@ export function PlanDetailHeader({ plan }: PlanDetailHeaderProps) {
       <h2 className="text-lg md:text-xl font-semibold text-foreground">
         {plan.title}
       </h2>
+
+      {reclassify.reclassified && (
+        <ReclassifyOriginBanner
+          summary={reclassify}
+          currentKind={plan.kind}
+          devsById={devsById}
+          onOpenEventsTab={onOpenEventsTab}
+        />
+      )}
 
       <dl className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-2 md:gap-4 text-xs">
         <Field className="col-span-4 md:col-span-4 xl:col-span-3" label="Scope">
@@ -204,59 +213,66 @@ function Field({
   );
 }
 
-interface ReclassifyChipProps {
+interface ReclassifyOriginBannerProps {
   summary: ReturnType<typeof derivePlanReclassify>;
+  currentKind: PlanFull["kind"];
   devsById: Map<number, LocalDev>;
+  onOpenEventsTab?: () => void;
 }
 
-function ReclassifyChip({ summary, devsById }: ReclassifyChipProps) {
+function ReclassifyOriginBanner({
+  summary, currentKind, devsById, onOpenEventsTab,
+}: ReclassifyOriginBannerProps) {
   const originalLabel = PLAN_KIND_LABELS[summary.originalKind]
     ?? summary.originalKind;
-  const Icon = summary.last?.actorKind === "triage_ai" ? Sparkles : UserCog;
-
-  return (
-    <Tooltip content={<ReclassifyTooltipBody summary={summary} devsById={devsById} />}>
-      <Chip
-        size="sm"
-        variant="bordered"
-        color="secondary"
-        startContent={<Icon size={12} />}
-      >
-        Reportado como {originalLabel}
-      </Chip>
-    </Tooltip>
-  );
-}
-
-function ReclassifyTooltipBody({
-  summary, devsById,
-}: ReclassifyChipProps) {
+  const currentLabel = PLAN_KIND_LABELS[currentKind] ?? currentKind;
   const last = summary.last;
-  if (!last) {
-    return (
-      <div className="text-xs max-w-xs">
-        <p className="text-default-700">
-          El plan fue reclasificado en algún punto. El evento puntual no
-          quedó documentado — revisá la tab Eventos para el detalle.
-        </p>
-      </div>
-    );
-  }
-  const actor: React.ReactNode = last.actorKind === "triage_ai"
-    ? <span className="text-secondary-700">Triage IA</span>
-    : last.actorDevId != null
-      ? <DevName devId={last.actorDevId} devsById={devsById} />
-      : <span className="text-default-500">Actor desconocido</span>;
+  const Icon = last?.actorKind === "triage_ai" ? Sparkles : UserCog;
+
   return (
-    <div className="text-xs max-w-xs space-y-1">
-      <p>
-        <span className="text-default-500">Reclasificado el </span>
-        <span className="text-default-700">{formatDateTime(last.at)}</span>
-      </p>
-      <p>
-        <span className="text-default-500">Por </span>
-        {actor}
-      </p>
+    <div
+      className="bg-secondary-50 border border-secondary-200 rounded-md p-3 flex flex-wrap items-start gap-3"
+      role="note"
+      aria-label="Origen del plan"
+    >
+      <Icon size={16} className="text-secondary shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0 text-xs space-y-1">
+        <p className="font-medium text-secondary-800">
+          Origen: fue reportado como <strong>{originalLabel}</strong>
+          {" y reclasificado a "}
+          <strong>{currentLabel}</strong>.
+        </p>
+        {last ? (
+          <p className="text-secondary-700 flex flex-wrap items-center gap-x-1 gap-y-0.5">
+            <span>{formatDateTime(last.at)}</span>
+            <span aria-hidden="true">·</span>
+            {last.actorKind === "triage_ai" ? (
+              <span>Triage automático (IA)</span>
+            ) : last.actorDevId != null ? (
+              <span className="flex items-center gap-1">
+                Por <DevName devId={last.actorDevId} devsById={devsById} />
+              </span>
+            ) : (
+              <span>Actor desconocido</span>
+            )}
+          </p>
+        ) : (
+          <p className="text-secondary-700">
+            El evento puntual no quedó documentado. Ver eventos para el detalle.
+          </p>
+        )}
+      </div>
+      {onOpenEventsTab && (
+        <Button
+          size="sm"
+          variant="flat"
+          color="secondary"
+          startContent={<Eye size={14} />}
+          onPress={onOpenEventsTab}
+        >
+          Ver eventos
+        </Button>
+      )}
     </div>
   );
 }

@@ -94,7 +94,10 @@ export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
       <div className="flex-shrink-0">
-        <PlanDetailHeader plan={plan} />
+        <PlanDetailHeader
+          plan={plan}
+          onOpenEventsTab={() => setActiveTab("events")}
+        />
       </div>
 
       <nav
