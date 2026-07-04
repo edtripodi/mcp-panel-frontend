@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Moon,
   Search,
+  Server,
   Settings,
   StickyNote,
   Sun,
@@ -71,6 +72,7 @@ const NAV: NavItem[] = [
   { to: "/sprints", label: "Sprints", icon: Target },
   { to: "/notes", label: "Notas", icon: StickyNote },
   { to: "/catalog", label: "Catálogo", icon: Library },
+  { to: "/sandbox", label: "Sandbox", icon: Server },
   { to: "/chat", label: "Chat IA", icon: MessageSquare },
   {
     to: "/audit",

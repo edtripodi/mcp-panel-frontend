@@ -15,6 +15,7 @@ import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
 import { PlansPage } from "./pages/Plans/PlansPage";
+import { SandboxPage } from "./pages/Sandbox/SandboxPage";
 import { SprintsPage } from "./pages/Sprints/SprintsPage";
 import { TeamsPage } from "./pages/Teams/TeamsPage";
 import { TimePage } from "./pages/Time/TimePage";
@@ -49,6 +50,7 @@ export function App() {
                   <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/catalog" element={<CatalogPage />} />
+                  <Route path="/sandbox" element={<SandboxPage />} />
                   <Route path="/chat" element={<ChatPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />

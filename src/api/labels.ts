@@ -4,8 +4,8 @@
  *  data-driven. Acá sólo lo estático: scope_type, plan_status y plan_kind
  *  son enums fijos del modelo del MCP. */
 import type {
-  AuditAction, FixJobLastError, NoteStatus, PlanKind, PlanPriority,
-  PlanStatus, ScopeType,
+  AuditAction, FixJobLastError, MountEventKind, MountPrioritySlug,
+  NoteStatus, PlanKind, PlanPriority, PlanStatus, ScopeType,
 } from "./types";
 
 export interface ScopeTypeLabel {
@@ -303,5 +303,50 @@ export function auditActionColor(action: string): AuditChipColor {
   ) return "success";
   if (action.startsWith("update_")) return "warning";
   if (action === "claim_task") return "primary";
+  return "default";
+}
+
+// ---- Sandbox mount: priority + event kinds --------------------------
+
+export const MOUNT_PRIORITY_LABELS: Record<MountPrioritySlug, string> = {
+  low: "Baja",
+  med: "Media",
+  high: "Alta",
+  critical: "Crítica",
+};
+
+export function mountPriorityLabel(slug: string): string {
+  return (MOUNT_PRIORITY_LABELS as Record<string, string>)[slug] ?? slug;
+}
+
+/** Kinds del `mount_event` que emite `tools.mount`. Confirmados en runtime
+ *  contra `GET /mount/history` de `invoicer` (2026-07-04). */
+export const MOUNT_EVENT_KIND_LABELS: Record<string, string> = {
+  granted: "Concedido",
+  claimed: "Reclamado",
+  released: "Liberado",
+  renewed: "Renovado",
+  preempted: "Preemptado",
+  queued: "Encolado",
+  expired: "Expirado",
+  worktree_created: "Worktree creado",
+  worktree_removed: "Worktree borrado",
+};
+
+export function mountEventKindLabel(slug: string): string {
+  return MOUNT_EVENT_KIND_LABELS[slug] ?? slug;
+}
+
+export type MountEventChipColor =
+  | "default" | "success" | "warning" | "danger" | "primary";
+
+export function mountEventKindColor(kind: MountEventKind | string): MountEventChipColor {
+  if (kind === "granted" || kind === "claimed" || kind === "worktree_created") {
+    return "success";
+  }
+  if (kind === "released" || kind === "worktree_removed") return "default";
+  if (kind === "renewed") return "primary";
+  if (kind === "queued") return "warning";
+  if (kind === "preempted" || kind === "expired") return "danger";
   return "default";
 }

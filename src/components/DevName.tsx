@@ -1,4 +1,5 @@
 import { Chip } from "@heroui/chip";
+import { AUTO_FIXER_DEV_ID } from "../api/constants";
 import type { LocalDev, PlanActor } from "../api/types";
 
 export interface DevNameProps {
@@ -22,32 +23,43 @@ export interface DevNameProps {
 }
 
 /** Resuelve la mejor etiqueta posible para un dev:
- *  actor.name → devsById.get(devId).name → actor.email →
- *  devsById.get(devId).email → teamRoleSlug → placeholder. */
+ *  auto-fixer (id AUTO_FIXER_DEV_ID) → "auto-fixer" con `isBot:true`.
+ *  Después: actor.name → devsById.get(devId).name → actor.email →
+ *  devsById.get(devId).email → teamRoleSlug → placeholder.
+ *
+ *  `isBot` es una señal para que el render agregue el prefijo 🤖 sin
+ *  que el label crudo lo lleve embebido (así los consumers que quieran
+ *  usar el label como texto plano — tests, tooltips, exports — no
+ *  tienen que strippear el emoji). */
 export function resolveDevLabel(
   args: Pick<DevNameProps, "actor" | "devId" | "devsById" | "teamRoleSlug" | "placeholder">,
-): { label: string; isSelf: boolean; isTeam: boolean } {
+): { label: string; isSelf: boolean; isTeam: boolean; isBot: boolean } {
   const placeholder = args.placeholder ?? "Dev desconocido";
   const { actor, devId, devsById, teamRoleSlug } = args;
 
+  const effectiveId = actor?.id ?? devId ?? null;
+  if (effectiveId === AUTO_FIXER_DEV_ID) {
+    return { label: "auto-fixer", isSelf: false, isTeam: false, isBot: true };
+  }
+
   if (actor?.name) {
-    return { label: actor.name, isSelf: Boolean(actor.is_self), isTeam: false };
+    return { label: actor.name, isSelf: Boolean(actor.is_self), isTeam: false, isBot: false };
   }
   if (devId != null) {
     const dev = devsById?.get(devId);
-    if (dev?.name) return { label: dev.name, isSelf: false, isTeam: false };
+    if (dev?.name) return { label: dev.name, isSelf: false, isTeam: false, isBot: false };
   }
   if (actor?.email) {
-    return { label: actor.email, isSelf: Boolean(actor.is_self), isTeam: false };
+    return { label: actor.email, isSelf: Boolean(actor.is_self), isTeam: false, isBot: false };
   }
   if (devId != null) {
     const dev = devsById?.get(devId);
-    if (dev?.email) return { label: dev.email, isSelf: false, isTeam: false };
+    if (dev?.email) return { label: dev.email, isSelf: false, isTeam: false, isBot: false };
   }
   if (teamRoleSlug) {
-    return { label: `Equipo: ${teamRoleSlug}`, isSelf: false, isTeam: true };
+    return { label: `Equipo: ${teamRoleSlug}`, isSelf: false, isTeam: true, isBot: false };
   }
-  return { label: placeholder, isSelf: false, isTeam: false };
+  return { label: placeholder, isSelf: false, isTeam: false, isBot: false };
 }
 
 export function DevName({
@@ -59,12 +71,12 @@ export function DevName({
   placeholder,
   className,
 }: DevNameProps) {
-  const { label, isSelf } = resolveDevLabel({
+  const { label, isSelf, isBot } = resolveDevLabel({
     actor, devId, devsById, teamRoleSlug, placeholder,
   });
   return (
     <span className={className ? `inline-flex items-center gap-1 ${className}` : "inline-flex items-center gap-1"}>
-      <span>{label}</span>
+      <span>{isBot ? `🤖 ${label}` : label}</span>
       {showSelfBadge && isSelf && (
         <Chip size="sm" variant="flat" color="primary">vos</Chip>
       )}

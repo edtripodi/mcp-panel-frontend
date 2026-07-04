@@ -15,3 +15,13 @@ html, body, #root {
 html, body {
   overflow: hidden;
 }
+
+/* Scroll horizontal sin barra visible (usado en LaneLegendCarousel del
+   historial del sandbox). Firefox/IE + WebKit. */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}

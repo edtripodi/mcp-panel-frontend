@@ -899,3 +899,134 @@ export interface AuditPage {
    *  página siguiente (orden id-desc). null = no hay más. */
   next_cursor: string | null;
 }
+
+// ---- Sandbox: mount + worktrees (mount orchestration v2) ------------
+//
+// El sandbox de cada backend es un recurso con lease + cola + worktrees.
+// Endpoints REST bajo `/api/management/services/{slug}/mount*` +
+// `/worktrees*` (ViewContainerDoc `mcp::management_http::mount`,
+// documentado por Giuliano 2026-06-28). Consumidores: autofix worker,
+// host-agent y el panel (esta integración).
+
+/** Slug legible de la prioridad del lease. */
+export type MountPrioritySlug = "low" | "med" | "high" | "critical";
+
+/** Valor numérico enviado al BE. Convención fija:
+ *  low=0, med=10, high=20, critical=30. */
+export type MountPriorityValue = 0 | 10 | 20 | 30;
+
+export const MOUNT_PRIORITY_VALUES: Record<MountPrioritySlug, MountPriorityValue> = {
+  low: 0,
+  med: 10,
+  high: 20,
+  critical: 30,
+};
+
+export const MOUNT_PRIORITY_SLUGS: MountPrioritySlug[] = [
+  "low", "med", "high", "critical",
+];
+
+/** Ítem de la cola de espera. El `response_example` de GET /mount muestra
+ *  `queue: []` sin schema — los campos abajo son los que el panel necesita.
+ *  Opcionales los que aún no vimos confirmados runtime. */
+export interface MountQueueItem {
+  position: number;
+  priority: MountPriorityValue;
+  dev_id: number;
+  label?: string;
+  requested_at?: string;
+}
+
+/** Estado del mount de UN service. Response de GET /mount. */
+export interface MountState {
+  service_slug: string;
+  /** Label del worktree corriendo. "canonical" cuando no hay lease. */
+  applied_label: string;
+  /** null si nadie tiene el lease. */
+  held_by_dev_id: number | null;
+  /** null cuando no hay lease activo. */
+  expires_in_sec: number | null;
+  queue: MountQueueItem[];
+  /** Labels de todos los worktrees existentes en el sandbox. */
+  worktrees: string[];
+}
+
+/** Body de POST /mount. */
+export interface RequestMountBody {
+  label: string;
+  priority: MountPriorityValue;
+  preempt: boolean;
+  /** Plan que motiva el mount (trazabilidad). */
+  source_plan_id?: number | null;
+}
+
+/** Response de POST /mount. Discriminated union por `state`. */
+export type RequestMountResponse =
+  | { state: "granted"; lease_token: string; expires_in_sec: number }
+  | { state: "queued"; position: number };
+
+/** Body compartido de POST /mount/renew y /mount/release. */
+export interface LeaseTokenBody {
+  lease_token: string;
+}
+
+export interface RenewMountResponse {
+  expires_in_sec: number;
+}
+
+export interface ReleaseMountResponse {
+  released: boolean;
+  /** Dev que hereda el lease si había cola. null si quedó libre. */
+  next_holder_dev_id: number | null;
+}
+
+/** Kinds del audit log del mount. Los primeros están confirmados vía runtime
+ *  (`GET /mount/history` real de `invoicer`, 2026-07-04); el resto sale del
+ *  ViewContainerDoc. Union abierto para tolerar nuevos kinds del BE. */
+export type MountEventKind =
+  | "granted" | "released" | "renewed" | "preempted" | "claimed"
+  | "queued" | "expired"
+  | "worktree_created" | "worktree_removed"
+  | string;
+
+/** Ítem del timeline `GET /mount/history`. Shape confirmado runtime:
+ *  el evento tiene id + kind + dev_id + from_label/to_label + payload + at.
+ *  El anterior nombre `label` era una suposición del response_example doc-only
+ *  y no coincide con lo que emite el BE. */
+export interface MountEvent {
+  id: number;
+  kind: MountEventKind;
+  dev_id: number | null;
+  from_label: string | null;
+  to_label: string | null;
+  /** Extra por-kind. Ej: en `queued` viene `{ priority: 0..30 }`. */
+  payload: Record<string, unknown> | null;
+  at: string;
+}
+
+/** Response de `GET /mount/history`. El BE hoy devuelve el timeline COMPLETO
+ *  sin paginación real (`?limit=` no acota; ver bug al MCP). */
+export interface MountHistoryResponse {
+  service_slug: string;
+  events: MountEvent[];
+}
+
+/** Body de POST /worktrees. */
+export interface CreateWorktreeBody {
+  ref: string;
+  label: string;
+}
+
+export type WorktreeOpKind = "create_worktree" | "remove_worktree";
+export type OpsJobStatus =
+  | "queued" | "running" | "done" | "failed" | string;
+
+/** Response asincrónica de POST /worktrees y DELETE /worktrees/{label}. */
+export interface WorktreeOpResponse {
+  ops_job_id: number;
+  status: OpsJobStatus;
+  kind: WorktreeOpKind;
+}
+
+/** Label reservado del worktree que corre el sandbox (no se puede borrar). */
+export const CANONICAL_WORKTREE_LABEL = "canonical";
