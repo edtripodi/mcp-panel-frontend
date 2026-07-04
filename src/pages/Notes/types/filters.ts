@@ -1,8 +1,16 @@
 import type { NoteStatus, PlanPriority } from "../../../api/types";
 
-/** Vista activa: separa visualmente las notas open de las archived.
- *  Mapea directamente a `?status=` del endpoint. */
-export type NotesView = "active" | "archived";
+/** Vista activa: separa las notas open de las archived, o muestra ambas.
+ *  Mapea directamente a `?status=` del endpoint (`open|archived|all`). */
+export type NotesView = "active" | "archived" | "all";
+
+export const NOTES_VIEW_VALUES: NotesView[] = ["active", "archived", "all"];
+
+export const NOTES_VIEW_LABELS: Record<NotesView, string> = {
+  active: "Activas",
+  archived: "Archivadas",
+  all: "Todas",
+};
 
 export interface NotesFilters {
   view: NotesView;
@@ -31,7 +39,11 @@ export function hasActiveFilters(f: NotesFilters): boolean {
     || f.q !== "";
 }
 
-/** Status que corresponde a cada view (para mandar al backend). */
-export function viewToStatus(view: NotesView): NoteStatus {
-  return view === "archived" ? "archived" : "open";
+/** Status que corresponde a cada view (para mandar al backend).
+ *  `"all"` no es un `NoteStatus` del catálogo — el endpoint lo acepta como
+ *  literal para no filtrar. */
+export function viewToStatus(view: NotesView): NoteStatus | "all" {
+  if (view === "archived") return "archived";
+  if (view === "all") return "all";
+  return "open";
 }

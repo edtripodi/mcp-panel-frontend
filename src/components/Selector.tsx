@@ -29,6 +29,10 @@ interface BaseProps<T> {
   noneLabel?: string;
 
   label?: string;
+  /** Ubicación del label. `"outside"` deja el label arriba del field y evita
+   *  que HeroUI infle la altura con el floating label — necesario cuando el
+   *  Selector convive con `<Input>` sin label en una misma fila. */
+  labelPlacement?: "inside" | "outside" | "outside-left";
   description?: string;
   placeholder?: string;
   isRequired?: boolean;
@@ -150,6 +154,7 @@ function splitProps<T extends object>(p: SelectorProps<T>): {
     includeNone: p.includeNone,
     noneLabel: p.noneLabel,
     label: p.label,
+    labelPlacement: p.labelPlacement,
     description: p.description,
     placeholder: p.placeholder,
     isRequired: p.isRequired,
@@ -176,7 +181,7 @@ function SelectorView<T extends object>({
     getKey, getPrimary, getSecondary, getSearchText,
     searchable,
     includeNone = false, noneLabel = "Todos",
-    label, description, placeholder,
+    label, labelPlacement, description, placeholder,
     isRequired = false, isDisabled = false, ariaLabel,
     isLoading = false, error = null,
   } = base;
@@ -217,6 +222,7 @@ function SelectorView<T extends object>({
           size="sm"
           variant="bordered"
           label={label}
+          labelPlacement={labelPlacement}
           description={description}
           isLoading={isLoading}
           isRequired={isRequired}
@@ -271,6 +277,7 @@ function SelectorView<T extends object>({
           size="sm"
           variant="bordered"
           label={label}
+          labelPlacement={labelPlacement}
           description={description}
           placeholder={placeholder}
           isLoading={isLoading}
@@ -316,6 +323,7 @@ function SelectorView<T extends object>({
         size="sm"
         variant="bordered"
         label={label}
+        labelPlacement={labelPlacement}
         description={description}
         isLoading={isLoading}
         isRequired={isRequired}

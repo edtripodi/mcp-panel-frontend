@@ -13,6 +13,7 @@ export interface SelectPrioridadProps {
    *  en forms opcionales). Default "Sin prioridad". */
   noneLabel?: string;
   label?: string;
+  labelPlacement?: "inside" | "outside" | "outside-left";
   description?: string;
   isRequired?: boolean;
   isDisabled?: boolean;
@@ -32,6 +33,7 @@ export function SelectPrioridad({
   includeNone = false,
   noneLabel = "Sin prioridad",
   label = "Prioridad",
+  labelPlacement,
   description,
   isRequired = false,
   isDisabled = false,
@@ -48,6 +50,7 @@ export function SelectPrioridad({
       includeNone={includeNone}
       noneLabel={noneLabel}
       label={label}
+      labelPlacement={labelPlacement}
       description={description}
       isRequired={isRequired}
       isDisabled={isDisabled}

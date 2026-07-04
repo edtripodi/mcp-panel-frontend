@@ -1,5 +1,6 @@
 import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
+import { Select, SelectItem } from "@heroui/select";
 import { Tooltip } from "@heroui/tooltip";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
@@ -8,7 +9,8 @@ import {
 } from "../../../components/SearchModeSelector";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import {
-  hasActiveFilters, type NotesFilters,
+  hasActiveFilters, NOTES_VIEW_LABELS, NOTES_VIEW_VALUES,
+  type NotesFilters, type NotesView,
 } from "../types/filters";
 
 export interface NotesFiltersProps {
@@ -99,19 +101,42 @@ export function NotesFilters({
       </div>
 
       <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
-        <div className="col-span-4 md:col-span-3 xl:col-span-3">
+        <div className="col-span-2 md:col-span-2 xl:col-span-2">
+          <Select
+            size="sm"
+            variant="bordered"
+            label="Estado"
+            labelPlacement="outside"
+            selectedKeys={new Set([filters.view])}
+            onSelectionChange={(keys) => {
+              const next = Array.from(keys)[0] as NotesView | undefined;
+              if (next) onPatch({ view: next });
+            }}
+            aria-label="Filtrar por estado"
+            isDisabled={idLocked}
+          >
+            {NOTES_VIEW_VALUES.map((v) => (
+              <SelectItem key={v}>{NOTES_VIEW_LABELS[v]}</SelectItem>
+            ))}
+          </Select>
+        </div>
+      </Tooltip>
+
+      <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
+        <div className="col-span-2 md:col-span-2 xl:col-span-2">
           <SelectPrioridad
             value={filters.priority}
             onChange={(p) => onPatch({ priority: p })}
             includeNone
             noneLabel="Todas"
+            labelPlacement="outside"
             ariaLabel="Filtrar por prioridad"
             isDisabled={idLocked}
           />
         </div>
       </Tooltip>
 
-      <div className="col-span-4 md:col-span-1 xl:col-span-2 flex justify-end">
+      <div className="col-span-4 md:col-span-8 xl:col-span-1 flex justify-end">
         {showReset && (
           <Button
             size="sm"

@@ -6,7 +6,6 @@ import { useSearchParams } from "react-router-dom";
 import { NotesFilters } from "./components/NotesFilters";
 import { NotesModal } from "./components/NotesModal";
 import { NotesTable } from "./components/NotesTable";
-import { NotesViewTabs } from "./components/NotesViewTabs";
 import {
   EMPTY_FILTERS, type NotesFilters as Filters,
 } from "./types/filters";
@@ -64,12 +63,6 @@ export function NotesPage() {
               filters={filters}
               onPatch={handlePatchFilters}
               onReset={handleResetFilters}
-            />
-          </div>
-          <div className="flex-shrink-0">
-            <NotesViewTabs
-              value={filters.view}
-              onChange={(v) => handlePatchFilters({ view: v })}
             />
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto">

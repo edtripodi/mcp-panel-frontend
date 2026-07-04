@@ -109,7 +109,9 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
           </>
         ) : filters.view === "archived"
           ? "No tenés notas archivadas que matcheen estos filtros."
-          : "No tenés notas activas. Creá una con el botón \"Crear nota\"."}
+          : filters.view === "all"
+            ? "No hay notas que matcheen estos filtros."
+            : "No tenés notas activas. Creá una con el botón \"Crear nota\"."}
       </p>
     );
   }

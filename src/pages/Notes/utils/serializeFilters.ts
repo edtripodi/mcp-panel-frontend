@@ -13,13 +13,16 @@ function readPositiveInt(raw: string | null): string {
   return Number.isInteger(n) && n > 0 ? String(n) : "";
 }
 
-export function filtersFromUrl(sp: URLSearchParams): NotesFilters {
-  const rawView = sp.get("view") ?? "";
-  const rawPriority = sp.get("priority") ?? "";
-  const view: NotesView = rawView === "archived" ? "archived" : "active";
+function readView(raw: string): NotesView {
+  if (raw === "archived") return "archived";
+  if (raw === "all") return "all";
+  return "active";
+}
 
+export function filtersFromUrl(sp: URLSearchParams): NotesFilters {
+  const rawPriority = sp.get("priority") ?? "";
   return {
-    view,
+    view: readView(sp.get("view") ?? ""),
     id: readPositiveInt(sp.get("id")),
     priority: PLAN_PRIORITY_VALUES.includes(rawPriority as PlanPriority)
       ? (rawPriority as PlanPriority) : "",
@@ -30,7 +33,7 @@ export function filtersFromUrl(sp: URLSearchParams): NotesFilters {
 
 export function filtersToUrl(f: NotesFilters): URLSearchParams {
   const sp = new URLSearchParams();
-  if (f.view === "archived") sp.set("view", "archived");
+  if (f.view !== "active") sp.set("view", f.view);
   if (f.id) sp.set("id", f.id);
   if (f.priority) sp.set("priority", f.priority);
   if (f.target_dev_id) sp.set("target_dev_id", f.target_dev_id);
