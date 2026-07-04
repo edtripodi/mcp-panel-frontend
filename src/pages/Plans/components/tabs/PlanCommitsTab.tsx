@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { mcp } from "../../../../api/managementClient";
 import type { PlanCommitsResponse } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { CopyButton } from "../../../../components/CopyButton";
 import { formatDateTime } from "../../utils/formatDateTime";
 
 export interface PlanCommitsTabProps {
@@ -42,6 +43,13 @@ export function PlanCommitsTab({ planId }: PlanCommitsTabProps) {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <CopyButton
+          text={buildCommitsText(data, byDev)}
+          label="Copiar commits"
+          tooltip="Copiar el desglose de commits del plan"
+        />
+      </div>
       {/* Totales */}
       <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4">
         <Metric
@@ -112,4 +120,31 @@ function Metric({ label, value }: { label: string; value: string }) {
       <p className="text-xl font-semibold text-foreground">{value}</p>
     </div>
   );
+}
+
+function buildCommitsText(
+  data: PlanCommitsResponse,
+  byDev: PlanCommitsResponse["by_dev"],
+): string {
+  const lines: string[] = [];
+  lines.push(`Commits únicos: ${data.totals.unique_commits}`);
+  lines.push(`Progress entries con SHA: ${data.totals.progress_entries_with_sha}`);
+  lines.push(`Devs: ${data.totals.devs}`);
+  for (const d of byDev) {
+    lines.push("");
+    const displayName = d.name ?? d.email;
+    const plural = d.commits_count === 1 ? "" : "s";
+    lines.push(`## ${displayName} (${d.email}) — ${d.commits_count} commit${plural}`);
+    for (const c of (d.commits ?? []).filter(Boolean)) {
+      const parts = [c.sha.slice(0, 7)];
+      if (c.branch) parts.push(`[${c.branch}]`);
+      const pplural = c.progress_entries === 1 ? "" : "s";
+      parts.push(`${c.progress_entries} progress${pplural}`);
+      parts.push(`visto ${formatDateTime(c.last_seen_at)}`);
+      lines.push(`- ${parts.join(" — ")}`);
+    }
+  }
+  lines.push("");
+  lines.push(`Fuente: ${data.source}`);
+  return lines.join("\n");
 }

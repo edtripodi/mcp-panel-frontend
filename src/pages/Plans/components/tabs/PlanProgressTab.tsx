@@ -7,7 +7,8 @@ import { AUTO_FIXER_DEV_ID } from "../../../../api/constants";
 import { mcp } from "../../../../api/managementClient";
 import type { LocalDev, ProgressEntry } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
-import { DevName } from "../../../../components/DevName";
+import { CopyButton } from "../../../../components/CopyButton";
+import { DevName, resolveDevLabel } from "../../../../components/DevName";
 import { MarkdownView } from "../../../../components/MarkdownView";
 import { formatDateTime } from "../../utils/formatDateTime";
 
@@ -65,18 +66,51 @@ export function PlanProgressTab({ progress }: PlanProgressTabProps) {
   }
 
   return (
-    <ol className="space-y-4">
-      {sorted.map((entry) => (
-        <ProgressEntryItem
-          key={entry.id}
-          entry={entry}
-          devsById={devsById}
-          isOpen={!collapsedIds.has(entry.id)}
-          onToggle={() => toggle(entry.id)}
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <CopyButton
+          text={buildProgressText(sorted, devsById)}
+          label="Copiar resoluciones"
+          tooltip="Copiar todas las resoluciones como markdown"
         />
-      ))}
-    </ol>
+      </div>
+      <ol className="space-y-4">
+        {sorted.map((entry) => (
+          <ProgressEntryItem
+            key={entry.id}
+            entry={entry}
+            devsById={devsById}
+            isOpen={!collapsedIds.has(entry.id)}
+            onToggle={() => toggle(entry.id)}
+          />
+        ))}
+      </ol>
+    </div>
   );
+}
+
+function buildProgressText(
+  entries: ProgressEntry[],
+  devsById: Map<number, LocalDev>,
+): string {
+  return entries.map((e) => {
+    const visibility = e.visibility === "internal" ? "Interno" : "Público";
+    const { label, isBot } = resolveDevLabel({
+      devId: e.author_dev_id,
+      devsById,
+    });
+    const author = isBot ? `🤖 ${label}` : label;
+    const date = formatDateTime(e.created_at);
+    const blocks: string[] = [
+      `### Resolución #${e.id} — ${visibility} — ${author} — ${date}`,
+      e.body_md?.trim() || "_(Resolución sin contenido escrito)_",
+    ];
+    const git: string[] = [];
+    if (e.git_branch) git.push(`Rama: ${e.git_branch}`);
+    if (e.git_head_sha) git.push(`SHA: ${e.git_head_sha.slice(0, 7)}`);
+    if (git.length) blocks.push(git.join(" · "));
+    return blocks.join("\n\n");
+  }).join("\n\n---\n\n");
 }
 
 interface ProgressEntryItemProps {

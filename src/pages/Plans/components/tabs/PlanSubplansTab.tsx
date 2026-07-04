@@ -8,6 +8,7 @@ import {
   PLAN_KIND_LABELS, PLAN_PRIORITY_LABELS, PLAN_STATUS_LABELS,
 } from "../../../../api/labels";
 import type { LocalDev, PlanLite } from "../../../../api/types";
+import { CopyButton } from "../../../../components/CopyButton";
 import { assigneeLabel } from "../../utils/assigneeLabel";
 import { formatDeadline } from "../../utils/formatDeadline";
 import {
@@ -48,8 +49,16 @@ export function PlanSubplansTab({ subPlans, onOpenSub }: PlanSubplansTabProps) {
     );
   }
   return (
-    <ul className="space-y-2">
-      {items.map((p) => (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <CopyButton
+          text={buildSubplansText(items, devsById)}
+          label="Copiar sub-plans"
+          tooltip="Copiar la lista de sub-plans"
+        />
+      </div>
+      <ul className="space-y-2">
+        {items.map((p) => (
         <li
           key={p.id}
           className="border border-default-200 rounded-md p-3 flex items-start gap-3"
@@ -97,6 +106,23 @@ export function PlanSubplansTab({ subPlans, onOpenSub }: PlanSubplansTabProps) {
           )}
         </li>
       ))}
-    </ul>
+      </ul>
+    </div>
   );
+}
+
+function buildSubplansText(
+  items: PlanLite[],
+  devsById: Map<number, LocalDev>,
+): string {
+  return items.map((p) => {
+    const chips = [
+      PLAN_KIND_LABELS[p.kind] ?? p.kind,
+      PLAN_STATUS_LABELS[p.status] ?? p.status,
+    ];
+    if (p.priority) chips.push(PLAN_PRIORITY_LABELS[p.priority]);
+    const a = assigneeLabel(p, devsById);
+    const asignado = a?.label ? `Asignado a ${a.label}` : "Sin asignar";
+    return `- #${p.id} [${chips.join(" · ")}] ${p.title}\n  ${asignado} · ${formatDeadline(p.deadline_at)}`;
+  }).join("\n");
 }

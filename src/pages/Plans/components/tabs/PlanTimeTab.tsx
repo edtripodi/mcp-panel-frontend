@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { mcp } from "../../../../api/managementClient";
 import type { LocalDev, PlanTimeAggregate } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { CopyButton } from "../../../../components/CopyButton";
 import { formatDurationSeconds } from "../../utils/formatDateTime";
 
 export interface PlanTimeTabProps {
@@ -55,6 +56,13 @@ export function PlanTimeTab({ planId }: PlanTimeTabProps) {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <CopyButton
+          text={buildTimeText(data, devsById)}
+          label="Copiar tiempo"
+          tooltip="Copiar el desglose de tiempo del plan"
+        />
+      </div>
       <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4">
         <Metric
           label="Tiempo total"
@@ -140,4 +148,40 @@ function Metric({ label, value }: { label: string; value: string }) {
       <p className="text-2xl font-semibold text-foreground">{value}</p>
     </div>
   );
+}
+
+function buildTimeText(
+  data: PlanTimeAggregate,
+  devsById: Map<number, LocalDev>,
+): string {
+  const lines: string[] = [];
+  const totalSeconds = data.totals?.active_seconds ?? 0;
+  const sessions = data.totals?.sessions ?? 0;
+  lines.push(`Tiempo total: ${formatDurationSeconds(totalSeconds)}`);
+  lines.push(`Sesiones: ${sessions}`);
+  const byDev = (data.by_dev ?? []).filter(Boolean);
+  if (byDev.length > 0) {
+    lines.push("");
+    lines.push("## Desglose por dev");
+    for (const row of byDev) {
+      const name = devsById.get(row.dev_id)?.name ?? row.email ?? "Dev desconocido";
+      const emailSuffix = devsById.get(row.dev_id)?.name && row.email
+        ? ` (${row.email})`
+        : "";
+      const splural = row.sessions === 1 ? "" : "es";
+      lines.push(`- ${name}${emailSuffix} — ${row.sessions} sesión${splural} — ${formatDurationSeconds(row.active_seconds)}`);
+    }
+  }
+  if (data.by_attribution) {
+    lines.push("");
+    lines.push("## Atribución");
+    lines.push(`- Explícito: ${data.by_attribution.explicit}`);
+    lines.push(`- Por scope: ${data.by_attribution.by_scope}`);
+    lines.push(`- Por archivos: ${data.by_attribution.by_files}`);
+  }
+  if (data.source) {
+    lines.push("");
+    lines.push(`Fuente: ${data.source}`);
+  }
+  return lines.join("\n");
 }
