@@ -1,0 +1,146 @@
+import { Button } from "@heroui/button";
+import { Chip } from "@heroui/chip";
+import { Spinner } from "@heroui/spinner";
+import { Tooltip } from "@heroui/tooltip";
+import { useQuery } from "@tanstack/react-query";
+import { CheckCircle2, MessageSquare } from "lucide-react";
+import { mcp } from "../../../api/managementClient";
+import { designJobStatusColor, designJobStatusLabel } from "../../../api/labels";
+import type { DesignJob } from "../../../api/types";
+import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { MarkdownView } from "../../../components/MarkdownView";
+import { useWorkspace } from "../../../contexts/WorkspaceContext";
+import type { PipelineModalView } from "../types/modalView";
+
+export interface DesignJobDetailProps {
+  /** Job lite de la card (fallback + service_slug); se refetchea el detalle. */
+  lite: DesignJob;
+  onClose: () => void;
+  /** Pivotea a una vista de acción sobre el job ya resuelto. */
+  onOpenAction: (view: PipelineModalView) => void;
+}
+
+/** Detalle de una corrida del designer (`GET /design_jobs/{id}`): preguntas
+ *  abiertas del ping-pong + diseño producido. Expone las acciones answer
+ *  (gate read_public) y approve (gate staff-BE del slug o admin). */
+export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetailProps) {
+  const { isAdmin, has } = useWorkspace();
+  const jobId = lite.id;
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["getDesignJob", jobId],
+    queryFn: async () => (
+      await mcp.get<DesignJob>(`/api/management/design_jobs/${jobId}`)
+    ).data,
+  });
+  const job: DesignJob | undefined = data ? { ...lite, ...data } : undefined;
+
+  // Gate del approve: staff backend del slug o admin (nota 387). Proxy
+  // staff-signal: `create_plan` sobre el service — los readers puros no lo
+  // tienen; el server revalida igual.
+  const serviceSlug = job?.service_slug ?? lite.service_slug ?? "";
+  const canApprove = isAdmin
+    || (!!serviceSlug && has("create_plan", { type: "service", id: serviceSlug }));
+
+  // answer: gate read_public → cualquiera que vea el job puede contestar.
+  const canAnswer = job?.status === "awaiting_answers";
+  const canOpenApprove = job?.status === "ready";
+
+  return (
+    <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
+      <header className="px-4 md:px-6 py-4 border-b border-divider flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg md:text-xl font-semibold text-foreground">
+            Diseño · job #{jobId}
+          </h2>
+          {job && (
+            <Chip size="sm" variant="flat" color={designJobStatusColor(job.status)}>
+              {designJobStatusLabel(job.status)}
+            </Chip>
+          )}
+        </div>
+        {job && (
+          <p className="text-xs text-default-500 mt-1">
+            plan #{job.plan_id}
+            {serviceSlug ? <> · <code>{serviceSlug}</code></> : null}
+            {" · "}
+            {job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}
+          </p>
+        )}
+      </header>
+
+      <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
+        {isLoading ? (
+          <Spinner size="sm" label="Cargando diseño…" />
+        ) : error || !job ? (
+          <ApiErrorMessage error={error ?? new Error("Corrida no encontrada.")} />
+        ) : (
+          <>
+            {job.questions_md?.trim() && (
+              <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-2">
+                <p className="text-xs font-semibold text-warning-700 uppercase">
+                  Preguntas del designer
+                </p>
+                <MarkdownView source={job.questions_md} />
+              </section>
+            )}
+            {job.design_md?.trim() ? (
+              <section className="space-y-2">
+                <p className="text-xs font-semibold text-default-500 uppercase">
+                  Diseño propuesto
+                </p>
+                <MarkdownView source={job.design_md} />
+              </section>
+            ) : !job.questions_md?.trim() && (
+              <p className="text-sm text-default-400 italic">
+                {job.status === "failed"
+                  ? "La corrida falló sin producir diseño."
+                  : "El designer todavía no produjo un diseño."}
+              </p>
+            )}
+          </>
+        )}
+      </main>
+
+      <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
+        {job && canAnswer && (
+          <Button
+            size="sm"
+            color="primary"
+            variant="flat"
+            startContent={<MessageSquare size={14} />}
+            onPress={() => onOpenAction({ kind: "design_answer", job })}
+          >
+            Contestar preguntas
+          </Button>
+        )}
+        {job && canOpenApprove && (
+          canApprove ? (
+            <Button
+              size="sm"
+              color="success"
+              startContent={<CheckCircle2 size={14} />}
+              onPress={() => onOpenAction({ kind: "design_approve", job })}
+            >
+              Revisar / aprobar
+            </Button>
+          ) : (
+            <Tooltip content="Requiere ser staff del backend del slug o admin.">
+              <span>
+                <Button
+                  size="sm"
+                  color="success"
+                  isDisabled
+                  startContent={<CheckCircle2 size={14} />}
+                >
+                  Revisar / aprobar
+                </Button>
+              </span>
+            </Tooltip>
+          )
+        )}
+        <Button size="sm" variant="light" onPress={onClose}>Cerrar</Button>
+      </footer>
+    </div>
+  );
+}

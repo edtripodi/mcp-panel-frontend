@@ -1,0 +1,76 @@
+import { Button } from "@heroui/button";
+import { Chip } from "@heroui/chip";
+import { Maximize2 } from "lucide-react";
+import {
+  triageClassificationColor, triageClassificationLabel,
+  triageJobStatusColor, triageJobStatusLabel,
+} from "../api/labels";
+import type { TriageJob } from "../api/types";
+
+export interface TriageJobCardProps {
+  job: TriageJob;
+  onOpenDetail: (job: TriageJob) => void;
+  /** Muestra el chip de service_slug. Útil en la vista global (sin filtro
+   *  de service fijo). */
+  showServiceSlug?: boolean;
+}
+
+/** Card de una corrida del clasificador de intención (triage). Muestra la
+ *  clasificación resultante + un extracto del razonamiento. */
+export function TriageJobCard({
+  job, onOpenDetail, showServiceSlug = false,
+}: TriageJobCardProps) {
+  const detail = job.classification_detail?.trim();
+
+  return (
+    <li className="border border-default-200 rounded-md p-3 space-y-2 hover:border-default-300 transition-colors">
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="text-xs text-default-500">job #{job.id}</code>
+        <code className="text-xs text-default-500">plan #{job.plan_id}</code>
+        <Chip size="sm" variant="flat" color={triageJobStatusColor(job.status)}>
+          {triageJobStatusLabel(job.status)}
+        </Chip>
+        {job.classification && (
+          <Chip
+            size="sm"
+            variant="bordered"
+            color={triageClassificationColor(job.classification)}
+          >
+            {triageClassificationLabel(job.classification)}
+          </Chip>
+        )}
+        {showServiceSlug && job.service_slug && (
+          <Chip size="sm" variant="flat" color="default">
+            <code className="text-xs">{job.service_slug}</code>
+          </Chip>
+        )}
+        <div className="ml-auto">
+          <Button
+            size="sm"
+            variant="flat"
+            color="primary"
+            startContent={<Maximize2 size={14} />}
+            onPress={() => onOpenDetail(job)}
+          >
+            Ver detalle
+          </Button>
+        </div>
+      </div>
+
+      {job.plan_title && (
+        <p className="text-sm text-foreground font-medium">{job.plan_title}</p>
+      )}
+      {detail
+        ? (
+          <p className="text-xs text-default-600 line-clamp-2">{detail}</p>
+        )
+        : (
+          <p className="text-xs text-default-400 italic">
+            {job.status === "done"
+              ? "Sin detalle del razonamiento"
+              : "Clasificación en curso"}
+          </p>
+        )}
+    </li>
+  );
+}

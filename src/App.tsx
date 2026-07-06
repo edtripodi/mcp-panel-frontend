@@ -14,6 +14,7 @@ import { FeatureRequestsPage } from "./pages/FeatureRequests/FeatureRequestsPage
 import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
+import { PipelinePage } from "./pages/Pipeline/PipelinePage";
 import { PlansPage } from "./pages/Plans/PlansPage";
 import { SandboxPage } from "./pages/Sandbox/SandboxPage";
 import { SprintsPage } from "./pages/Sprints/SprintsPage";
@@ -47,6 +48,7 @@ export function App() {
                     element={<FeatureRequestsPage />}
                   />
                   <Route path="/directives" element={<DirectivesPage />} />
+                  <Route path="/pipeline" element={<PipelinePage />} />
                   <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/catalog" element={<CatalogPage />} />

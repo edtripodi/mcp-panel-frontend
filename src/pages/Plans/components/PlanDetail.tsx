@@ -8,6 +8,7 @@ import { PlanDetailHeader } from "./PlanDetailHeader";
 import { PlanBodyTab } from "./tabs/PlanBodyTab";
 import { PlanCommitsTab } from "./tabs/PlanCommitsTab";
 import { PlanEventsTab } from "./tabs/PlanEventsTab";
+import { PlanFeatureFlowTab } from "./tabs/PlanFeatureFlowTab";
 import { PlanProgressTab } from "./tabs/PlanProgressTab";
 import { PlanSubplansTab } from "./tabs/PlanSubplansTab";
 import { PlanTimeTab } from "./tabs/PlanTimeTab";
@@ -18,6 +19,7 @@ import { PlanTimeTab } from "./tabs/PlanTimeTab";
 type TabKey =
   | "body"
   | "resolucion"
+  | "featureflow"
   | "events"
   | "commits"
   | "subplans"
@@ -40,6 +42,11 @@ function buildTabs(plan: PlanFull): TabDef[] {
   return [
     { key: "body", label: "Body" },
     { key: "resolucion", label: resolucionLabel },
+    // Solo para feature_request: timeline ensamblado del pipeline
+    // (feasibility + design + feature). Ver PlanFeatureFlowTab.
+    ...(plan.kind === "feature_request"
+      ? [{ key: "featureflow" as const, label: "Feature-flow" }]
+      : []),
     { key: "events", label: "Eventos" },
     { key: "commits", label: "Commits" },
     { key: "subplans", label: "Sub-plans" },
@@ -91,6 +98,13 @@ export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
     );
   }
 
+  const tabs = buildTabs(plan);
+  // Si `activeTab` ya no aplica al plan actual (ej. venías en "featureflow"
+  // y navegaste a un plan que no es feature_request), caemos a "body".
+  const effectiveTab: TabKey = tabs.some((t) => t.key === activeTab)
+    ? activeTab
+    : "body";
+
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
       <div className="flex-shrink-0">
@@ -104,16 +118,16 @@ export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
         role="tablist"
         className="flex flex-wrap gap-1 border-b border-divider px-4 md:px-6 flex-shrink-0"
       >
-        {buildTabs(plan).map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
             role="tab"
-            aria-selected={activeTab === t.key}
+            aria-selected={effectiveTab === t.key}
             onClick={() => setActiveTab(t.key)}
             className={
               "min-h-11 px-3 text-sm transition border-b-2 " + (
-                activeTab === t.key
+                effectiveTab === t.key
                   ? "border-primary text-primary font-medium"
                   : "border-transparent text-default-500 hover:text-foreground"
               )
@@ -130,16 +144,19 @@ export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
             es corto (los items aparecen alineados arriba y abajo queda el
             espacio vacío, no se colapsa el área). */}
         <div className="min-h-full">
-          {activeTab === "body" && <PlanBodyTab body_md={plan.body_md} />}
-          {activeTab === "resolucion" && (
+          {effectiveTab === "body" && <PlanBodyTab body_md={plan.body_md} />}
+          {effectiveTab === "resolucion" && (
             <PlanProgressTab progress={plan.progress} />
           )}
-          {activeTab === "events" && <PlanEventsTab planId={plan.id} />}
-          {activeTab === "commits" && <PlanCommitsTab planId={plan.id} />}
-          {activeTab === "subplans" && (
+          {effectiveTab === "featureflow" && (
+            <PlanFeatureFlowTab planId={plan.id} />
+          )}
+          {effectiveTab === "events" && <PlanEventsTab planId={plan.id} />}
+          {effectiveTab === "commits" && <PlanCommitsTab planId={plan.id} />}
+          {effectiveTab === "subplans" && (
             <PlanSubplansTab subPlans={plan.children} onOpenSub={onOpenSub} />
           )}
-          {activeTab === "time" && <PlanTimeTab planId={plan.id} />}
+          {effectiveTab === "time" && <PlanTimeTab planId={plan.id} />}
         </div>
       </main>
 

@@ -596,6 +596,195 @@ export interface FixJobTranscriptResponse {
   round_idx: number | null;
 }
 
+// ---- Feature pipeline: triage → design → feature --------------------
+//
+// Pipeline de features del auto-fixer (plan 1627, Fases B/C + triage).
+// Endpoints REST en `/api/management/{triage_jobs,design_jobs,feature_jobs}`.
+// Shapes verificados contra los EndpointDocs del MCP (service `mcp`,
+// 2026-07-06) + ViewContainerDocs `mcp::feature_jobs` / `mcp::triage`.
+// El `create_feature_request` y `reclassify` viven en la sección Plans
+// (ya cableados) — acá sólo las bandejas de jobs + acciones designer/executor.
+
+// -- Triage (clasificador de intención) --
+// `bug` → auto-fixer directo · `acceptable_mod` → executor directo ·
+// `complex` → ruta designer (Fase B) · `feature`/`split` → variantes.
+export type TriageClassification =
+  | "bug" | "acceptable_mod" | "feature" | "complex" | "split" | string;
+
+export type TriageJobStatus = "queued" | "running" | "done" | "failed" | string;
+
+/** Item de `GET /api/management/triage_jobs`. */
+export interface TriageJob {
+  id: number;
+  plan_id: number;
+  plan_title?: string | null;
+  service_slug?: string | null;
+  status: TriageJobStatus;
+  /** Sólo poblada cuando `status='done'`. */
+  classification: TriageClassification | null;
+  classification_detail?: string | null;
+  /** Presente en el detalle (`/triage_jobs/{id}`). */
+  attempts?: number;
+}
+
+export interface TriageJobsListResponse {
+  triage_jobs: TriageJob[];
+  count: number;
+}
+
+// -- Design (Fase B — ping-pong con el designer) --
+// `awaiting_answers`=espera respuesta humana · `ready`=listo para el gate PM.
+export type DesignJobStatus =
+  | "queued" | "running" | "awaiting_answers" | "ready" | "failed" | string;
+
+/** Item de `GET /api/management/design_jobs`. En el detalle
+ *  (`/design_jobs/{id}`) además vienen `questions_md` / `design_md`. */
+export interface DesignJob {
+  id: number;
+  plan_id: number;
+  service_slug?: string | null;
+  status: DesignJobStatus;
+  rounds: number;
+  plan_title?: string | null;
+  has_questions: boolean;
+  has_design: boolean;
+  /** Preguntas abiertas del ping-pong (sólo detalle). */
+  questions_md?: string | null;
+  /** Diseño producido cuando `has_design` (sólo detalle). */
+  design_md?: string | null;
+  last_error?: string | null;
+}
+
+export interface DesignJobsListResponse {
+  design_jobs: DesignJob[];
+  count: number;
+}
+
+/** Respuesta de `POST /design_jobs/{id}/answer`. Re-encola y retoma la
+ *  sesión claude del design-worker (`--resume`). */
+export interface PostDesignAnswerResponse {
+  ok: boolean;
+  job_id: number;
+  status: DesignJobStatus;
+  resumed: boolean;
+  rounds: number;
+}
+
+/** Respuesta de `POST /design_jobs/{id}/approve`. Sin `comment_md` →
+ *  `status='approved'` + `feature_job_id` (encola el executor). Con
+ *  `comment_md` → re-encola al designer para ajuste (NO aprueba). */
+export interface PostDesignApproveResponse {
+  ok: boolean;
+  job_id: number;
+  status: string;
+  /** Sólo cuando aprobó de verdad (sin comment_md). */
+  feature_job_id?: number | null;
+}
+
+// -- Feature (Fase C — executor + verdicts) --
+export type FeatureJobStatus =
+  | "queued" | "running" | "awaiting_answers" | "verifying"
+  | "ready_review" | "need_human" | "merged" | "failed" | string;
+
+/** Veredictos estructurados del executor: V1 diff/merge, V2 E2E, V3
+ *  seguridad. Cada uno `pass`/`fail`/`review`/… (permisivo). */
+export type FeatureVerdict = "pass" | "fail" | "review" | string;
+
+export interface FeatureVerdicts {
+  diff?: FeatureVerdict | null;
+  e2e?: FeatureVerdict | null;
+  security?: FeatureVerdict | null;
+}
+
+/** Item de `GET /api/management/feature_jobs`. El detalle
+ *  (`/feature_jobs/{id}`) suma `verdicts` / `branch` / `commit_sha`. */
+export interface FeatureJob {
+  id: number;
+  plan_id: number;
+  service_slug?: string | null;
+  status: FeatureJobStatus;
+  rounds: number;
+  has_questions: boolean;
+  plan_title?: string | null;
+  /** Sólo detalle. */
+  verdicts?: FeatureVerdicts | null;
+  branch?: string | null;
+  commit_sha?: string | null;
+  /** Preguntas abiertas del ping-pong (sólo detalle). */
+  questions_md?: string | null;
+}
+
+export interface FeatureJobsListResponse {
+  feature_jobs: FeatureJob[];
+  count: number;
+}
+
+/** Respuesta de `POST /feature_jobs/{id}/answer`. */
+export interface PostFeatureAnswerResponse {
+  ok: boolean;
+  job_id: number;
+  status: FeatureJobStatus;
+  resumed: boolean;
+  rounds: number;
+}
+
+/** Respuesta de `POST /feature_jobs/{id}/approve_merge` → mergea a main y
+ *  cierra el plan. */
+export interface PostFeatureApproveMergeResponse {
+  ok: boolean;
+  job_id: number;
+  status: FeatureJobStatus;
+  commit_sha?: string | null;
+  plan_status?: PlanStatus | string;
+}
+
+/** Respuesta de `POST /feature_jobs/{id}/requeue` → reintenta desde
+ *  `origin/main` fresco descartando el intento anterior. */
+export interface PostFeatureRequeueResponse {
+  ok: boolean;
+  job_id: number;
+  status: FeatureJobStatus;
+  fresh_base?: string;
+}
+
+// -- Timelines del pipeline --
+
+/** Evento cross-plan de `GET /api/management/plan_events`. Shape distinto
+ *  del `PlanEvent` per-plan (`/plans/{id}/events`): trae `plan_id`/`scope_id`
+ *  y `payload` (no `payload_json`). Kinds del pipeline: `feasibility`,
+ *  `design_questions`/`design_answered`/`design_ready`, `feature_*`,
+ *  `triage_*`. */
+export interface PipelinePlanEvent {
+  id: number;
+  plan_id: number;
+  kind: string;
+  scope_id?: string | null;
+  payload?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface PlanEventsListResponse {
+  events: PipelinePlanEvent[];
+  count: number;
+}
+
+/** Veredicto de factibilidad (feasibility) que abre el flow de un feature. */
+export interface FeatureFlowFeasibility {
+  verdict?: TriageClassification | string | null;
+  detail?: string | null;
+}
+
+/** Timeline ensamblado de UN feature — `GET /plans/{id}/feature-flow`.
+ *  Junta feasibility + design job + feature job en orden cronológico.
+ *  `feature_job` es `null` hasta que se aprueba el diseño. */
+export interface FeatureFlow {
+  plan_id: number;
+  feasibility?: FeatureFlowFeasibility | null;
+  design_job?: DesignJob | null;
+  feature_job?: FeatureJob | null;
+  events?: PipelinePlanEvent[];
+}
+
 // ---- Caller introspection (/me) -------------------------------------
 
 export interface MeResponse {

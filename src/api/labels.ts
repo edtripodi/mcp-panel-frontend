@@ -4,8 +4,10 @@
  *  data-driven. Acá sólo lo estático: scope_type, plan_status y plan_kind
  *  son enums fijos del modelo del MCP. */
 import type {
-  AuditAction, FixJobLastError, MountEventKind, MountPrioritySlug,
+  AuditAction, DesignJobStatus, FeatureJobStatus, FeatureVerdict,
+  FixJobLastError, MountEventKind, MountPrioritySlug,
   NoteStatus, PlanKind, PlanPriority, PlanStatus, ScopeType,
+  TriageClassification, TriageJobStatus,
 } from "./types";
 
 export interface ScopeTypeLabel {
@@ -117,6 +119,18 @@ export const PLAN_EVENT_KIND_LABELS: Record<string, string> = {
   answered: "Bot respondió",
   need_human: "Bot se trabó",
   ready_review: "Listo para revisar",
+  // Pipeline de features (cross-plan `GET /plan_events` + per-plan events).
+  feasibility: "Factibilidad evaluada",
+  triage_routed: "Triage ruteado",
+  triage_done: "Triage completado",
+  design_questions: "Designer preguntó",
+  design_answered: "Diseño respondido",
+  design_ready: "Diseño listo",
+  design_approved: "Diseño aprobado",
+  feature_queued: "Feature encolado",
+  feature_questions: "Executor preguntó",
+  feature_ready_review: "Feature para revisar",
+  feature_merged: "Feature mergeado",
 };
 
 export function planEventKindLabel(slug: string): string {
@@ -337,6 +351,132 @@ export function auditActionColor(action: string): AuditChipColor {
   if (action === "claim_task") return "primary";
   return "default";
 }
+
+// ---- Feature pipeline: status + classification + verdict ------------
+//
+// Labels + color HeroUI para las bandejas de /pipeline (triage → design →
+// feature). Status enums permisivos (el union tipa `| string`): el helper
+// cae al slug crudo si el BE agrega un estado nuevo.
+
+export type JobChipColor =
+  | "default" | "primary" | "secondary" | "success" | "warning" | "danger";
+
+// -- Triage --
+export const TRIAGE_JOB_STATUS_LABELS: Record<string, string> = {
+  queued: "En cola",
+  running: "Ejecutando",
+  done: "Completado",
+  failed: "Falló",
+};
+
+export function triageJobStatusLabel(slug: string): string {
+  return TRIAGE_JOB_STATUS_LABELS[slug] ?? slug;
+}
+
+export function triageJobStatusColor(status: TriageJobStatus | string): JobChipColor {
+  if (status === "done") return "success";
+  if (status === "running") return "primary";
+  if (status === "queued") return "default";
+  if (status === "failed") return "danger";
+  return "default";
+}
+
+export const TRIAGE_CLASSIFICATION_LABELS: Record<string, string> = {
+  bug: "Bug",
+  acceptable_mod: "Modificación aceptable",
+  feature: "Feature",
+  complex: "Compleja",
+  split: "Dividir",
+};
+
+export function triageClassificationLabel(slug: string | null | undefined): string {
+  if (!slug) return "Sin clasificar";
+  return TRIAGE_CLASSIFICATION_LABELS[slug] ?? slug;
+}
+
+export function triageClassificationColor(
+  cls: TriageClassification | string | null | undefined,
+): JobChipColor {
+  if (cls === "bug") return "danger";
+  if (cls === "complex") return "warning";
+  if (cls === "acceptable_mod") return "primary";
+  if (cls === "feature") return "secondary";
+  if (cls === "split") return "default";
+  return "default";
+}
+
+// -- Design --
+export const DESIGN_JOB_STATUS_LABELS: Record<string, string> = {
+  queued: "En cola",
+  running: "Ejecutando",
+  awaiting_answers: "Espera respuesta",
+  ready: "Listo para aprobar",
+  failed: "Falló",
+};
+
+export function designJobStatusLabel(slug: string): string {
+  return DESIGN_JOB_STATUS_LABELS[slug] ?? slug;
+}
+
+export function designJobStatusColor(status: DesignJobStatus | string): JobChipColor {
+  if (status === "ready") return "success";
+  if (status === "awaiting_answers") return "warning";
+  if (status === "running") return "primary";
+  if (status === "queued") return "default";
+  if (status === "failed") return "danger";
+  return "default";
+}
+
+// -- Feature (executor) --
+export const FEATURE_JOB_STATUS_LABELS: Record<string, string> = {
+  queued: "En cola",
+  running: "Ejecutando",
+  awaiting_answers: "Espera respuesta",
+  verifying: "Verificando",
+  ready_review: "Para revisar",
+  need_human: "Necesita humano",
+  merged: "Mergeado",
+  failed: "Falló",
+};
+
+export function featureJobStatusLabel(slug: string): string {
+  return FEATURE_JOB_STATUS_LABELS[slug] ?? slug;
+}
+
+export function featureJobStatusColor(status: FeatureJobStatus | string): JobChipColor {
+  if (status === "merged" || status === "ready_review") return "success";
+  if (status === "awaiting_answers" || status === "verifying") return "warning";
+  if (status === "running") return "primary";
+  if (status === "queued") return "default";
+  if (status === "need_human" || status === "failed") return "danger";
+  return "default";
+}
+
+// -- Verdicts del executor (V1 diff / V2 e2e / V3 seguridad) --
+export const FEATURE_VERDICT_LABELS: Record<string, string> = {
+  pass: "OK",
+  review: "Revisar",
+  fail: "Falla",
+};
+
+export function featureVerdictLabel(slug: string | null | undefined): string {
+  if (!slug) return "Sin veredicto";
+  return FEATURE_VERDICT_LABELS[slug] ?? slug;
+}
+
+export function featureVerdictColor(v: FeatureVerdict | string | null | undefined): JobChipColor {
+  if (v === "pass") return "success";
+  if (v === "review") return "warning";
+  if (v === "fail") return "danger";
+  return "default";
+}
+
+/** Etiqueta corta de cada dimensión de veredicto para el chip. */
+export const FEATURE_VERDICT_DIMENSION_LABELS: Record<"diff" | "e2e" | "security", string> = {
+  diff: "Diff",
+  e2e: "E2E",
+  security: "Seguridad",
+};
 
 // ---- Sandbox mount: priority + event kinds --------------------------
 
