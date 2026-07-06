@@ -4,14 +4,16 @@ import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { Tooltip } from "@heroui/tooltip";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { PLAN_PRIORITY_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { Note } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { Pagination } from "../../../components/Pagination";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import { normalizePaged } from "../../../lib/pagination";
 import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
   type TableColumnVisibility,
@@ -22,6 +24,8 @@ import type { NotesFilters } from "../types/filters";
 import { formatNoteBodyPreview } from "../utils/formatNoteBody";
 import { PRIORITY_COLOR } from "../utils/noteChipColors";
 import { filtersToServerParams } from "../utils/serializeFilters";
+
+const PAGE_SIZE = 50;
 
 const HIDE_ON_SM = "hidden md:table-cell";
 const HIDE_ON_MD = "hidden lg:table-cell";
@@ -67,39 +71,37 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     setStoredVisibility(TABLE_ID, next);
   };
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["getListarNotes", queryKey],
-    queryFn: async () => (
-      await mcp.get<Note[]>("/api/management/notes", { params })
-    ).data,
+  const [page, setPage] = useState<number>(1);
+  // Al cambiar cualquier filtro volvemos a la página 1.
+  useEffect(() => {
+    setPage(1);
+  }, [queryKey]);
+
+  // Paginación offset-based server-side (FR #1636). El endpoint solo filtra
+  // server-side por status/id/target_dev_id; priority + q (búsqueda) todavía
+  // no tienen param server-side, por eso van deshabilitados en NotesFilters
+  // (nada de filtrado client-side — rompería la paginación, regla 23).
+  // Nota: `?id=` devuelve array (una page); normalizePaged lo envuelve.
+  const { data, isLoading, isFetching, error } = useQuery({
+    queryKey: ["getListarNotes", queryKey, page],
+    queryFn: async () => {
+      const raw = (
+        await mcp.get("/api/management/notes", {
+          params: { ...params, page, page_size: PAGE_SIZE },
+        })
+      ).data;
+      return normalizePaged<Note>(raw);
+    },
+    placeholderData: keepPreviousData,
   });
 
-  // Filtros + sort client-side autorizados (el endpoint de notes solo soporta
-  // status + target_dev_id — CLAUDE.md regla 23):
-  //  - priority: el server-side ignora el param silenciosamente.
-  //  - q: el endpoint no expone full-text.
-  //  - sort: el backend devuelve por overdue/priority/remind_at; reordenamos
-  //    por created_at desc (newest first) que es lo que pide el usuario.
-  const filtered = useMemo(() => {
-    let arr = (data ?? []).filter(Boolean);
-    if (filters.priority) {
-      arr = arr.filter((n) => n.priority === filters.priority);
-    }
-    const q = filters.q.trim().toLowerCase();
-    if (q) {
-      arr = arr.filter((n) => n.body_md?.toLowerCase().includes(q));
-    }
-    return [...arr].sort((a, b) => {
-      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-      if (ta !== tb) return tb - ta;
-      return b.id - a.id;
-    });
-  }, [data, filters.priority, filters.q]);
+  const items = useMemo(() => (data?.items ?? []).filter(Boolean), [data]);
+  const totalPages = data?.total_pages ?? 1;
+  const total = data?.total ?? items.length;
 
   if (isLoading) return <Spinner size="sm" label="Cargando notas…" />;
   if (error) return <ApiErrorMessage error={error} />;
-  if (filtered.length === 0) {
+  if (items.length === 0) {
     return (
       <p className="text-default-500 mt-2">
         {filters.id ? (
@@ -135,10 +137,8 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-xs text-default-500">
-          {filtered.length} nota{filtered.length === 1 ? "" : "s"}
-          {filters.q && data && data.length !== filtered.length && (
-            <> · filtrado client-side de {data.length}</>
-          )}
+          {total} nota{total === 1 ? "" : "s"}
+          {totalPages > 1 && <> · pág. {page} de {totalPages}</>}
         </p>
         <TableColumnsMenu
           columns={COLUMNS}
@@ -161,7 +161,7 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
               </TableColumn>
             )}
           </TableHeader>
-          <TableBody items={filtered}>
+          <TableBody items={items}>
             {(n) => (
               <TableRow key={n.id} className="cursor-pointer">
                 {(columnKey) => (
@@ -180,6 +180,12 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
           </TableBody>
         </Table>
       </div>
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        isFetching={isFetching}
+      />
     </div>
   );
 }

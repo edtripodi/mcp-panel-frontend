@@ -5,18 +5,18 @@ import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { Tooltip } from "@heroui/tooltip";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Braces } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   auditActionColor, auditActionLabel,
 } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
-import type {
-  AuditEntry, AuditPage, LocalDev,
-} from "../../../api/types";
+import type { AuditEntry, LocalDev } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { Pagination } from "../../../components/Pagination";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import { normalizePaged } from "../../../lib/pagination";
 import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
   type TableColumnVisibility,
@@ -32,7 +32,7 @@ const TABLE_CLASS_NAMES = {
   tr: "border-b border-default-200 last:border-b-0",
 };
 
-const PAGE_LIMIT = 200;
+const PAGE_SIZE = 50;
 
 type AuditColumnKey =
   | "date"
@@ -94,33 +94,36 @@ export function AuditTable({ filters, onShowPayload }: AuditTableProps) {
     !filters.actorEmail || (devs !== undefined && actorId !== null);
 
   const params = filtersToServerParams(filters, actorId);
+  const filterKey = useMemo(() => JSON.stringify(params), [params]);
 
-  const {
-    data, isLoading, error, fetchNextPage,
-    hasNextPage, isFetchingNextPage,
-  } = useInfiniteQuery({
-    queryKey: ["getListarAudit", params],
-    queryFn: async ({ pageParam }) => {
-      const merged: Record<string, string | number> = {
-        ...params, limit: PAGE_LIMIT,
-      };
-      if (pageParam) merged.cursor = pageParam;
-      return (
-        await mcp.get<AuditPage>("/api/management/audit", { params: merged })
+  const [page, setPage] = useState<number>(1);
+  // Al cambiar cualquier filtro volvemos a la página 1 (la página vieja puede
+  // no existir en el nuevo total).
+  useEffect(() => {
+    setPage(1);
+  }, [filterKey]);
+
+  const { data, isLoading, isFetching, error } = useQuery({
+    queryKey: ["getListarAudit", filterKey, page],
+    queryFn: async () => {
+      const raw = (
+        await mcp.get("/api/management/audit", {
+          params: { ...params, page, page_size: PAGE_SIZE },
+        })
       ).data;
+      return normalizePaged<AuditEntry>(raw);
     },
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage?.next_cursor ?? null,
     enabled: actorReady,
     staleTime: 30_000,
+    placeholderData: keepPreviousData,
   });
 
   if (isLoading) return <Spinner size="sm" label="Cargando audit log…" />;
   if (error) return <ApiErrorMessage error={error} />;
 
-  const items: AuditEntry[] = (data?.pages ?? [])
-    .flatMap((p) => (Array.isArray(p?.items) ? p.items : []))
-    .filter(Boolean);
+  const items: AuditEntry[] = (data?.items ?? []).filter(Boolean);
+  const totalPages = data?.total_pages ?? 1;
+  const total = data?.total ?? items.length;
 
   if (items.length === 0) {
     return (
@@ -175,22 +178,17 @@ export function AuditTable({ filters, onShowPayload }: AuditTableProps) {
         </Table>
       </div>
 
-      <div className="flex justify-center">
-        {hasNextPage ? (
-          <Button
-            size="sm"
-            variant="flat"
-            isLoading={isFetchingNextPage}
-            onPress={() => fetchNextPage()}
-          >
-            Cargar más
-          </Button>
-        ) : (
-          <p className="text-xs text-default-400 italic">
-            {items.length} entr{items.length === 1 ? "y" : "ies"} ·
-            {" "}fin del log.
-          </p>
-        )}
+      <div className="flex flex-col items-center gap-1">
+        <p className="text-xs text-default-400">
+          {total} entr{total === 1 ? "y" : "ies"}
+          {totalPages > 1 && <> · pág. {page} de {totalPages}</>}
+        </p>
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          isFetching={isFetching}
+        />
       </div>
     </div>
   );

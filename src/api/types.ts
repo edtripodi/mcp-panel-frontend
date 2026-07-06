@@ -869,7 +869,9 @@ export interface SprintEvent {
 //
 // Acciones administrativas que NO viven en PlanEvent. Endpoint
 // `GET /api/management/audit` (admin / MANAGE_DEVS / MANAGE_TEAMS).
-// Paginación cursor-based id-descendente; `payload_json` schema libre.
+// Paginación offset-based con `?page=` (FR #1636, shape `PagedResponse`);
+// el modo cursor legacy sigue soportado por el BE pero el panel usa offset.
+// `payload_json` schema libre.
 
 export const AUDIT_ACTION_VALUES = [
   "create_team_role",
@@ -898,13 +900,6 @@ export interface AuditEntry {
   /** Per-action; schema NO estable, tratar como info opcional. */
   payload_json: unknown | null;
   created_at: string;
-}
-
-export interface AuditPage {
-  items: AuditEntry[];
-  /** ID del último item devuelto — el back acepta `?cursor=<id>` para la
-   *  página siguiente (orden id-desc). null = no hay más. */
-  next_cursor: string | null;
 }
 
 // ---- Sandbox: mount + worktrees (mount orchestration v2) ------------
