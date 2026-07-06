@@ -436,25 +436,32 @@ export type FixJobStatus =
 export type FixJobOutcome =
   | "fixed" | "no_fix_needed" | "needs_human" | "merged";
 
-/** Errores de infra detectados por el worker (parsea el log del run). NULL
- *  cuando el fallo del job es de código, no de infra. Union extensible:
- *  el BE hoy expone solo `need_login_llm` pero el FE tipa como `string`
- *  para tolerar valores nuevos sin cambio de tipos (labels/color/tooltip
- *  se resuelven en `api/labels.ts` con fallback genérico). Ver FR #1606
- *  al MCP: hoy no está en el EndpointDoc, se agrega defensivamente. */
+/** Causa de la última falla de la corrida, detectada por el worker. NULL
+ *  cuando la corrida no falló o falló por causas no clasificables (código).
+ *  El BE lo documenta (EndpointDoc `GET /fix_jobs`, id 2389) como **texto
+ *  freeform, NO un enum cerrado**: `need_login_llm` es el único marker con
+ *  semántica de máquina; el resto son mensajes libres (`reaped: ...`,
+ *  `claim_for_autofix: ...`, etc.). Por eso el FE tipa `string` laxo y
+ *  resuelve label/color/tooltip en `api/labels.ts` con fallback genérico. */
 export type FixJobLastError = "need_login_llm" | string;
 
-/** Respuesta de `POST /api/management/autofix/plans/{plan_id}/requeue`.
- *  La lógica del BE decide sola dónde re-encolar:
+/** Respuesta de `POST /api/management/autofix/plans/{plan_id}/requeue`
+ *  (EndpointDoc oficial id 2461). La lógica del BE decide sola dónde
+ *  re-encolar:
  *  - `triage_requeued`: triage falló → attempts en 0, plan a `triaging`.
- *  - `fix_requeued`: cualquier otro fallo → plan a `open` + evento de
- *    auditoría + fix_job nuevo heredando difficulty del anterior.
- *  Ver FR #1606 al MCP: hoy sin EndpointDoc, tipo derivado del texto de
- *  la directiva de Giuliano (2026-07-03). */
+ *  - `fix_requeued`: cualquier otro fallo → plan a `open` + PlanEvent
+ *    (reopened) + fix_job nuevo heredando difficulty del anterior. */
 export type RequeueAutofixAction = "triage_requeued" | "fix_requeued";
 
 export interface PostRequeueAutofixResponse {
+  plan_id?: number;
   action: RequeueAutofixAction;
+  /** Solo en `triage_requeued`: id del triage_job re-encolado. */
+  triage_job?: number;
+  /** Solo en `fix_requeued`: estado del que venía el plan (need_human/open/…). */
+  from_status?: string;
+  /** Solo en `fix_requeued`: true si el fix_job quedó efectivamente en cola. */
+  enqueued?: boolean;
 }
 
 export interface FixJobDiffFile {

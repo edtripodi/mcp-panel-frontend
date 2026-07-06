@@ -1,4 +1,4 @@
-import type { PlanFull, RequeueAutofixAction } from "../../../api/types";
+import type { PlanFull, PostRequeueAutofixResponse } from "../../../api/types";
 
 // Discriminated union de los modales que abre PlansPage. Un único `<Modal>`
 // renderiza el contenido correspondiente (CLAUDE.md regla 6).
@@ -15,5 +15,5 @@ export type PlansModalView =
   | { kind: "set_fixed"; plan: PlanFull }
   | { kind: "reclassify"; plan: PlanFull }
   | { kind: "requeue_autofix"; plan: PlanFull }
-  | { kind: "requeue_autofix_success"; plan: PlanFull; action: RequeueAutofixAction }
+  | { kind: "requeue_autofix_success"; plan: PlanFull; resp: PostRequeueAutofixResponse }
   | null;

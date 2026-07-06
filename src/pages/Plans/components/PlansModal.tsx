@@ -138,7 +138,7 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
             onSuccess={(resp) => onSetView({
               kind: "requeue_autofix_success",
               plan: view.plan,
-              action: resp.action,
+              resp,
             })}
             onCancel={closeToDetail(view.plan.id)}
           />
@@ -146,7 +146,7 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
         {view?.kind === "requeue_autofix_success" && (
           <PlanRequeueAutofixSuccess
             plan={view.plan}
-            action={view.action}
+            resp={view.resp}
             onDone={closeToDetail(view.plan.id)}
           />
         )}

@@ -7,7 +7,7 @@ import { AlertTriangle, RotateCw, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type {
-  PlanFull, PostRequeueAutofixResponse, RequeueAutofixAction,
+  PlanFull, PostRequeueAutofixResponse,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 
@@ -20,13 +20,13 @@ export interface PlanRequeueAutofixFormProps {
 }
 
 /** Re-encola una corrida fallida del bot de auto-fix. La lógica del BE
- *  decide sola dónde re-encolar (triage vs fixer). Gate por capability
- *  `reopen_bug` sobre el scope del plan; el botón que abre este form ya
- *  chequea con `has(...)`, igualmente el endpoint valida server-side.
+ *  decide sola dónde re-encolar (triage vs fixer).
  *
- *  Ver FR #1606 al MCP: el endpoint todavía no tiene EndpointDoc; los
- *  contratos usados acá derivan de la directiva de Giuliano (2026-07-03).
- *  Cuando el FR entregue, revalidar body/response contra el doc oficial. */
+ *  Gate real (EndpointDoc id 2461): `read_public` sobre el scope del plan
+ *  — si podés VER el job, podés reencolarlo. Reintentar el bot es
+ *  inofensivo (no asigna, no cierra, no pisa trabajo); el control fino va
+ *  por ESTADO del plan, no por capability. El FE no bloquea el botón: el
+ *  endpoint valida server-side y los errores tipados se muestran acá. */
 export function PlanRequeueAutofixForm({
   plan, onSuccess, onCancel,
 }: PlanRequeueAutofixFormProps) {
@@ -127,13 +127,13 @@ export function PlanRequeueAutofixForm({
  *  de cerrarlo, para que el user vea qué se ejecutó (triage vs fixer). El
  *  consumidor (PlansModal) cierra a `detail` cuando el user aprieta OK. */
 export function PlanRequeueAutofixSuccess({
-  plan, action, onDone,
+  plan, resp, onDone,
 }: {
   plan: PlanFull;
-  action: RequeueAutofixAction;
+  resp: PostRequeueAutofixResponse;
   onDone: () => void;
 }) {
-  const isTriage = action === "triage_requeued";
+  const isTriage = resp.action === "triage_requeued";
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
       <header className="px-4 md:px-6 py-4 border-b border-divider flex-shrink-0">
@@ -147,16 +147,32 @@ export function PlanRequeueAutofixSuccess({
 
       <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-3">
         <div className="bg-success-50 border border-success-200 rounded-md p-3 space-y-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Chip size="sm" variant="flat" color="success">
               {isTriage ? "Triage encolado" : "Fixer encolado"}
             </Chip>
+            {isTriage && resp.triage_job != null && (
+              <Chip size="sm" variant="flat" color="default">
+                triage_job #{resp.triage_job}
+              </Chip>
+            )}
+            {!isTriage && resp.from_status && (
+              <Chip size="sm" variant="flat" color="default">
+                venía de: {resp.from_status}
+              </Chip>
+            )}
           </div>
           <p className="text-xs text-success-700">
             {isTriage
               ? "El triage se re-encoló con attempts=0. El plan vuelve a triaging y el bot lo va a re-clasificar antes de decidir el fix."
               : "El plan pasó a open y se creó un fix_job nuevo (hereda la difficulty del anterior). El bot lo va a tomar cuando esté libre."}
           </p>
+          {!isTriage && resp.enqueued === false && (
+            <p className="text-xs text-warning-700">
+              El BE aceptó el pedido pero el fix_job no quedó en cola todavía.
+              Verificá el estado del plan en unos segundos.
+            </p>
+          )}
         </div>
       </main>
 
@@ -171,15 +187,15 @@ export function PlanRequeueAutofixSuccess({
 
 // ---- Error rendering ------------------------------------------------
 
-/** Mapa status → mensaje humano específico al re-encolado. Fallback al
- *  ApiErrorMessage genérico cuando el status no matchea nuestros casos.
- *  Ver FR #1606 al MCP: hoy el union de error codes se deriva del texto
- *  de la directiva. Cuando el EndpointDoc del BE liste `code`s tipados,
- *  refinar el switch para leer `error.response.data.error`. */
+/** Mapa `data.error` (code tipado del BE) → mensaje humano específico al
+ *  re-encolado. Los codes salen del EndpointDoc oficial (id 2461); el
+ *  payload del MCP sigue la convención `{ error: "<code>", detail }`
+ *  (ver `extractApiError`). Fallback al ApiErrorMessage genérico cuando el
+ *  code no matchea (cubre 401/403 de acceso sin duplicar copy). */
 function RequeueErrorMessage({ error }: { error: unknown }) {
   if (error instanceof AxiosError) {
-    const status = error.response?.status;
-    const custom = REQUEUE_ERROR_BY_STATUS[status ?? -1];
+    const code = (error.response?.data as { error?: unknown } | undefined)?.error;
+    const custom = typeof code === "string" ? REQUEUE_ERROR_BY_CODE[code] : undefined;
     if (custom) {
       return (
         <div
@@ -206,30 +222,41 @@ interface RequeueErrorText {
   hint: string;
 }
 
-const REQUEUE_ERROR_BY_STATUS: Record<number, RequeueErrorText> = {
-  400: {
+const REQUEUE_ERROR_BY_CODE: Record<string, RequeueErrorText> = {
+  not_autofixable: {
     title: "Este plan no es auto-fixable",
     hint:
-      "El BE lo rechazó como no candidato al bot. Chequeá que el plan sea "
-      + "kind=bug y no esté en un estado terminal.",
+      "El BE lo rechazó como no candidato al bot: tiene que ser kind=bug "
+      + "sobre un scope de service.",
   },
-  403: {
-    title: "Sin permiso para re-encolar",
+  plan_not_found: {
+    title: "El plan no existe",
     hint:
-      "Necesitás la capability `reopen_bug` sobre el scope del plan (o "
-      + "ser admin). Pedile a un admin que te dé el grant.",
+      "No se encontró el plan a re-encolar. Refrescá la lista; puede haber "
+      + "sido borrado o fusionado.",
   },
-  409: {
-    title: "El plan no admite re-encolar ahora",
+  plan_terminal: {
+    title: "El plan está cerrado",
     hint:
-      "El BE respondió 409: el plan está en estado terminal (done / "
-      + "cancelled) o ya tiene una corrida activa. Verificá el estado en "
-      + "el header del detalle.",
+      "Está en estado terminal (done / cancelled). Reabrilo primero con "
+      + "reopen_bug y después reintentá el auto-fix.",
   },
-  503: {
+  not_failed: {
+    title: "El plan no está fallido",
+    hint:
+      "Lo tiene un humano (in_progress) o hay un fix esperando merge "
+      + "(ready_review). El re-encolado solo aplica a corridas fallidas.",
+  },
+  already_active: {
+    title: "Ya hay una corrida activa",
+    hint:
+      "Existe un fix_job o triage_job en curso (queued / running / "
+      + "verifying) para este plan. Esperá a que termine antes de re-encolar.",
+  },
+  autofix_unavailable: {
     title: "Servicio de auto-fix no disponible",
     hint:
-      "Reintentá en unos minutos. Si persiste, avisá al equipo de "
-      + "backend — puede ser un problema de infra de fix_jobs.",
+      "La infra de fix_jobs/triage_jobs no está disponible. Reintentá en "
+      + "unos minutos; si persiste, avisá al equipo de backend.",
   },
 };

@@ -8,7 +8,7 @@ import { AlertTriangle, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import {
-  fixJobLastErrorMeta, isKnownFixJobLastError,
+  FIX_JOB_LAST_ERROR_META, fixJobLastErrorMeta, fixJobLastErrorSlug,
 } from "../../../api/labels";
 import type {
   FixJob, FixJobStatus, FixJobsListResponse, ServiceLite,
@@ -17,7 +17,6 @@ import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { FixJobCard } from "../../../components/FixJobCard";
 import { FixJobDetailModal } from "../../../components/FixJobDetailModal";
 import { Selector } from "../../../components/Selector";
-import { useWorkspace } from "../../../contexts/WorkspaceContext";
 
 const STATUS_OPTIONS: { value: FixJobStatus; label: string }[] = [
   { value: "queued", label: "En cola" },
@@ -28,7 +27,22 @@ const STATUS_OPTIONS: { value: FixJobStatus; label: string }[] = [
   { value: "abandoned", label: "Abandonado" },
 ];
 
+// Opciones del filtro "Error de infra": SOLO los markers `exactFilterable`
+// del registry. El BE filtra `?last_error=<slug>` por valor exacto (id 2389),
+// y los categorizados (`claim_for_autofix: xxx`, `reaped: xxx`) se guardan con
+// sufijo → el exact-match del slug base no matchea. Hasta que el BE matchee por
+// prefijo, solo ofrecemos los bare (hoy `need_login_llm`).
+const LAST_ERROR_OPTIONS = Object.entries(FIX_JOB_LAST_ERROR_META)
+  .filter(([, meta]) => meta.exactFilterable)
+  .map(([value, meta]) => ({ value, label: meta.label }));
+
 interface ServiceItem { value: string; label: string }
+
+interface FiltrosState {
+  serviceSlug: string;
+  status: FixJobStatus | "";
+  lastError: string;
+}
 
 export interface BugsAutoFixTabProps {
   /** Callback al abrir un bug desde la card. Lo dispara la página
@@ -41,28 +55,33 @@ export interface BugsAutoFixTabProps {
 }
 
 /** Tab "Auto-fix" de /bugs: lista global de corridas del bot con filtros
- *  opcionales por service y status. La ACL del backend ya recorta lo que
- *  el caller puede ver (sólo corridas sobre bugs visibles). */
+ *  server-side por service, status y `last_error`. La ACL del backend ya
+ *  recorta lo que el caller puede ver (sólo corridas sobre bugs visibles);
+ *  cualquier job visible es reencolable (gate BE = read_public, id 2461). */
 export function BugsAutoFixTab({
   onOpenBug, onRequeueBug,
 }: BugsAutoFixTabProps) {
-  const [serviceSlug, setServiceSlug] = useState<string>("");
-  const [status, setStatus] = useState<FixJobStatus | "">("");
+  const [filtros, setFiltros] = useState<FiltrosState>({
+    serviceSlug: "", status: "", lastError: "",
+  });
   const [selectedJob, setSelectedJob] = useState<FixJob | null>(null);
-  const { has, isAdmin } = useWorkspace();
 
-  // Gate por scope: fix_jobs corren siempre sobre un service, así que el
-  // scope efectivo es `service:<service_slug>`. Cheap check por job — la
-  // capability vive en un Map en memoria (`has()` = lookup).
-  const canRequeueJob = (job: FixJob) =>
-    isAdmin || has("reopen_bug", { type: "service", id: job.service_slug });
+  const handleChangeFiltro = <K extends keyof FiltrosState>(
+    key: K, value: FiltrosState[K],
+  ) => setFiltros((prev) => ({ ...prev, [key]: value }));
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["getListarFixJobsGlobal", serviceSlug || "any", status || "any"],
+    queryKey: [
+      "getListarFixJobsGlobal",
+      filtros.serviceSlug || "any",
+      filtros.status || "any",
+      filtros.lastError || "any",
+    ],
     queryFn: async () => {
       const params: Record<string, string | number> = { limit: 50 };
-      if (serviceSlug) params.service_slug = serviceSlug;
-      if (status) params.status = status;
+      if (filtros.serviceSlug) params.service_slug = filtros.serviceSlug;
+      if (filtros.status) params.status = filtros.status;
+      if (filtros.lastError) params.last_error = filtros.lastError;
       return (
         await mcp.get<FixJobsListResponse>(
           "/api/management/fix_jobs",
@@ -73,25 +92,35 @@ export function BugsAutoFixTab({
   });
 
   const jobs = (data?.fix_jobs ?? []).filter(Boolean);
-  const hasFilters = Boolean(serviceSlug || status);
+  const hasFilters = Boolean(
+    filtros.serviceSlug || filtros.status || filtros.lastError,
+  );
 
-  // Agregación client-side por `last_error`. NO filtra (regla 23) — solo
-  // resume las corridas en la página cargada. Solo cuenta valores conocidos
-  // por el registry (`isKnownFixJobLastError`) para no explotar con mensajes
-  // libres del BE; los demás se ven en el chip por-card. El filtro server-side
-  // por `last_error` está bloqueado hasta que el BE lo soporte (FR #1606).
-  //
-  // Agrupamos por meta.label (no por raw): así `claim_for_autofix: xxx` y
-  // `claim_for_autofix: yyy` cuentan como un solo bucket "Claim rechazado".
+  // Resumen por `last_error` sobre la vista actual (regla 23: no filtra
+  // client-side — sólo cuenta). Agrupa por el slug canónico del registry,
+  // así `claim_for_autofix: xxx` cae bajo `claim_for_autofix`. Un chip togglea
+  // el filtro server-side sólo si su marker es `exactFilterable`; los
+  // categorizados quedan como conteo no clickeable hasta que el BE matchee
+  // por prefijo (mismo criterio que `LAST_ERROR_OPTIONS`).
   const lastErrorCounts = useMemo(() => {
-    const map = new Map<string, { label: string; color: "warning" | "danger" | "default"; count: number }>();
+    const map = new Map<
+      string,
+      { slug: string; label: string; color: "warning" | "danger" | "default"; count: number; filterable: boolean }
+    >();
     for (const j of jobs) {
-      if (!isKnownFixJobLastError(j.last_error)) continue;
+      const slug = fixJobLastErrorSlug(j.last_error);
+      if (!slug) continue;
       const meta = fixJobLastErrorMeta(j.last_error);
       if (!meta) continue;
-      const entry = map.get(meta.label);
+      const entry = map.get(slug);
       if (entry) entry.count++;
-      else map.set(meta.label, { label: meta.label, color: meta.color, count: 1 });
+      else map.set(slug, {
+        slug,
+        label: meta.label,
+        color: meta.color,
+        count: 1,
+        filterable: !!FIX_JOB_LAST_ERROR_META[slug]?.exactFilterable,
+      });
     }
     return [...map.values()].sort((a, b) => b.count - a.count);
   }, [jobs]);
@@ -99,7 +128,7 @@ export function BugsAutoFixTab({
   return (
     <div className="flex flex-col gap-4 h-full overflow-hidden">
       <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end flex-shrink-0">
-        <div className="col-span-4 md:col-span-4 xl:col-span-5">
+        <div className="col-span-4 md:col-span-4 xl:col-span-4">
           <Selector<ServiceItem>
             query={{
               key: ["getListarServicesFixJobs"],
@@ -116,8 +145,8 @@ export function BugsAutoFixTab({
             getKey={(i) => i.value}
             getPrimary={(i) => i.label}
             getSecondary={(i) => i.value}
-            value={serviceSlug}
-            onChange={(v) => setServiceSlug((v ?? "") as string)}
+            value={filtros.serviceSlug}
+            onChange={(v) => handleChangeFiltro("serviceSlug", (v ?? "") as string)}
             includeNone
             noneLabel="Todos los services"
             label="Service"
@@ -125,15 +154,15 @@ export function BugsAutoFixTab({
             ariaLabel="Filtrar fix_jobs por service"
           />
         </div>
-        <div className="col-span-4 md:col-span-3 xl:col-span-4">
+        <div className="col-span-4 md:col-span-2 xl:col-span-3">
           <Select
             size="sm"
             variant="bordered"
             label="Status"
-            selectedKeys={status ? new Set([status]) : new Set()}
+            selectedKeys={filtros.status ? new Set([filtros.status]) : new Set()}
             onSelectionChange={(keys) => {
               const k = Array.from(keys)[0] as FixJobStatus | undefined;
-              setStatus(k ?? "");
+              handleChangeFiltro("status", k ?? "");
             }}
             aria-label="Filtrar fix_jobs por status"
           >
@@ -145,17 +174,34 @@ export function BugsAutoFixTab({
             </>
           </Select>
         </div>
-        <div className="col-span-4 md:col-span-1 xl:col-span-3 flex flex-wrap items-center justify-end">
+        <div className="col-span-4 md:col-span-2 xl:col-span-3">
+          <Select
+            size="sm"
+            variant="bordered"
+            label="Error de infra"
+            selectedKeys={filtros.lastError ? new Set([filtros.lastError]) : new Set()}
+            onSelectionChange={(keys) => {
+              const k = Array.from(keys)[0] as string | undefined;
+              handleChangeFiltro("lastError", k ?? "");
+            }}
+            aria-label="Filtrar fix_jobs por error de infra"
+          >
+            <>
+              <SelectItem key="">Todos</SelectItem>
+              {LAST_ERROR_OPTIONS.map((o) => (
+                <SelectItem key={o.value}>{o.label}</SelectItem>
+              ))}
+            </>
+          </Select>
+        </div>
+        <div className="col-span-4 md:col-span-8 xl:col-span-2 flex flex-wrap items-center justify-end">
           {hasFilters && (
             <Button
               size="sm"
               variant="light"
               color="default"
               startContent={<X size={14} />}
-              onPress={() => {
-                setServiceSlug("");
-                setStatus("");
-              }}
+              onPress={() => setFiltros({ serviceSlug: "", status: "", lastError: "" })}
             >
               Limpiar
             </Button>
@@ -181,33 +227,63 @@ export function BugsAutoFixTab({
                 {jobs.length} corrida{jobs.length === 1 ? "" : "s"} — ordenadas
                 por más reciente primero.
               </p>
-              {lastErrorCounts.map((entry) => (
-                <Tooltip
-                  key={entry.label}
-                  content={`${entry.count} corrida${entry.count === 1 ? "" : "s"} con este error de infra en la página cargada. Filtro server-side por last_error pendiente (FR #1606 al MCP).`}
-                >
-                  <Chip
-                    size="sm"
-                    variant="flat"
-                    color={entry.color}
-                    startContent={<AlertTriangle size={12} />}
+              {lastErrorCounts.map((entry) => {
+                const active = filtros.lastError === entry.slug;
+                if (!entry.filterable) {
+                  return (
+                    <Tooltip
+                      key={entry.slug}
+                      content={`${entry.count} en la vista actual. Filtro server-side no disponible para este error todavía (el BE lo guarda con detalle; pendiente match por prefijo).`}
+                    >
+                      <Chip
+                        size="sm"
+                        variant="flat"
+                        color={entry.color}
+                        startContent={<AlertTriangle size={12} />}
+                      >
+                        {entry.count} {entry.label.toLowerCase()}
+                      </Chip>
+                    </Tooltip>
+                  );
+                }
+                return (
+                  <Tooltip
+                    key={entry.slug}
+                    content={
+                      active
+                        ? "Filtro activo. Click para quitarlo."
+                        : `Click para filtrar server-side por este error. ${entry.count} en la vista actual.`
+                    }
                   >
-                    {entry.count} {entry.label.toLowerCase()}
-                  </Chip>
-                </Tooltip>
-              ))}
+                    <button
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        handleChangeFiltro("lastError", active ? "" : entry.slug)
+                      }
+                    >
+                      <Chip
+                        size="sm"
+                        variant={active ? "solid" : "flat"}
+                        color={entry.color}
+                        startContent={<AlertTriangle size={12} />}
+                      >
+                        {entry.count} {entry.label.toLowerCase()}
+                      </Chip>
+                    </button>
+                  </Tooltip>
+                );
+              })}
             </div>
             <ul className="space-y-3">
               {jobs.map((j) => (
                 <FixJobCard
                   key={j.id}
                   job={j}
-                  showServiceSlug={!serviceSlug}
+                  showServiceSlug={!filtros.serviceSlug}
                   onOpenBug={onOpenBug}
                   onOpenDetail={setSelectedJob}
-                  onRequeueBug={
-                    canRequeueJob(j) ? onRequeueBug : undefined
-                  }
+                  onRequeueBug={onRequeueBug}
                 />
               ))}
             </ul>
@@ -222,14 +298,10 @@ export function BugsAutoFixTab({
           setSelectedJob(null);
           onOpenBug(planId);
         }}
-        onRequeueBug={
-          selectedJob && canRequeueJob(selectedJob)
-            ? (planId) => {
-              setSelectedJob(null);
-              onRequeueBug(planId);
-            }
-            : undefined
-        }
+        onRequeueBug={(planId) => {
+          setSelectedJob(null);
+          onRequeueBug(planId);
+        }}
       />
     </div>
   );

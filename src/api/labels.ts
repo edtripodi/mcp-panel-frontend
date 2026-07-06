@@ -204,6 +204,13 @@ export interface FixJobLastErrorMeta {
    *  y con qué contenedor (típicamente colapsable en el banner). No debe
    *  meterse en el tooltip del chip porque puede pesar KBs. */
   detail?: string | null;
+  /** True si el BE guarda este marker como valor **bare** (sin sufijo
+   *  `: detalle`), de modo que el filtro `?last_error=<slug>` (exact-match,
+   *  id 2389) lo matchea. Los categorizados (`claim_for_autofix: xxx`,
+   *  `reaped: xxx`) se guardan CON sufijo → el exact-match del slug base no
+   *  matchea, así que NO son filtrables server-side hoy. Pendiente que el BE
+   *  matchee por prefijo/categoría para poder togglearlos. */
+  exactFilterable?: boolean;
 }
 
 export const FIX_JOB_LAST_ERROR_META: Record<string, FixJobLastErrorMeta> = {
@@ -214,6 +221,7 @@ export const FIX_JOB_LAST_ERROR_META: Record<string, FixJobLastErrorMeta> = {
       + "El worker reencola con backoff de 5 min sin consumir intentos. "
       + "Cuando el admin loguee, sigue solo.",
     color: "warning",
+    exactFilterable: true,
   },
   claim_for_autofix: {
     label: "Claim rechazado",
@@ -221,6 +229,14 @@ export const FIX_JOB_LAST_ERROR_META: Record<string, FixJobLastErrorMeta> = {
       "El worker no pudo claimear el plan para auto-fix (`already_claimed` "
       + "u otro motivo). Revisar el estado actual del plan y sus fix_jobs.",
     color: "default",
+  },
+  reaped: {
+    label: "Reaped",
+    tooltip:
+      "El worker reapeó la corrida por quedar colgada más allá del umbral "
+      + "(sin heartbeat). Revisar que el plan haya quedado en un estado "
+      + "consistente antes de reintentar.",
+    color: "danger",
   },
 };
 
@@ -233,6 +249,22 @@ export function isKnownFixJobLastError(
   if (!raw) return false;
   return FIX_JOB_LAST_ERROR_META[raw] !== undefined
     || FIX_JOB_LAST_ERROR_META[categoryOf(raw)] !== undefined;
+}
+
+/** Slug canónico del registry al que pertenece `raw` (match exacto, o
+ *  categoría antes de `:`), o `null` si no es un last_error conocido.
+ *  Es el valor exacto que el BE indexa para el filtro `?last_error=`
+ *  (EndpointDoc id 2389), así que sirve para togglear el filtro server-side
+ *  agrupando `claim_for_autofix: xxx` bajo su slug base `claim_for_autofix`. */
+export function fixJobLastErrorSlug(
+  raw: string | null | undefined,
+): string | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (FIX_JOB_LAST_ERROR_META[trimmed]) return trimmed;
+  const category = categoryOf(trimmed);
+  if (category && FIX_JOB_LAST_ERROR_META[category]) return category;
+  return null;
 }
 
 const LABEL_MAX_LEN = 32;
