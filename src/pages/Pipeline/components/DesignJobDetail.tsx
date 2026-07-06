@@ -8,9 +8,28 @@ import { mcp } from "../../../api/managementClient";
 import { designJobStatusColor, designJobStatusLabel } from "../../../api/labels";
 import type { DesignJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { CopyButton } from "../../../components/CopyButton";
+import { FeatureRefChip } from "../../../components/FeatureRefChip";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../types/modalView";
+import { PipelineTraceability } from "./PipelineTraceability";
+
+function buildCopyText(job: DesignJob): string {
+  return [
+    `# Diseño · job #${job.id}`,
+    `FR de origen: #${job.plan_id}`,
+    `Service: ${job.service_slug ?? "—"}`,
+    `Status: ${designJobStatusLabel(job.status)}`,
+    `Rondas: ${job.rounds}`,
+    job.questions_md?.trim()
+      ? `\n## Preguntas del designer\n${job.questions_md.trim()}`
+      : null,
+    job.design_md?.trim()
+      ? `\n## Diseño propuesto\n${job.design_md.trim()}`
+      : null,
+  ].filter((l) => l !== null).join("\n");
+}
 
 export interface DesignJobDetailProps {
   /** Job lite de la card (fallback + service_slug); se refetchea el detalle. */
@@ -49,23 +68,31 @@ export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetail
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
       <header className="px-4 md:px-6 py-4 border-b border-divider flex-shrink-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg md:text-xl font-semibold text-foreground">
-            Diseño · job #{jobId}
-          </h2>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg md:text-xl font-semibold text-foreground">
+              Diseño · job #{jobId}
+            </h2>
+            {job && (
+              <Chip size="sm" variant="flat" color={designJobStatusColor(job.status)}>
+                {designJobStatusLabel(job.status)}
+              </Chip>
+            )}
+          </div>
           {job && (
-            <Chip size="sm" variant="flat" color={designJobStatusColor(job.status)}>
-              {designJobStatusLabel(job.status)}
-            </Chip>
+            <CopyButton
+              text={buildCopyText(job)}
+              ariaLabel="Copiar el detalle del diseño"
+              tooltip="Copiar el detalle del diseño al portapapeles"
+            />
           )}
         </div>
         {job && (
-          <p className="text-xs text-default-500 mt-1">
-            plan #{job.plan_id}
-            {serviceSlug ? <> · <code>{serviceSlug}</code></> : null}
-            {" · "}
-            {job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-default-500">
+            <FeatureRefChip planId={job.plan_id} />
+            {serviceSlug ? <code>{serviceSlug}</code> : null}
+            <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
+          </div>
         )}
       </header>
 
@@ -76,6 +103,7 @@ export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetail
           <ApiErrorMessage error={error ?? new Error("Corrida no encontrada.")} />
         ) : (
           <>
+            <PipelineTraceability planId={job.plan_id} />
             {job.questions_md?.trim() && (
               <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-2">
                 <p className="text-xs font-semibold text-warning-700 uppercase">

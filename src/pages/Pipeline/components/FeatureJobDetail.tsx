@@ -7,13 +7,38 @@ import {
   GitBranch, GitCommitHorizontal, GitMerge, MessageSquare, RotateCw,
 } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
-import { featureJobStatusColor, featureJobStatusLabel } from "../../../api/labels";
+import {
+  featureJobStatusColor, featureJobStatusLabel, featureVerdictLabel,
+} from "../../../api/labels";
 import type { FeatureJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { CopyButton } from "../../../components/CopyButton";
+import { FeatureRefChip } from "../../../components/FeatureRefChip";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { VerdictChip } from "../../../components/VerdictChip";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../types/modalView";
+import { PipelineTraceability } from "./PipelineTraceability";
+
+function buildCopyText(job: FeatureJob): string {
+  const v = job.verdicts;
+  const verdictLine = v && (v.diff || v.e2e || v.security)
+    ? `Veredictos: diff=${featureVerdictLabel(v.diff)} · e2e=${featureVerdictLabel(v.e2e)} · seguridad=${featureVerdictLabel(v.security)}`
+    : null;
+  return [
+    `# Feature · job #${job.id}`,
+    `FR de origen: #${job.plan_id}`,
+    `Service: ${job.service_slug ?? "—"}`,
+    `Status: ${featureJobStatusLabel(job.status)}`,
+    `Rondas: ${job.rounds}`,
+    job.branch ? `Branch: ${job.branch}` : null,
+    job.commit_sha ? `Commit: ${job.commit_sha}` : null,
+    verdictLine,
+    job.questions_md?.trim()
+      ? `\n## Preguntas del executor\n${job.questions_md.trim()}`
+      : null,
+  ].filter((l) => l !== null).join("\n");
+}
 
 export interface FeatureJobDetailProps {
   /** Job lite de la card (fallback + service_slug); se refetchea el detalle. */
@@ -53,23 +78,31 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
       <header className="px-4 md:px-6 py-4 border-b border-divider flex-shrink-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg md:text-xl font-semibold text-foreground">
-            Feature · job #{jobId}
-          </h2>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg md:text-xl font-semibold text-foreground">
+              Feature · job #{jobId}
+            </h2>
+            {job && (
+              <Chip size="sm" variant="flat" color={featureJobStatusColor(job.status)}>
+                {featureJobStatusLabel(job.status)}
+              </Chip>
+            )}
+          </div>
           {job && (
-            <Chip size="sm" variant="flat" color={featureJobStatusColor(job.status)}>
-              {featureJobStatusLabel(job.status)}
-            </Chip>
+            <CopyButton
+              text={buildCopyText(job)}
+              ariaLabel="Copiar el detalle del feature"
+              tooltip="Copiar el detalle del feature al portapapeles"
+            />
           )}
         </div>
         {job && (
-          <p className="text-xs text-default-500 mt-1">
-            plan #{job.plan_id}
-            {job.service_slug ? <> · <code>{job.service_slug}</code></> : null}
-            {" · "}
-            {job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-default-500">
+            <FeatureRefChip planId={job.plan_id} />
+            {job.service_slug ? <code>{job.service_slug}</code> : null}
+            <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
+          </div>
         )}
       </header>
 
@@ -80,6 +113,7 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
           <ApiErrorMessage error={error ?? new Error("Corrida no encontrada.")} />
         ) : (
           <>
+            <PipelineTraceability planId={job.plan_id} />
             <section className="space-y-2">
               <p className="text-xs font-semibold text-default-500 uppercase">
                 Veredictos de verificación

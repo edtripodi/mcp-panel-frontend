@@ -9,12 +9,48 @@ import {
 } from "../../../../api/labels";
 import type { FeatureFlow } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { CopyButton } from "../../../../components/CopyButton";
+import { FeatureRefChip } from "../../../../components/FeatureRefChip";
 import { PlanEventPayload } from "../../../../components/PlanEventPayload";
 import { VerdictChip } from "../../../../components/VerdictChip";
 import { formatDateTime } from "../../utils/formatDateTime";
 
 export interface PlanFeatureFlowTabProps {
   planId: number;
+}
+
+function buildCopyText(flow: FeatureFlow): string {
+  const lines: string[] = [`# Feature-flow · FR #${flow.plan_id}`];
+
+  lines.push("\n## 1 · Factibilidad");
+  if (flow.feasibility?.verdict || flow.feasibility?.detail) {
+    if (flow.feasibility.verdict) {
+      lines.push(`Veredicto: ${flow.feasibility.verdict}`);
+    }
+    if (flow.feasibility.detail?.trim()) lines.push(flow.feasibility.detail.trim());
+  } else {
+    lines.push("(sin veredicto de factibilidad)");
+  }
+
+  lines.push("\n## 2 · Diseño");
+  lines.push(
+    flow.design_job
+      ? `Design job #${flow.design_job.id} · status ${flow.design_job.status} · ${flow.design_job.rounds} ronda(s)`
+      : "(sin etapa de diseño)",
+  );
+
+  lines.push("\n## 3 · Implementación");
+  if (flow.feature_job) {
+    const v = flow.feature_job.verdicts;
+    lines.push(`Feature job #${flow.feature_job.id} · status ${flow.feature_job.status}`);
+    if (v && (v.diff || v.e2e || v.security)) {
+      lines.push(`Veredictos: diff=${v.diff ?? "—"} · e2e=${v.e2e ?? "—"} · seguridad=${v.security ?? "—"}`);
+    }
+  } else {
+    lines.push("(sin implementación aún)");
+  }
+
+  return lines.join("\n");
 }
 
 /** Timeline ensamblado del feature (`GET /plans/{id}/feature-flow`): junta
@@ -45,6 +81,20 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <FeatureRefChip planId={flow.plan_id} />
+          <span className="text-xs text-default-500">
+            Trazabilidad del feature request
+          </span>
+        </div>
+        <CopyButton
+          text={buildCopyText(flow)}
+          label="Copiar flujo"
+          tooltip="Copiar el resumen del feature-flow al portapapeles"
+        />
+      </div>
+
       {/* 1 · Feasibility */}
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-foreground">

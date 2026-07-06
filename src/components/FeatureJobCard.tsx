@@ -4,6 +4,7 @@ import { GitBranch, GitCommitHorizontal, HelpCircle, Maximize2 } from "lucide-re
 import { Tooltip } from "@heroui/tooltip";
 import { featureJobStatusColor, featureJobStatusLabel } from "../api/labels";
 import type { FeatureJob } from "../api/types";
+import { FeatureRefChip } from "./FeatureRefChip";
 import { VerdictChip } from "./VerdictChip";
 
 export interface FeatureJobCardProps {
@@ -24,7 +25,7 @@ export function FeatureJobCard({
     <li className="border border-default-200 rounded-md p-3 space-y-2 hover:border-default-300 transition-colors">
       <div className="flex flex-wrap items-center gap-2">
         <code className="text-xs text-default-500">job #{job.id}</code>
-        <code className="text-xs text-default-500">plan #{job.plan_id}</code>
+        <FeatureRefChip planId={job.plan_id} />
         <Chip size="sm" variant="flat" color={featureJobStatusColor(job.status)}>
           {featureJobStatusLabel(job.status)}
         </Chip>

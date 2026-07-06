@@ -6,6 +6,7 @@ import {
   triageJobStatusColor, triageJobStatusLabel,
 } from "../api/labels";
 import type { TriageJob } from "../api/types";
+import { FeatureRefChip } from "./FeatureRefChip";
 
 export interface TriageJobCardProps {
   job: TriageJob;
@@ -21,12 +22,19 @@ export function TriageJobCard({
   job, onOpenDetail, showServiceSlug = false,
 }: TriageJobCardProps) {
   const detail = job.classification_detail?.trim();
+  // Un triage clasificado como algo distinto de `bug` fue ruteado al pipeline
+  // de features → su plan es (o pasa a ser) un feature_request.
+  const featureRoute = !!job.classification && job.classification !== "bug";
 
   return (
     <li className="border border-default-200 rounded-md p-3 space-y-2 hover:border-default-300 transition-colors">
       <div className="flex flex-wrap items-center gap-2">
         <code className="text-xs text-default-500">job #{job.id}</code>
-        <code className="text-xs text-default-500">plan #{job.plan_id}</code>
+        {featureRoute
+          ? <FeatureRefChip planId={job.plan_id} />
+          : (
+            <code className="text-xs text-default-500">plan #{job.plan_id}</code>
+          )}
         <Chip size="sm" variant="flat" color={triageJobStatusColor(job.status)}>
           {triageJobStatusLabel(job.status)}
         </Chip>

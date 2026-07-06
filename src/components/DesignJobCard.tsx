@@ -3,6 +3,7 @@ import { Chip } from "@heroui/chip";
 import { FileText, HelpCircle, Maximize2 } from "lucide-react";
 import { designJobStatusColor, designJobStatusLabel } from "../api/labels";
 import type { DesignJob } from "../api/types";
+import { FeatureRefChip } from "./FeatureRefChip";
 
 export interface DesignJobCardProps {
   job: DesignJob;
@@ -19,7 +20,7 @@ export function DesignJobCard({
     <li className="border border-default-200 rounded-md p-3 space-y-2 hover:border-default-300 transition-colors">
       <div className="flex flex-wrap items-center gap-2">
         <code className="text-xs text-default-500">job #{job.id}</code>
-        <code className="text-xs text-default-500">plan #{job.plan_id}</code>
+        <FeatureRefChip planId={job.plan_id} />
         <Chip size="sm" variant="flat" color={designJobStatusColor(job.status)}>
           {designJobStatusLabel(job.status)}
         </Chip>
