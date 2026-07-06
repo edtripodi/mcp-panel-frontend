@@ -157,7 +157,7 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
                 <p className="text-xs font-semibold text-warning-700 uppercase">
                   Preguntas del executor
                 </p>
-                <MarkdownView source={job.questions_md} />
+                <MarkdownView source={job.questions_md} enhanceCode />
               </section>
             )}
           </>

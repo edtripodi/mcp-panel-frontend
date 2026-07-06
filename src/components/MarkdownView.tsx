@@ -1,39 +1,56 @@
 import ReactMarkdown from "react-markdown";
 import type { ComponentProps } from "react";
 import remarkGfm from "remark-gfm";
+import { enhanceCodeFences } from "../lib/enhanceCodeFences";
 
 export interface MarkdownViewProps {
   source: string;
+  /** Cuando el markdown viene de un agente y suele traer código SIN fencear
+   *  (design_md / questions_md del pipeline), activa la heurística
+   *  `enhanceCodeFences` para que el código se diferencie de la prosa.
+   *  Default false (contenido humano ya bien fenceado). */
+  enhanceCode?: boolean;
 }
 
 /** Renderer de markdown con GFM (tablas, checkboxes, autolinks). Aplica
  *  estilos mínimos vía componentes inline — no requiere `tailwindcss-typography`.
  *  Colores en tokens HeroUI (regla 12), así dark/light funciona solo. */
-export function MarkdownView({ source }: MarkdownViewProps) {
+export function MarkdownView({ source, enhanceCode = false }: MarkdownViewProps) {
+  const src = enhanceCode ? enhanceCodeFences(source) : source;
   return (
     <div className="text-sm text-foreground">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
-        {source}
+        {src}
       </ReactMarkdown>
     </div>
   );
 }
 
 // react-markdown v9 no usa `inline` como prop; detectamos code-block vs code
-// inline mirando si hay newlines en children.
+// inline mirando si hay newlines en children o una clase `language-*` (fence).
 function CodeRenderer(props: ComponentProps<"code">) {
-  const text = typeof props.children === "string" ? props.children : "";
-  const isBlock = text.includes("\n");
+  const { children, className } = props;
+  const text = typeof children === "string"
+    ? children
+    : Array.isArray(children) ? children.join("") : "";
+  const isBlock = text.includes("\n") || /language-/.test(className ?? "");
   if (isBlock) {
+    // Panel de código: monoespaciado + fondo + borde, claramente diferenciado
+    // de la prosa. `whitespace-pre` + scroll horizontal preserva el formato.
     return (
       <code
-        className="block bg-default-100 p-3 rounded text-xs overflow-x-auto whitespace-pre"
         {...props}
+        className="block font-mono bg-default-100 border border-default-200 rounded-md p-3 text-xs leading-relaxed overflow-x-auto whitespace-pre text-foreground"
       />
     );
   }
+  // Inline: monoespaciado + fondo tenue + borde + color de acento, para que un
+  // identificador/path resalte dentro de un párrafo.
   return (
-    <code className="bg-default-100 px-1.5 py-0.5 rounded text-xs" {...props} />
+    <code
+      {...props}
+      className="font-mono text-[0.85em] px-1.5 py-0.5 rounded bg-default-100 border border-default-200 text-secondary-700"
+    />
   );
 }
 
