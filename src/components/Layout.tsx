@@ -2,15 +2,17 @@ import { Avatar } from "@heroui/avatar";
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Divider } from "@heroui/divider";
+import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Tooltip } from "@heroui/tooltip";
 import {
   BarChart3,
   Bug,
+  ChevronDown,
   ClipboardList,
-  Clock,
   KeyRound,
   Library,
   Lightbulb,
+  LogOut,
   Megaphone,
   MessageSquare,
   Moon,
@@ -21,11 +23,12 @@ import {
   Sun,
   Target,
   User,
+  UserCircle,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { clearTokens, redirectToLogin } from "../auth/authClient";
 import { useWorkspace, WorkspaceProvider } from "../contexts/WorkspaceContext";
 import { useThemeMode } from "../lib/theme";
@@ -81,7 +84,6 @@ const NAV: NavItem[] = [
     requires: { adminOnly: true },
   },
   { to: "/metrics", label: "Métricas", icon: BarChart3 },
-  { to: "/time", label: "Mi tiempo", icon: Clock },
   {
     to: "/config",
     label: "Configuración",
@@ -102,6 +104,8 @@ function LayoutInner() {
   const { me, isAdmin, has } = useWorkspace();
   const { theme, toggle } = useThemeMode();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const navigate = useNavigate();
 
   const visibleNav = NAV.filter((n) => {
     if (!n.requires) return true;
@@ -182,19 +186,62 @@ function LayoutInner() {
           })}
         </nav>
         <Divider />
-        <div className="px-3 py-3 flex items-center gap-2">
-          <Avatar name={me.name} size="sm" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate">{me.name}</p>
-            <p className="text-xs text-default-500 truncate">{me.email}</p>
-          </div>
-          {isAdmin && (
-            <Chip size="sm" color="warning" variant="flat">
-              admin
-            </Chip>
-          )}
-        </div>
-        <div className="px-2 pb-2 flex gap-2">
+        <div className="px-2 py-2 flex items-center gap-2">
+          <Popover
+            placement="top-start"
+            isOpen={userMenuOpen}
+            onOpenChange={setUserMenuOpen}
+          >
+            <PopoverTrigger>
+              <button
+                type="button"
+                aria-label="Abrir menú de usuario"
+                className="flex-1 min-w-0 flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-default-100 transition text-left"
+              >
+                <Avatar name={me.name} size="sm" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate">{me.name}</p>
+                  <p className="text-xs text-default-500 truncate">{me.email}</p>
+                </div>
+                {isAdmin && (
+                  <Chip size="sm" color="warning" variant="flat">
+                    admin
+                  </Chip>
+                )}
+                <ChevronDown
+                  size={14}
+                  className="text-default-400 shrink-0"
+                />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="p-1 w-56">
+              <div className="flex flex-col w-full">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    navigate("/profile");
+                  }}
+                  className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-foreground hover:bg-default-100 transition text-left"
+                >
+                  <UserCircle size={16} />
+                  Mi perfil
+                </button>
+                <div className="my-1 border-t border-divider" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearTokens();
+                    redirectToLogin(false);
+                  }}
+                  className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-danger hover:bg-danger-50 transition text-left"
+                >
+                  <LogOut size={16} />
+                  Cerrar sesión
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
           <Tooltip
             content={`Cambiar a modo ${theme === "dark" ? "claro" : "oscuro"}`}
           >
@@ -208,17 +255,6 @@ function LayoutInner() {
               {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             </Button>
           </Tooltip>
-          <Button
-            size="sm"
-            variant="light"
-            className="flex-1 justify-start"
-            onPress={() => {
-              clearTokens();
-              redirectToLogin(false);
-            }}
-          >
-            Logout
-          </Button>
         </div>
       </aside>
       <main className="flex-1 overflow-hidden bg-background">

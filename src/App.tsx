@@ -16,10 +16,10 @@ import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
 import { PipelinePage } from "./pages/Pipeline/PipelinePage";
 import { PlansPage } from "./pages/Plans/PlansPage";
+import { ProfilePage } from "./pages/Profile/ProfilePage";
 import { SandboxPage } from "./pages/Sandbox/SandboxPage";
 import { SprintsPage } from "./pages/Sprints/SprintsPage";
 import { TeamsPage } from "./pages/Teams/TeamsPage";
-import { TimePage } from "./pages/Time/TimePage";
 import { ThemeProvider } from "./lib/theme";
 
 const qc = new QueryClient({
@@ -56,8 +56,12 @@ export function App() {
                   <Route path="/chat" element={<ChatPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />
-                  <Route path="/time" element={<TimePage />} />
+                  <Route
+                    path="/time"
+                    element={<Navigate to="/profile?view=tiempo" replace />}
+                  />
                   <Route path="/config" element={<ConfigPage />} />
+                  <Route path="/profile" element={<ProfilePage />} />
                 </Route>
               </Routes>
             </AuthProvider>

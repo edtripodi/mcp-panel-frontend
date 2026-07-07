@@ -1276,3 +1276,38 @@ export interface WorktreeOpResponse {
 
 /** Label reservado del worktree que corre el sandbox (no se puede borrar). */
 export const CANONICAL_WORKTREE_LABEL = "canonical";
+
+// ---- Registry tokens (fe_registry_push) -----------------------------
+//
+// Credenciales long-lived del docker login contra `registry.indetec.com.ar`.
+// Endpoints REST bajo `/api/management/registry/token[/{id}]` (workflow
+// `fe_registry_push`). El token plano SOLO viene en la respuesta del POST;
+// los GET listan metadata sin el secreto.
+
+/** Item que devuelve `GET /api/management/registry/token` (shape verificado
+ *  runtime: `{items: RegistryToken[]}`). Sin doc formal en el catálogo —
+ *  inferido del container doc (`registry_auth.py`: mint/list/revoke sobre la
+ *  tabla `registry_token`). */
+export interface RegistryToken {
+  id: number;
+  label: string | null;
+  revoked: boolean;
+  /** ISO-8601 UTC. */
+  created_at: string;
+  /** ISO-8601 UTC. Null si el token nunca se usó. */
+  last_used_at: string | null;
+}
+
+/** Response de `POST /api/management/registry/token`. El `token` plano se
+ *  devuelve UNA sola vez (ver workflow doc + gotchas del endpoint 2580). */
+export interface RegistryTokenMintResponse {
+  /** Secreto plano — sólo en esta respuesta. Guardar y usar como password
+   *  del `docker login`. */
+  token: string;
+  label: string | null;
+  /** Línea copy-paste sugerida por el BE. */
+  usage?: string;
+  /** Id del row nuevo, si el BE lo emite (necesario para poder revocarlo
+   *  después). Opcional porque hoy la doc del endpoint no lo lista. */
+  id?: number;
+}
