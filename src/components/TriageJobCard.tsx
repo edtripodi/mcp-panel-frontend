@@ -1,11 +1,17 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Maximize2 } from "lucide-react";
+import { Tooltip } from "@heroui/tooltip";
+import { AlertTriangle, Clock, Maximize2 } from "lucide-react";
 import {
+  planStatusLabel,
   triageClassificationColor, triageClassificationLabel,
   triageJobStatusColor, triageJobStatusLabel,
 } from "../api/labels";
 import type { TriageJob } from "../api/types";
+import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
+import {
+  durationSeconds, formatShortDuration,
+} from "../pages/Pipeline/utils/jobTiming";
 import { FeatureRefChip } from "./FeatureRefChip";
 
 export interface TriageJobCardProps {
@@ -17,7 +23,8 @@ export interface TriageJobCardProps {
 }
 
 /** Card de una corrida del clasificador de intención (triage). Muestra la
- *  clasificación resultante + un extracto del razonamiento. */
+ *  clasificación resultante + un extracto del razonamiento + trazabilidad
+ *  de fechas y estado del plan de origen. */
 export function TriageJobCard({
   job, onOpenDetail, showServiceSlug = false,
 }: TriageJobCardProps) {
@@ -25,6 +32,9 @@ export function TriageJobCard({
   // Un triage clasificado como algo distinto de `bug` fue ruteado al pipeline
   // de features → su plan es (o pasa a ser) un feature_request.
   const featureRoute = !!job.classification && job.classification !== "bug";
+  const runSeconds = durationSeconds(job.picked_at, job.finished_at);
+  const showAttempts = typeof job.attempts === "number" && job.attempts > 1;
+  const lastError = job.last_error?.trim();
 
   return (
     <li className="border border-default-200 rounded-md p-3 space-y-2 hover:border-default-300 transition-colors">
@@ -45,6 +55,11 @@ export function TriageJobCard({
             color={triageClassificationColor(job.classification)}
           >
             {triageClassificationLabel(job.classification)}
+          </Chip>
+        )}
+        {job.plan_status && (
+          <Chip size="sm" variant="flat" color="default">
+            Plan: {planStatusLabel(job.plan_status)}
           </Chip>
         )}
         {showServiceSlug && job.service_slug && (
@@ -79,6 +94,37 @@ export function TriageJobCard({
               : "Clasificación en curso"}
           </p>
         )}
+
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-500">
+        {job.requested_at && (
+          <Tooltip content={`Encolado: ${job.requested_at}`}>
+            <span className="flex items-center gap-1">
+              <Clock size={12} className="text-default-400" />
+              Encolado {formatDateTime(job.requested_at)}
+            </span>
+          </Tooltip>
+        )}
+        {job.finished_at && (
+          <Tooltip content={`Terminó: ${job.finished_at}`}>
+            <span>Terminó {formatDateTime(job.finished_at)}</span>
+          </Tooltip>
+        )}
+        {runSeconds != null && (
+          <span>Duración {formatShortDuration(runSeconds)}</span>
+        )}
+        {showAttempts && (
+          <span>{job.attempts} intentos</span>
+        )}
+      </div>
+
+      {lastError && (
+        <div className="flex items-start gap-1.5 text-xs text-danger-600 bg-danger-50 border border-danger-200 rounded-md p-2">
+          <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
+          <span className="line-clamp-2 font-mono break-all">
+            {lastError}
+          </span>
+        </div>
+      )}
     </li>
   );
 }

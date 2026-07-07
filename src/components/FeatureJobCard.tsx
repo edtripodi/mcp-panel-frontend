@@ -1,9 +1,17 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { GitBranch, GitCommitHorizontal, HelpCircle, Maximize2 } from "lucide-react";
 import { Tooltip } from "@heroui/tooltip";
+import {
+  AlertTriangle, Clock, GitBranch, GitCommitHorizontal, HelpCircle,
+  Maximize2, MessageCircle,
+} from "lucide-react";
 import { featureJobStatusColor, featureJobStatusLabel } from "../api/labels";
 import type { FeatureJob } from "../api/types";
+import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
+import {
+  durationSeconds, formatShortDuration,
+} from "../pages/Pipeline/utils/jobTiming";
+import { latestVerdicts } from "../pages/Pipeline/utils/featureVerdicts";
 import { FeatureRefChip } from "./FeatureRefChip";
 import { VerdictChip } from "./VerdictChip";
 
@@ -13,13 +21,18 @@ export interface FeatureJobCardProps {
   showServiceSlug?: boolean;
 }
 
-/** Card de una corrida del executor (Fase C). Chips de status + verdicts
- *  V1/V2/V3 cuando existen + branch/commit del intento. */
+/** Card de una corrida del executor (Fase C). Chips de status + veredictos
+ *  del último round por validator + branch/commit/design ref + trazabilidad
+ *  de fechas y errores del worker. */
 export function FeatureJobCard({
   job, onOpenDetail, showServiceSlug = false,
 }: FeatureJobCardProps) {
-  const shortSha = job.commit_sha ? job.commit_sha.slice(0, 7) : null;
-  const v = job.verdicts;
+  const shortSha = job.result_commit ? job.result_commit.slice(0, 7) : null;
+  const verdicts = latestVerdicts(job.verdicts);
+  const runSeconds = durationSeconds(job.requested_at, job.finished_at);
+  const lastError = job.last_error?.trim();
+  const showFeedback = typeof job.feedback_count === "number"
+    && job.feedback_count > 0;
 
   return (
     <li className="border border-default-200 rounded-md p-3 space-y-2 hover:border-default-300 transition-colors">
@@ -38,6 +51,13 @@ export function FeatureJobCard({
           >
             Preguntas abiertas
           </Chip>
+        )}
+        {typeof job.design_job_id === "number" && (
+          <Tooltip content={`Diseño de origen: design_job #${job.design_job_id}`}>
+            <Chip size="sm" variant="flat" color="secondary">
+              design #{job.design_job_id}
+            </Chip>
+          </Tooltip>
         )}
         {showServiceSlug && job.service_slug && (
           <Chip size="sm" variant="flat" color="default">
@@ -61,33 +81,68 @@ export function FeatureJobCard({
         <p className="text-sm text-foreground font-medium">{job.plan_title}</p>
       )}
 
-      {v && (v.diff || v.e2e || v.security) && (
+      {verdicts.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {v.diff && <VerdictChip dimension="diff" verdict={v.diff} />}
-          {v.e2e && <VerdictChip dimension="e2e" verdict={v.e2e} />}
-          {v.security && <VerdictChip dimension="security" verdict={v.security} />}
+          {verdicts.map((v) => (
+            <VerdictChip
+              key={v.validator_key}
+              validatorKey={v.validator_key}
+              state={v.state}
+              detail={v.detail}
+              round={v.round}
+            />
+          ))}
         </div>
       )}
 
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-default-600">
-        <span className="text-default-500">
-          {job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}
-        </span>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-500">
+        <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
+        {showFeedback && (
+          <span className="flex items-center gap-1">
+            <MessageCircle size={12} className="text-default-400" />
+            {job.feedback_count} feedback{job.feedback_count === 1 ? "" : "s"}
+          </span>
+        )}
         {job.branch && (
           <span className="flex items-center gap-1">
             <GitBranch size={12} className="text-default-400" />
-            <code>{job.branch}</code>
+            <code className="text-default-600">{job.branch}</code>
           </span>
         )}
         {shortSha && (
-          <Tooltip content={job.commit_sha ?? ""}>
+          <Tooltip content={job.result_commit ?? ""}>
             <span className="flex items-center gap-1">
               <GitCommitHorizontal size={12} className="text-default-400" />
-              <code>{shortSha}</code>
+              <code className="text-default-600">{shortSha}</code>
             </span>
           </Tooltip>
         )}
+        {job.requested_at && (
+          <Tooltip content={`Encolado: ${job.requested_at}`}>
+            <span className="flex items-center gap-1">
+              <Clock size={12} className="text-default-400" />
+              Encolado {formatDateTime(job.requested_at)}
+            </span>
+          </Tooltip>
+        )}
+        {job.finished_at && (
+          <Tooltip content={`Terminó: ${job.finished_at}`}>
+            <span>Terminó {formatDateTime(job.finished_at)}</span>
+          </Tooltip>
+        )}
+        {runSeconds != null && (
+          <span>Duración {formatShortDuration(runSeconds)}</span>
+        )}
       </div>
+
+      {lastError && (
+        <div className="flex items-start gap-1.5 text-xs text-danger-600 bg-danger-50 border border-danger-200 rounded-md p-2">
+          <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
+          <span className="line-clamp-2 font-mono break-all">
+            {lastError}
+          </span>
+        </div>
+      )}
     </li>
   );
 }

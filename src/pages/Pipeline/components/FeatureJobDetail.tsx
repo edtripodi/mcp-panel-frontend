@@ -4,11 +4,13 @@ import { Spinner } from "@heroui/spinner";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import {
-  GitBranch, GitCommitHorizontal, GitMerge, MessageSquare, RotateCw,
+  AlertTriangle, Clock, GitBranch, GitCommitHorizontal, GitMerge,
+  MessageCircle, MessageSquare, RotateCw,
 } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import {
-  featureJobStatusColor, featureJobStatusLabel, featureVerdictLabel,
+  featureJobStatusColor, featureJobStatusLabel, featureVerdictKeyLabel,
+  featureVerdictLabel,
 } from "../../../api/labels";
 import type { FeatureJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
@@ -18,22 +20,37 @@ import { MarkdownView } from "../../../components/MarkdownView";
 import { VerdictChip } from "../../../components/VerdictChip";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../types/modalView";
+import { formatDateTime } from "../../Plans/utils/formatDateTime";
+import { latestVerdicts } from "../utils/featureVerdicts";
+import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
 import { PipelineTraceability } from "./PipelineTraceability";
 
 function buildCopyText(job: FeatureJob): string {
-  const v = job.verdicts;
-  const verdictLine = v && (v.diff || v.e2e || v.security)
-    ? `Veredictos: diff=${featureVerdictLabel(v.diff)} · e2e=${featureVerdictLabel(v.e2e)} · seguridad=${featureVerdictLabel(v.security)}`
+  const verdicts = latestVerdicts(job.verdicts);
+  const verdictLine = verdicts.length > 0
+    ? "Veredictos: " + verdicts
+      .map((v) =>
+        `${featureVerdictKeyLabel(v.validator_key)}=${featureVerdictLabel(v.state)}`)
+      .join(" · ")
     : null;
+  const runSeconds = durationSeconds(job.requested_at, job.finished_at);
   return [
     `# Feature · job #${job.id}`,
     `FR de origen: #${job.plan_id}`,
     `Service: ${job.service_slug ?? "—"}`,
     `Status: ${featureJobStatusLabel(job.status)}`,
     `Rondas: ${job.rounds}`,
+    typeof job.design_job_id === "number"
+      ? `Diseño de origen: design_job #${job.design_job_id}` : null,
     job.branch ? `Branch: ${job.branch}` : null,
-    job.commit_sha ? `Commit: ${job.commit_sha}` : null,
+    job.result_commit ? `Commit: ${job.result_commit}` : null,
+    job.requested_at ? `Encolado: ${job.requested_at}` : null,
+    job.finished_at ? `Terminó: ${job.finished_at}` : null,
+    runSeconds != null ? `Duración: ${formatShortDuration(runSeconds)}` : null,
+    typeof job.feedback_count === "number" && job.feedback_count > 0
+      ? `Feedback recibido: ${job.feedback_count}` : null,
     verdictLine,
+    job.last_error?.trim() ? `\n## Último error\n${job.last_error.trim()}` : null,
     job.questions_md?.trim()
       ? `\n## Preguntas del executor\n${job.questions_md.trim()}`
       : null,
@@ -62,8 +79,12 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
   });
   const job: FeatureJob | undefined = data ? { ...lite, ...data } : undefined;
 
-  const v = job?.verdicts;
-  const shortSha = job?.commit_sha ? job.commit_sha.slice(0, 12) : null;
+  const verdicts = latestVerdicts(job?.verdicts);
+  const shortSha = job?.result_commit ? job.result_commit.slice(0, 12) : null;
+  const runSeconds = durationSeconds(job?.requested_at, job?.finished_at);
+  const lastError = job?.last_error?.trim();
+  const showFeedback = typeof job?.feedback_count === "number"
+    && job.feedback_count > 0;
 
   // Gate de las decisiones (nota 387): staff backend del slug o admin. Proxy
   // staff-signal `create_plan` sobre el service; el server revalida igual.
@@ -102,6 +123,44 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
             <FeatureRefChip planId={job.plan_id} />
             {job.service_slug ? <code>{job.service_slug}</code> : null}
             <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
+            {typeof job.design_job_id === "number" && (
+              <Tooltip content={`Diseño de origen: design_job #${job.design_job_id}`}>
+                <Chip size="sm" variant="flat" color="secondary">
+                  design #{job.design_job_id}
+                </Chip>
+              </Tooltip>
+            )}
+            {showFeedback && (
+              <span className="flex items-center gap-1">
+                <MessageCircle size={12} className="text-default-400" />
+                {job.feedback_count} feedback{job.feedback_count === 1 ? "" : "s"}
+              </span>
+            )}
+            {job.awaiting_kind && (
+              <Chip size="sm" variant="flat" color="warning">
+                Esperando {job.awaiting_kind}
+              </Chip>
+            )}
+          </div>
+        )}
+        {job && (job.requested_at || job.finished_at || runSeconds != null) && (
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-500">
+            {job.requested_at && (
+              <Tooltip content={`Encolado: ${job.requested_at}`}>
+                <span className="flex items-center gap-1">
+                  <Clock size={12} className="text-default-400" />
+                  Encolado {formatDateTime(job.requested_at)}
+                </span>
+              </Tooltip>
+            )}
+            {job.finished_at && (
+              <Tooltip content={`Terminó: ${job.finished_at}`}>
+                <span>Terminó {formatDateTime(job.finished_at)}</span>
+              </Tooltip>
+            )}
+            {runSeconds != null && (
+              <span>Duración {formatShortDuration(runSeconds)}</span>
+            )}
           </div>
         )}
       </header>
@@ -118,13 +177,17 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
               <p className="text-xs font-semibold text-default-500 uppercase">
                 Veredictos de verificación
               </p>
-              {v && (v.diff || v.e2e || v.security) ? (
+              {verdicts.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {v.diff && <VerdictChip dimension="diff" verdict={v.diff} />}
-                  {v.e2e && <VerdictChip dimension="e2e" verdict={v.e2e} />}
-                  {v.security && (
-                    <VerdictChip dimension="security" verdict={v.security} />
-                  )}
+                  {verdicts.map((v) => (
+                    <VerdictChip
+                      key={v.validator_key}
+                      validatorKey={v.validator_key}
+                      state={v.state}
+                      detail={v.detail}
+                      round={v.round}
+                    />
+                  ))}
                 </div>
               ) : (
                 <p className="text-sm text-default-400 italic">
@@ -142,13 +205,24 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
                   </span>
                 )}
                 {shortSha && (
-                  <Tooltip content={job.commit_sha ?? ""}>
+                  <Tooltip content={job.result_commit ?? ""}>
                     <span className="flex items-center gap-1">
                       <GitCommitHorizontal size={12} className="text-default-400" />
                       <code>{shortSha}</code>
                     </span>
                   </Tooltip>
                 )}
+              </section>
+            )}
+
+            {lastError && (
+              <section className="bg-danger-50 border border-danger-200 rounded-md p-3 space-y-1">
+                <p className="text-xs font-semibold text-danger-700 uppercase flex items-center gap-1">
+                  <AlertTriangle size={12} /> Último error del worker
+                </p>
+                <p className="text-xs text-danger-700 font-mono whitespace-pre-wrap break-all">
+                  {lastError}
+                </p>
               </section>
             )}
 

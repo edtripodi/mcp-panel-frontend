@@ -3,7 +3,7 @@ import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, MessageSquare } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, MessageSquare } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import { designJobStatusColor, designJobStatusLabel } from "../../../api/labels";
 import type { DesignJob } from "../../../api/types";
@@ -13,15 +13,22 @@ import { FeatureRefChip } from "../../../components/FeatureRefChip";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../types/modalView";
+import { formatDateTime } from "../../Plans/utils/formatDateTime";
+import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
 import { PipelineTraceability } from "./PipelineTraceability";
 
 function buildCopyText(job: DesignJob): string {
+  const runSeconds = durationSeconds(job.requested_at, job.finished_at);
   return [
     `# Diseño · job #${job.id}`,
     `FR de origen: #${job.plan_id}`,
     `Service: ${job.service_slug ?? "—"}`,
     `Status: ${designJobStatusLabel(job.status)}`,
     `Rondas: ${job.rounds}`,
+    job.requested_at ? `Encolado: ${job.requested_at}` : null,
+    job.finished_at ? `Terminó: ${job.finished_at}` : null,
+    runSeconds != null ? `Duración: ${formatShortDuration(runSeconds)}` : null,
+    job.last_error?.trim() ? `\n## Último error\n${job.last_error.trim()}` : null,
     job.questions_md?.trim()
       ? `\n## Preguntas del designer\n${job.questions_md.trim()}`
       : null,
@@ -94,6 +101,29 @@ export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetail
             <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
           </div>
         )}
+        {job && (job.requested_at || job.finished_at) && (
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-500">
+            {job.requested_at && (
+              <Tooltip content={`Encolado: ${job.requested_at}`}>
+                <span className="flex items-center gap-1">
+                  <Clock size={12} className="text-default-400" />
+                  Encolado {formatDateTime(job.requested_at)}
+                </span>
+              </Tooltip>
+            )}
+            {job.finished_at && (
+              <Tooltip content={`Terminó: ${job.finished_at}`}>
+                <span>Terminó {formatDateTime(job.finished_at)}</span>
+              </Tooltip>
+            )}
+            {(() => {
+              const secs = durationSeconds(job.requested_at, job.finished_at);
+              return secs != null
+                ? <span>Duración {formatShortDuration(secs)}</span>
+                : null;
+            })()}
+          </div>
+        )}
       </header>
 
       <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
@@ -104,6 +134,16 @@ export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetail
         ) : (
           <>
             <PipelineTraceability planId={job.plan_id} />
+            {job.last_error?.trim() && (
+              <section className="bg-danger-50 border border-danger-200 rounded-md p-3 space-y-1">
+                <p className="text-xs font-semibold text-danger-700 uppercase flex items-center gap-1">
+                  <AlertTriangle size={12} /> Último error del worker
+                </p>
+                <p className="text-xs text-danger-700 font-mono whitespace-pre-wrap break-all">
+                  {job.last_error}
+                </p>
+              </section>
+            )}
             {job.questions_md?.trim() && (
               <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-2">
                 <p className="text-xs font-semibold text-warning-700 uppercase">

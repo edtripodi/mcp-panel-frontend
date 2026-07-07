@@ -618,13 +618,21 @@ export interface TriageJob {
   id: number;
   plan_id: number;
   plan_title?: string | null;
+  /** Estado actual del plan de origen (`open`, `done`, `answered`, …). */
+  plan_status?: PlanStatus | string | null;
   service_slug?: string | null;
   status: TriageJobStatus;
   /** Sólo poblada cuando `status='done'`. */
   classification: TriageClassification | null;
   classification_detail?: string | null;
-  /** Presente en el detalle (`/triage_jobs/{id}`). */
   attempts?: number;
+  last_error?: string | null;
+  /** ISO-8601 UTC. Cuando la corrida se encoló. */
+  requested_at?: string | null;
+  /** ISO-8601 UTC. Cuando el worker la tomó (`status→running`). */
+  picked_at?: string | null;
+  /** ISO-8601 UTC. Cuando terminó (`status→done|failed`). */
+  finished_at?: string | null;
 }
 
 export interface TriageJobsListResponse {
@@ -653,6 +661,11 @@ export interface DesignJob {
   /** Diseño producido cuando `has_design` (sólo detalle). */
   design_md?: string | null;
   last_error?: string | null;
+  /** ISO-8601 UTC. Cuando la corrida se encoló. */
+  requested_at?: string | null;
+  /** ISO-8601 UTC. Cuando terminó (`status→ready|failed`) o `null` si sigue
+   *  en `awaiting_answers` / `running`. */
+  finished_at?: string | null;
 }
 
 export interface DesignJobsListResponse {
@@ -686,18 +699,27 @@ export type FeatureJobStatus =
   | "queued" | "running" | "awaiting_answers" | "verifying"
   | "ready_review" | "need_human" | "merged" | "failed" | string;
 
-/** Veredictos estructurados del executor: V1 diff/merge, V2 E2E, V3
- *  seguridad. Cada uno `pass`/`fail`/`review`/… (permisivo). */
+/** Estado de un veredicto del executor. `pass`/`fail`/`review`/… (permisivo). */
 export type FeatureVerdict = "pass" | "fail" | "review" | string;
 
-export interface FeatureVerdicts {
-  diff?: FeatureVerdict | null;
-  e2e?: FeatureVerdict | null;
-  security?: FeatureVerdict | null;
+/** Entrada del array `verdicts` del feature_job: un veredicto por
+ *  validator ejecutado en una ronda. Los `validator_key` esperados incluyen
+ *  `blast_radius`, `e2e`, `security`, `diff`, entre otros. */
+export interface FeatureVerdictEntry {
+  round: number;
+  validator_key: string;
+  state: FeatureVerdict;
+  detail?: string | null;
+  /** Reporte crudo del validator (structure libre). */
+  report?: Record<string, unknown> | null;
 }
 
-/** Item de `GET /api/management/feature_jobs`. El detalle
- *  (`/feature_jobs/{id}`) suma `verdicts` / `branch` / `commit_sha`. */
+/** Kind de la pregunta pendiente del feature_job cuando `awaiting_answers`.
+ *  `executor` = el bot se trabó y necesita decisión humana antes de retomar. */
+export type FeatureJobAwaitingKind = "executor" | string;
+
+/** Item de `GET /api/management/feature_jobs`. Los campos "sólo detalle"
+ *  aparecen en `/feature_jobs/{id}`. */
 export interface FeatureJob {
   id: number;
   plan_id: number;
@@ -706,12 +728,25 @@ export interface FeatureJob {
   rounds: number;
   has_questions: boolean;
   plan_title?: string | null;
-  /** Sólo detalle. */
-  verdicts?: FeatureVerdicts | null;
+  /** Cantidad de vueltas de feedback humano recibidas. */
+  feedback_count?: number;
   branch?: string | null;
-  commit_sha?: string | null;
+  /** SHA del commit del intento actual (branch `auto-feature/<plan_id>`). */
+  result_commit?: string | null;
+  /** DesignJob que originó este feature_job. */
+  design_job_id?: number | null;
+  /** ISO-8601 UTC. Cuando la corrida se encoló. */
+  requested_at?: string | null;
+  /** ISO-8601 UTC. Cuando terminó (`merged`/`failed`) o `null` si sigue en
+   *  ejecución / esperando respuesta. */
+  finished_at?: string | null;
+  last_error?: string | null;
   /** Preguntas abiertas del ping-pong (sólo detalle). */
   questions_md?: string | null;
+  /** Kind de la pregunta pendiente cuando `status='awaiting_answers'`. */
+  awaiting_kind?: FeatureJobAwaitingKind | null;
+  /** Array de veredictos (uno por validator por ronda). Sólo detalle. */
+  verdicts?: FeatureVerdictEntry[] | null;
 }
 
 export interface FeatureJobsListResponse {

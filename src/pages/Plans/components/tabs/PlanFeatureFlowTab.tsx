@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { mcp } from "../../../../api/managementClient";
 import {
   designJobStatusColor, designJobStatusLabel,
-  featureJobStatusColor, featureJobStatusLabel,
+  featureJobStatusColor, featureJobStatusLabel, featureVerdictKeyLabel,
+  featureVerdictLabel,
   planEventKindLabel, triageClassificationColor, triageClassificationLabel,
 } from "../../../../api/labels";
 import type { FeatureFlow } from "../../../../api/types";
@@ -13,6 +14,7 @@ import { CopyButton } from "../../../../components/CopyButton";
 import { FeatureRefChip } from "../../../../components/FeatureRefChip";
 import { PlanEventPayload } from "../../../../components/PlanEventPayload";
 import { VerdictChip } from "../../../../components/VerdictChip";
+import { latestVerdicts } from "../../../Pipeline/utils/featureVerdicts";
 import { formatDateTime } from "../../utils/formatDateTime";
 
 export interface PlanFeatureFlowTabProps {
@@ -41,10 +43,14 @@ function buildCopyText(flow: FeatureFlow): string {
 
   lines.push("\n## 3 · Implementación");
   if (flow.feature_job) {
-    const v = flow.feature_job.verdicts;
+    const verdicts = latestVerdicts(flow.feature_job.verdicts);
     lines.push(`Feature job #${flow.feature_job.id} · status ${flow.feature_job.status}`);
-    if (v && (v.diff || v.e2e || v.security)) {
-      lines.push(`Veredictos: diff=${v.diff ?? "—"} · e2e=${v.e2e ?? "—"} · seguridad=${v.security ?? "—"}`);
+    if (verdicts.length > 0) {
+      const verdictLine = verdicts
+        .map((v) =>
+          `${featureVerdictKeyLabel(v.validator_key)}=${featureVerdictLabel(v.state)}`)
+        .join(" · ");
+      lines.push(`Veredictos: ${verdictLine}`);
     }
   } else {
     lines.push("(sin implementación aún)");
@@ -77,7 +83,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
   const design = flow.design_job;
   const feature = flow.feature_job;
   const events = (flow.events ?? []).filter(Boolean);
-  const v = feature?.verdicts;
+  const verdicts = latestVerdicts(feature?.verdicts);
 
   return (
     <div className="space-y-5">
@@ -178,13 +184,17 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
                 {featureJobStatusLabel(feature.status)}
               </Chip>
             </div>
-            {v && (v.diff || v.e2e || v.security) && (
+            {verdicts.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {v.diff && <VerdictChip dimension="diff" verdict={v.diff} />}
-                {v.e2e && <VerdictChip dimension="e2e" verdict={v.e2e} />}
-                {v.security && (
-                  <VerdictChip dimension="security" verdict={v.security} />
-                )}
+                {verdicts.map((v) => (
+                  <VerdictChip
+                    key={v.validator_key}
+                    validatorKey={v.validator_key}
+                    state={v.state}
+                    detail={v.detail}
+                    round={v.round}
+                  />
+                ))}
               </div>
             )}
           </div>

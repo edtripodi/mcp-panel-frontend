@@ -471,12 +471,27 @@ export function featureVerdictColor(v: FeatureVerdict | string | null | undefine
   return "default";
 }
 
-/** Etiqueta corta de cada dimensión de veredicto para el chip. */
-export const FEATURE_VERDICT_DIMENSION_LABELS: Record<"diff" | "e2e" | "security", string> = {
+/** Etiqueta corta por `validator_key` del executor. Permisivo: si el
+ *  validator no está mapeado, cae a un title-case defensivo del slug (para
+ *  no perder validators nuevos que sume el bot). */
+export const FEATURE_VERDICT_KEY_LABELS: Record<string, string> = {
   diff: "Diff",
   e2e: "E2E",
   security: "Seguridad",
+  blast_radius: "Blast radius",
+  design_fidelity: "Diseño",
+  merge_conflict: "Conflicto de merge",
 };
+
+export function featureVerdictKeyLabel(key: string): string {
+  const mapped = FEATURE_VERDICT_KEY_LABELS[key];
+  if (mapped) return mapped;
+  return key
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((w) => w[0]?.toUpperCase() + w.slice(1))
+    .join(" ");
+}
 
 // ---- Sandbox mount: priority + event kinds --------------------------
 

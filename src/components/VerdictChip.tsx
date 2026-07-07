@@ -1,25 +1,39 @@
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import {
-  FEATURE_VERDICT_DIMENSION_LABELS, featureVerdictColor, featureVerdictLabel,
+  featureVerdictColor, featureVerdictKeyLabel, featureVerdictLabel,
 } from "../api/labels";
 import type { FeatureVerdict } from "../api/types";
 
 export interface VerdictChipProps {
-  /** Dimensión del veredicto del executor: V1 diff · V2 E2E · V3 seguridad. */
-  dimension: "diff" | "e2e" | "security";
-  verdict: FeatureVerdict | null | undefined;
+  /** Slug del validator del executor (`diff`, `e2e`, `security`,
+   *  `blast_radius`, `design_fidelity`, …). Permisivo con validators nuevos. */
+  validatorKey: string;
+  /** Estado del veredicto (`pass`/`review`/`fail`/…). */
+  state: FeatureVerdict | null | undefined;
+  /** Detalle libre del validator; se muestra en tooltip. */
+  detail?: string | null;
+  /** Ronda en la que se emitió el veredicto (opcional; el 0 no se sufija). */
+  round?: number | null;
 }
 
 /** Chip de un veredicto estructurado del feature-executor. Color por
  *  resultado (pass=success / review=warning / fail=danger). */
-export function VerdictChip({ dimension, verdict }: VerdictChipProps) {
-  const dimLabel = FEATURE_VERDICT_DIMENSION_LABELS[dimension];
-  const verdictLabel = featureVerdictLabel(verdict);
+export function VerdictChip({
+  validatorKey, state, detail, round,
+}: VerdictChipProps) {
+  const label = featureVerdictKeyLabel(validatorKey);
+  const stateLabel = featureVerdictLabel(state);
+  const roundSuffix = typeof round === "number" && round > 0
+    ? ` · r${round}` : "";
+  const tooltipBase = `${label}: ${stateLabel}${roundSuffix}`;
+  const tooltipContent = detail?.trim()
+    ? `${tooltipBase}\n${detail.trim()}`
+    : tooltipBase;
   return (
-    <Tooltip content={`${dimLabel}: ${verdictLabel}`}>
-      <Chip size="sm" variant="flat" color={featureVerdictColor(verdict)}>
-        {dimLabel}: {verdictLabel}
+    <Tooltip content={tooltipContent}>
+      <Chip size="sm" variant="flat" color={featureVerdictColor(state)}>
+        {label}: {stateLabel}
       </Chip>
     </Tooltip>
   );

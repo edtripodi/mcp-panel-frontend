@@ -1,9 +1,12 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
+import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, Clock } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import {
+  planStatusLabel,
   triageClassificationColor, triageClassificationLabel,
   triageJobStatusColor, triageJobStatusLabel,
 } from "../../../api/labels";
@@ -11,6 +14,8 @@ import type { TriageJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../components/CopyButton";
 import { FeatureRefChip } from "../../../components/FeatureRefChip";
+import { formatDateTime } from "../../Plans/utils/formatDateTime";
+import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
 import { PipelineTraceability } from "./PipelineTraceability";
 
 /** Un triage clasificado como algo distinto de `bug` fue ruteado al pipeline
@@ -20,13 +25,20 @@ function isFeatureRoute(job: TriageJob): boolean {
 }
 
 function buildCopyText(job: TriageJob): string {
+  const runSeconds = durationSeconds(job.picked_at, job.finished_at);
   return [
     `# Triage · job #${job.id}`,
     `Plan de origen: #${job.plan_id}`,
+    job.plan_status ? `Estado del plan: ${planStatusLabel(job.plan_status)}` : null,
     `Service: ${job.service_slug ?? "—"}`,
     `Status: ${triageJobStatusLabel(job.status)}`,
     `Clasificación: ${triageClassificationLabel(job.classification)}`,
     typeof job.attempts === "number" ? `Intentos: ${job.attempts}` : null,
+    job.requested_at ? `Encolado: ${job.requested_at}` : null,
+    job.picked_at ? `Tomado por worker: ${job.picked_at}` : null,
+    job.finished_at ? `Terminó: ${job.finished_at}` : null,
+    runSeconds != null ? `Duración: ${formatShortDuration(runSeconds)}` : null,
+    job.last_error?.trim() ? `\n## Último error\n${job.last_error.trim()}` : null,
     "",
     "## Razonamiento",
     job.classification_detail?.trim() || "(sin detalle)",
@@ -96,10 +108,43 @@ export function TriageJobDetail({ lite, onClose }: TriageJobDetailProps) {
                   plan #{job.plan_id}
                 </Chip>
               )}
+            {job.plan_status && (
+              <Chip size="sm" variant="flat" color="default">
+                Plan: {planStatusLabel(job.plan_status)}
+              </Chip>
+            )}
             {job.service_slug && <code>{job.service_slug}</code>}
             {typeof job.attempts === "number" && (
               <span>{job.attempts} intento{job.attempts === 1 ? "" : "s"}</span>
             )}
+          </div>
+        )}
+        {job && (job.requested_at || job.picked_at || job.finished_at) && (
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-500">
+            {job.requested_at && (
+              <Tooltip content={`Encolado: ${job.requested_at}`}>
+                <span className="flex items-center gap-1">
+                  <Clock size={12} className="text-default-400" />
+                  Encolado {formatDateTime(job.requested_at)}
+                </span>
+              </Tooltip>
+            )}
+            {job.picked_at && (
+              <Tooltip content={`Tomado: ${job.picked_at}`}>
+                <span>Tomado {formatDateTime(job.picked_at)}</span>
+              </Tooltip>
+            )}
+            {job.finished_at && (
+              <Tooltip content={`Terminó: ${job.finished_at}`}>
+                <span>Terminó {formatDateTime(job.finished_at)}</span>
+              </Tooltip>
+            )}
+            {(() => {
+              const secs = durationSeconds(job.picked_at, job.finished_at);
+              return secs != null
+                ? <span>Duración {formatShortDuration(secs)}</span>
+                : null;
+            })()}
           </div>
         )}
       </header>
@@ -112,6 +157,16 @@ export function TriageJobDetail({ lite, onClose }: TriageJobDetailProps) {
         ) : (
           <>
             {featureRoute && <PipelineTraceability planId={job.plan_id} />}
+            {job.last_error?.trim() && (
+              <div className="bg-danger-50 border border-danger-200 rounded-md p-3 space-y-1">
+                <p className="text-xs font-semibold text-danger-700 uppercase flex items-center gap-1">
+                  <AlertTriangle size={12} /> Último error del worker
+                </p>
+                <p className="text-xs text-danger-700 font-mono whitespace-pre-wrap break-all">
+                  {job.last_error}
+                </p>
+              </div>
+            )}
             <div className="space-y-2">
               <p className="text-xs font-semibold text-default-500 uppercase">
                 Razonamiento del clasificador

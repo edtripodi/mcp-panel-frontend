@@ -3,11 +3,14 @@ import { Chip } from "@heroui/chip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
 import { mcp } from "../../../../api/managementClient";
-import { featureVerdictColor, featureVerdictLabel } from "../../../../api/labels";
+import {
+  featureVerdictColor, featureVerdictKeyLabel, featureVerdictLabel,
+} from "../../../../api/labels";
 import type {
   FeatureJob, PostFeatureApproveMergeResponse,
 } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { latestVerdicts } from "../../utils/featureVerdicts";
 
 export interface FeatureApproveMergeFormProps {
   job: FeatureJob;
@@ -41,7 +44,7 @@ export function FeatureApproveMergeForm({
     },
   });
 
-  const v = job.verdicts;
+  const verdicts = latestVerdicts(job.verdicts);
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
@@ -66,31 +69,22 @@ export function FeatureApproveMergeForm({
           </p>
         </div>
 
-        {v && (v.diff || v.e2e || v.security) && (
+        {verdicts.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-semibold text-default-500 uppercase">
               Veredictos
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {v.diff && (
-                <Chip size="sm" variant="flat" color={featureVerdictColor(v.diff)}>
-                  Diff: {featureVerdictLabel(v.diff)}
-                </Chip>
-              )}
-              {v.e2e && (
-                <Chip size="sm" variant="flat" color={featureVerdictColor(v.e2e)}>
-                  E2E: {featureVerdictLabel(v.e2e)}
-                </Chip>
-              )}
-              {v.security && (
+              {verdicts.map((v) => (
                 <Chip
+                  key={v.validator_key}
                   size="sm"
                   variant="flat"
-                  color={featureVerdictColor(v.security)}
+                  color={featureVerdictColor(v.state)}
                 >
-                  Seguridad: {featureVerdictLabel(v.security)}
+                  {featureVerdictKeyLabel(v.validator_key)}: {featureVerdictLabel(v.state)}
                 </Chip>
-              )}
+              ))}
             </div>
           </div>
         )}
