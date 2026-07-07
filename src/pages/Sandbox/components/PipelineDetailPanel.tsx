@@ -1,0 +1,66 @@
+import { Workflow } from "lucide-react";
+import type {
+  DesignJob, FeatureJob, TriageJob,
+} from "../../../api/types";
+import { DesignJobDetail } from "../../Pipeline/components/DesignJobDetail";
+import { FeatureJobDetail } from "../../Pipeline/components/FeatureJobDetail";
+import { TriageJobDetail } from "../../Pipeline/components/TriageJobDetail";
+import type { PipelineModalView } from "../../Pipeline/types/modalView";
+
+export type PipelineDetailSelection =
+  | { kind: "triage"; job: TriageJob }
+  | { kind: "design"; job: DesignJob }
+  | { kind: "feature"; job: FeatureJob }
+  | null;
+
+export interface PipelineDetailPanelProps {
+  selection: PipelineDetailSelection;
+  onClose: () => void;
+  onOpenAction: (view: PipelineModalView) => void;
+}
+
+/** Panel derecho del layout master-detail de /sandbox?view=pipeline.
+ *  Renderiza el detail component correspondiente al `kind` seleccionado
+ *  (delegando a los tres detail existentes en `pages/Pipeline/`), o un
+ *  placeholder cuando el user no eligió job. */
+export function PipelineDetailPanel(
+  { selection, onClose, onOpenAction }: PipelineDetailPanelProps,
+) {
+  if (selection == null) {
+    return <EmptyState />;
+  }
+  if (selection.kind === "triage") {
+    return (
+      <TriageJobDetail lite={selection.job} onClose={onClose} />
+    );
+  }
+  if (selection.kind === "design") {
+    return (
+      <DesignJobDetail
+        lite={selection.job}
+        onClose={onClose}
+        onOpenAction={onOpenAction}
+      />
+    );
+  }
+  return (
+    <FeatureJobDetail
+      lite={selection.job}
+      onClose={onClose}
+      onOpenAction={onOpenAction}
+    />
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="flex flex-col items-center justify-center h-full min-h-0 gap-2 p-6 text-center">
+      <Workflow size={40} className="text-default-300" aria-hidden />
+      <p className="text-sm text-foreground">Elegí una corrida para ver el detalle</p>
+      <p className="text-xs text-default-500 max-w-xs">
+        En la barra izquierda cambiás entre Triage / Diseño / Feature. La lista se
+        filtra por los criterios de arriba.
+      </p>
+    </div>
+  );
+}

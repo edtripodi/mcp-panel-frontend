@@ -1,0 +1,346 @@
+import { Spinner } from "@heroui/spinner";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, FileText, GitMerge, Shuffle } from "lucide-react";
+import { useEffect, useMemo } from "react";
+import { mcp } from "../../../api/managementClient";
+import type {
+  DesignJobsListResponse,
+  FeatureJobsListResponse,
+  TriageJobsListResponse,
+} from "../../../api/types";
+import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import type { PipelineTab } from "../../Pipeline/components/PipelineTabsNav";
+import type { PipelineJob } from "./CompactJobCard";
+import { CompactJobCard } from "./CompactJobCard";
+
+const STALE_MS = 60_000;
+const LIMIT = 50;
+
+export interface PipelineJobsSidebarProps {
+  tab: PipelineTab;
+  onChangeTab: (next: PipelineTab) => void;
+  serviceSlug: string;
+  status: string;
+  selectedJobId: number | null;
+  onSelectJob: (job: PipelineJob) => void;
+}
+
+/** Sidebar de /sandbox?view=pipeline: sub-tabs (Triage/Diseño/Feature/
+ *  Actividad) + lista compacta de jobs del tab activo. Cada tab dispara su
+ *  propia query filtrada server-side por `service_slug` y `status`. La tab
+ *  "Actividad" no lista jobs — el consumidor la usa como señal para
+ *  renderizar el timeline full-width y ocultar la lista. */
+export function PipelineJobsSidebar(
+  {
+    tab, onChangeTab, serviceSlug, status,
+    selectedJobId, onSelectJob,
+  }: PipelineJobsSidebarProps,
+) {
+  return (
+    <div className="flex flex-col h-full min-h-0">
+      <PipelineSubTabs value={tab} onChange={onChangeTab} />
+
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        {tab === "triage" && (
+          <TriageList
+            serviceSlug={serviceSlug}
+            status={status}
+            selectedJobId={selectedJobId}
+            onSelectJob={onSelectJob}
+          />
+        )}
+        {tab === "design" && (
+          <DesignList
+            serviceSlug={serviceSlug}
+            status={status}
+            selectedJobId={selectedJobId}
+            onSelectJob={onSelectJob}
+          />
+        )}
+        {tab === "feature" && (
+          <FeatureList
+            serviceSlug={serviceSlug}
+            status={status}
+            selectedJobId={selectedJobId}
+            onSelectJob={onSelectJob}
+          />
+        )}
+        {tab === "activity" && (
+          <p className="text-xs text-default-500 p-3">
+            La actividad se muestra a la derecha (timeline cross-plan).
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface SubTabsProps {
+  value: PipelineTab;
+  onChange: (next: PipelineTab) => void;
+}
+
+function PipelineSubTabs({ value, onChange }: SubTabsProps) {
+  return (
+    <nav
+      role="tablist"
+      aria-label="Etapa del pipeline"
+      className="flex gap-0 border-b border-divider flex-shrink-0"
+    >
+      <SubTabBtn
+        active={value === "triage"}
+        onClick={() => onChange("triage")}
+        icon={<Shuffle size={13} />}
+      >
+        Triage
+      </SubTabBtn>
+      <SubTabBtn
+        active={value === "design"}
+        onClick={() => onChange("design")}
+        icon={<FileText size={13} />}
+      >
+        Diseño
+      </SubTabBtn>
+      <SubTabBtn
+        active={value === "feature"}
+        onClick={() => onChange("feature")}
+        icon={<GitMerge size={13} />}
+      >
+        Feature
+      </SubTabBtn>
+      <SubTabBtn
+        active={value === "activity"}
+        onClick={() => onChange("activity")}
+        icon={<Activity size={13} />}
+      >
+        Actividad
+      </SubTabBtn>
+    </nav>
+  );
+}
+
+function SubTabBtn({
+  active, onClick, icon, children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={
+        "flex-1 min-h-9 px-2 text-xs transition border-b-2 "
+        + "inline-flex items-center justify-center gap-1 "
+        + (active
+          ? "border-primary text-primary font-medium"
+          : "border-transparent text-default-500 hover:text-foreground")
+      }
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+interface ListProps {
+  serviceSlug: string;
+  status: string;
+  selectedJobId: number | null;
+  onSelectJob: (job: PipelineJob) => void;
+}
+
+function TriageList({ serviceSlug, status, selectedJobId, onSelectJob }: ListProps) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: [
+      "getListarTriageJobs", serviceSlug || "any", status || "any", LIMIT,
+    ],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { limit: LIMIT };
+      if (serviceSlug) params.service_slug = serviceSlug;
+      if (status) params.status = status;
+      return (
+        await mcp.get<TriageJobsListResponse>(
+          "/api/management/triage_jobs",
+          { params },
+        )
+      ).data;
+    },
+    staleTime: STALE_MS,
+  });
+
+  const jobs = useMemo(
+    () => (data?.triage_jobs ?? []).filter(Boolean),
+    [data],
+  );
+
+  // Auto-select del primer job cuando no hay selectedJobId, o cuando el
+  // selectedJobId no está en la lista actual (deep-link inválido o cambio
+  // de filtro que sacó el actual).
+  useEffect(() => {
+    if (jobs.length === 0) return;
+    const currentIsVisible = selectedJobId != null
+      && jobs.some((j) => j.id === selectedJobId);
+    if (currentIsVisible) return;
+    if (selectedJobId != null) return; // deep-link inválido: no lo sobreescribimos
+    onSelectJob({ kind: "triage", job: jobs[0] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobs, selectedJobId]);
+
+  if (isLoading) return <Spinner size="sm" />;
+  if (error) return <ApiErrorMessage error={error} />;
+  if (jobs.length === 0) {
+    return (
+      <p className="text-xs text-default-500 p-3">
+        Sin corridas de triage con los filtros actuales.
+      </p>
+    );
+  }
+
+  return (
+    <ul
+      role="listbox"
+      aria-label="Corridas de triage"
+      className="flex flex-col divide-y divide-divider"
+    >
+      {jobs.map((job) => (
+        <li key={job.id}>
+          <CompactJobCard
+            entry={{ kind: "triage", job }}
+            isSelected={selectedJobId === job.id}
+            showServiceSlug={!serviceSlug}
+            onClick={() => onSelectJob({ kind: "triage", job })}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DesignList({ serviceSlug, status, selectedJobId, onSelectJob }: ListProps) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: [
+      "getListarDesignJobs", serviceSlug || "any", status || "any", LIMIT,
+    ],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { limit: LIMIT };
+      if (serviceSlug) params.service_slug = serviceSlug;
+      if (status) params.status = status;
+      return (
+        await mcp.get<DesignJobsListResponse>(
+          "/api/management/design_jobs",
+          { params },
+        )
+      ).data;
+    },
+    staleTime: STALE_MS,
+  });
+
+  const jobs = useMemo(
+    () => (data?.design_jobs ?? []).filter(Boolean),
+    [data],
+  );
+
+  useEffect(() => {
+    if (jobs.length === 0) return;
+    if (selectedJobId != null && jobs.some((j) => j.id === selectedJobId)) return;
+    if (selectedJobId != null) return;
+    onSelectJob({ kind: "design", job: jobs[0] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobs, selectedJobId]);
+
+  if (isLoading) return <Spinner size="sm" />;
+  if (error) return <ApiErrorMessage error={error} />;
+  if (jobs.length === 0) {
+    return (
+      <p className="text-xs text-default-500 p-3">
+        Sin corridas de diseño con los filtros actuales.
+      </p>
+    );
+  }
+
+  return (
+    <ul
+      role="listbox"
+      aria-label="Corridas de diseño"
+      className="flex flex-col divide-y divide-divider"
+    >
+      {jobs.map((job) => (
+        <li key={job.id}>
+          <CompactJobCard
+            entry={{ kind: "design", job }}
+            isSelected={selectedJobId === job.id}
+            showServiceSlug={!serviceSlug}
+            onClick={() => onSelectJob({ kind: "design", job })}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FeatureList({ serviceSlug, status, selectedJobId, onSelectJob }: ListProps) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: [
+      "getListarFeatureJobs", serviceSlug || "any", status || "any", LIMIT,
+    ],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { limit: LIMIT };
+      if (serviceSlug) params.service_slug = serviceSlug;
+      if (status) params.status = status;
+      return (
+        await mcp.get<FeatureJobsListResponse>(
+          "/api/management/feature_jobs",
+          { params },
+        )
+      ).data;
+    },
+    staleTime: STALE_MS,
+  });
+
+  const jobs = useMemo(
+    () => (data?.feature_jobs ?? []).filter(Boolean),
+    [data],
+  );
+
+  useEffect(() => {
+    if (jobs.length === 0) return;
+    if (selectedJobId != null && jobs.some((j) => j.id === selectedJobId)) return;
+    if (selectedJobId != null) return;
+    onSelectJob({ kind: "feature", job: jobs[0] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobs, selectedJobId]);
+
+  if (isLoading) return <Spinner size="sm" />;
+  if (error) return <ApiErrorMessage error={error} />;
+  if (jobs.length === 0) {
+    return (
+      <p className="text-xs text-default-500 p-3">
+        Sin corridas de feature con los filtros actuales.
+      </p>
+    );
+  }
+
+  return (
+    <ul
+      role="listbox"
+      aria-label="Corridas de feature"
+      className="flex flex-col divide-y divide-divider"
+    >
+      {jobs.map((job) => (
+        <li key={job.id}>
+          <CompactJobCard
+            entry={{ kind: "feature", job }}
+            isSelected={selectedJobId === job.id}
+            showServiceSlug={!serviceSlug}
+            onClick={() => onSelectJob({ kind: "feature", job })}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}

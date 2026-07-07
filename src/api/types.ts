@@ -1177,6 +1177,26 @@ export interface MountState {
   worktrees: string[];
 }
 
+/** Row magro del endpoint bulk `GET /api/management/services/mounts`.
+ *  Reemplaza el fan-out de N `GET /mount` en `/sandbox`. Sin `queue[]` ni
+ *  `worktrees[]` completos (para eso, el GET single). */
+export interface MountBulkRow {
+  service_slug: string;
+  /** false → sandbox no inicializado. Cuando false, ignorar el resto. */
+  initialized: boolean;
+  applied_label: string | null;
+  held_by_dev_id: number | null;
+  expires_in_sec: number | null;
+  queue_length: number;
+  worktrees_count: number;
+}
+
+/** Response del bulk. Services filtrados por ACL (los no legibles se
+ *  saltean sin romper el batch). */
+export interface MountsBulkResponse {
+  results: MountBulkRow[];
+}
+
 /** Body de POST /mount. */
 export interface RequestMountBody {
   label: string;
