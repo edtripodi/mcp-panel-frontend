@@ -20,25 +20,15 @@ export interface NoteDetailProps {
 }
 
 export function NoteDetail({ noteId, footerSlot }: NoteDetailProps) {
-  // GET /notes no devuelve un detail endpoint dedicado. Si el id existe en
-  // el listado del caller, lo reutilizamos. Como fallback, refetcheamos la
-  // lista filtrando por status para hidratarlo. Mientras tanto, mostramos
-  // spinner.
+  // GET /notes no expone detail endpoint. Con `?id=<n>` el backend devuelve
+  // array de 0 ó 1 (respeta ACL server-side, ignora `?page=`).
   const { data, isLoading, error } = useQuery({
     queryKey: ["getNoteById", noteId],
     queryFn: async () => {
-      // Sin endpoint específico de detail; el backend solo expone list.
-      // Pedimos open + archived y matcheamos por id.
-      const [openList, archivedList] = await Promise.all([
-        mcp.get<Note[]>("/api/management/notes", {
-          params: { status: "open" },
-        }).then((r) => r.data ?? []),
-        mcp.get<Note[]>("/api/management/notes", {
-          params: { status: "archived" },
-        }).then((r) => r.data ?? []),
-      ]);
-      const all = [...openList, ...archivedList];
-      return all.find((n) => n?.id === noteId) ?? null;
+      const res = await mcp.get<Note[]>("/api/management/notes", {
+        params: { id: noteId },
+      });
+      return (res.data ?? []).find((n) => n?.id === noteId) ?? null;
     },
   });
 
