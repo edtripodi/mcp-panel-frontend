@@ -1211,6 +1211,20 @@ export interface MountLastFlip {
   finished_at: string | null;
 }
 
+/** Detalle enriquecido por worktree. Emitido por el backend cuando el FR
+ *  #1766 mergee (worktrees enriquecidos con ref + head_sha). Cuando esté
+ *  disponible, el consumidor prefiere `worktrees_detail[]` sobre el
+ *  `worktrees: string[]` plano. */
+export interface MountWorktreeDetail {
+  label: string;
+  /** Ref git checked-out (branch/tag/commit-ish, ej. "feat/foo", "main").
+   *  null si el BE no lo puede resolver (worktree detached, ref borrada). */
+  ref?: string | null;
+  /** SHA del HEAD del worktree (hex de 40 chars). null si el BE no lo
+   *  puede resolver. */
+  head_sha?: string | null;
+}
+
 /** Estado del mount de UN service. Response de GET /mount. Shape actual
  *  (2026-07-08): `lease` viene nested y opcionalmente `last_flip` /
  *  `stack_dir` / `link_path`. Los campos `held_by_dev_id` / `expires_in_sec`
@@ -1239,6 +1253,10 @@ export interface MountState {
   queue: MountQueueItem[];
   /** Labels de todos los worktrees existentes en el sandbox. */
   worktrees: string[];
+  /** Detalle enriquecido por worktree — opcional hasta que FR #1766 mergee.
+   *  Cuando llega, incluye el mismo set de labels de `worktrees[]` más
+   *  `ref` y `head_sha` por worktree. */
+  worktrees_detail?: MountWorktreeDetail[];
 }
 
 /** Row magro del endpoint bulk `GET /api/management/services/mounts`.

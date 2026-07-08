@@ -1,19 +1,21 @@
+import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import {
   AlertCircle,
   Bot,
+  ChevronLeft,
+  ChevronRight,
   KeyRound,
-  Layers,
-  MousePointer2,
   Server,
 } from "lucide-react";
-import { Fragment, useMemo } from "react";
+import { Fragment, useCallback, useMemo, useRef } from "react";
 import type { LocalDev } from "../../../api/types";
 import { DevName } from "../../../components/DevName";
 import type { ServiceDetailTab } from "./ServiceDetailTabs";
 import type { ServiceRow } from "./ServiceRow";
 import { formatLeaseTtl } from "../utils/formatLeaseTtl";
+import { LeaseGraph } from "./lease-graph/LeaseGraph";
 
 export interface SandboxEmptyStateProps {
   rows: ServiceRow[];
@@ -99,34 +101,21 @@ export function SandboxEmptyState(
   const uninitializedRows = buckets.uninitialized;
 
   return (
-    <div className="h-full w-full overflow-y-auto">
-      <div className="w-full py-6 px-4 flex flex-col gap-6">
-        <div className="flex flex-col items-center gap-1 text-center">
-          <div className="inline-flex items-center gap-2 text-default-600">
-            <MousePointer2 size={16} />
-            <p className="text-sm font-medium">
-              Elegí un service para ver su detalle.
-            </p>
-          </div>
-          <p className="text-xs text-default-500 max-w-xl">
-            Podés hacerlo desde el sidebar de la izquierda o directamente
-            desde el strip global de abajo — cada bloque es un sandbox.
-          </p>
-        </div>
-
+    <div className="h-full w-full flex flex-col overflow-hidden">
+      <div className="w-full py-3 px-4 flex-1 min-h-0 flex flex-col gap-4 overflow-y-auto">
         {total > 0 && (
           <section
             aria-labelledby="sandbox-strip-title"
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-1"
           >
-            <div className="flex items-baseline justify-between gap-2 flex-wrap">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3
                 id="sandbox-strip-title"
-                className="text-sm font-semibold text-foreground"
+                className="text-[11px] uppercase tracking-wide font-semibold text-default-500"
               >
                 Panorama del catálogo
               </h3>
-              <span className="text-xs text-default-500">
+              <span className="text-[11px] text-default-500">
                 {hasFilters
                   ? `${total} services visibles con el filtro actual`
                   : `${total} sandboxes en total`}
@@ -137,35 +126,12 @@ export function SandboxEmptyState(
               devsById={devsById}
               onSelectSlug={onSelectSlug}
             />
-            <StatusLegend buckets={buckets} />
+            <StatusLegend
+              buckets={buckets}
+              autoFeatureCount={autoFeatureRows.length}
+            />
           </section>
         )}
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Counter
-            icon={<Layers size={16} />}
-            label={hasFilters ? "Visibles" : "Services"}
-            value={total}
-          />
-          <Counter
-            icon={<KeyRound size={16} />}
-            label="Con lease activo"
-            value={leasedRows.length}
-            tone={leasedRows.length > 0 ? "primary" : "default"}
-          />
-          <Counter
-            icon={<Bot size={16} />}
-            label="Auto-feature en curso"
-            value={autoFeatureRows.length}
-            tone={autoFeatureRows.length > 0 ? "warning" : "default"}
-          />
-          <Counter
-            icon={<AlertCircle size={16} />}
-            label="Sin inicializar"
-            value={uninitializedRows.length}
-            tone={uninitializedRows.length > 0 ? "danger" : "default"}
-          />
-        </div>
 
         {autoFeatureRows.length > 0 && (
           <Section
@@ -173,60 +139,60 @@ export function SandboxEmptyState(
             icon={<Bot size={14} />}
             hint="Cada card salta directo a la tab Pipeline del service."
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
-              {autoFeatureRows.map((r) => (
-                <AutoFeatureCard
-                  key={r.service.slug}
-                  row={r}
-                  onOpen={() => onSelectSlug(r.service.slug, "pipeline")}
-                />
-              ))}
-            </div>
+            <AutoFeatureCarousel
+              rows={autoFeatureRows}
+              onOpen={(slug) => onSelectSlug(slug, "pipeline")}
+            />
           </Section>
         )}
 
-        {leasedRows.length > 0 && (
-          <Section
-            title="Sandboxes con lease activo"
-            icon={<KeyRound size={14} />}
-            hint="Coordiná antes de tomar el mount si alguien ya lo tiene."
-          >
-            <ul className="flex flex-col divide-y divide-divider rounded-md border border-divider bg-content1">
-              {leasedRows.map((r) => (
-                <li key={r.service.slug}>
-                  <LeaseRow
-                    row={r}
-                    devsById={devsById}
-                    onOpen={() => onSelectSlug(r.service.slug)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
+        <section className="flex flex-col gap-2 md:flex-1 md:min-h-0">
+          <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
+            <span className="inline-flex items-center gap-1.5 text-foreground">
+              <KeyRound size={14} />
+              <h3 className="text-sm font-semibold">
+                Sandboxes con lease activo
+              </h3>
+            </span>
+            <span className="text-xs text-default-400">
+              — Pasá el mouse sobre un sandbox para explorar sus worktrees; clickeá para abrir el detalle completo.
+            </span>
+          </div>
+          <div className="md:flex-1 md:min-h-0">
+            <LeaseGraph
+              rows={leasedRows}
+              devsById={devsById}
+              onSelectSlug={(slug) => onSelectSlug(slug)}
+            />
+          </div>
+        </section>
 
         {uninitializedRows.length > 0 && (
-          <Section
-            title="Sandboxes sin inicializar"
-            icon={<AlertCircle size={14} />}
-            tone="danger"
-            hint="Requieren un mount inicial para poder correr worktrees."
-          >
-            <ul className="flex flex-wrap gap-1.5">
+          <div className="flex items-center gap-2 flex-wrap rounded-md border border-danger-200 bg-danger-50 px-3 py-1.5">
+            <Tooltip
+              content="Requieren un mount inicial para poder correr worktrees."
+              placement="top"
+              delay={150}
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-danger cursor-help">
+                <AlertCircle size={12} />
+                Sin inicializar ({uninitializedRows.length}):
+              </span>
+            </Tooltip>
+            <div className="flex flex-wrap gap-1">
               {uninitializedRows.map((r) => (
-                <li key={r.service.slug}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectSlug(r.service.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-danger-200 bg-danger-50 hover:bg-danger-100 transition px-2 py-1 text-xs"
-                  >
-                    <Server size={12} className="text-danger" />
-                    <code className="text-danger-700">{r.service.slug}</code>
-                  </button>
-                </li>
+                <button
+                  key={r.service.slug}
+                  type="button"
+                  onClick={() => onSelectSlug(r.service.slug)}
+                  className="inline-flex items-center gap-1 rounded border border-danger-200 bg-content1 hover:bg-danger-100 transition px-1.5 py-0.5 text-[11px]"
+                >
+                  <Server size={10} className="text-danger" />
+                  <code className="text-danger-700">{r.service.slug}</code>
+                </button>
               ))}
-            </ul>
-          </Section>
+            </div>
+          </div>
         )}
 
         {hasFilters && (
@@ -266,7 +232,7 @@ function SandboxStrip(
     <div
       role="list"
       aria-label="Sandboxes del catálogo, agrupados por estado"
-      className="w-full flex h-16 rounded-lg overflow-hidden border border-divider bg-content1"
+      className="w-full flex h-12 rounded-lg overflow-hidden border border-divider bg-content1"
     >
       {sorted.map((row, i) => {
         const status = statusOf(row);
@@ -433,11 +399,14 @@ function TooltipRow(
 
 interface StatusLegendProps {
   buckets: Record<SandboxStatus, ServiceRow[]>;
+  autoFeatureCount: number;
 }
 
-function StatusLegend({ buckets }: StatusLegendProps) {
+/** Doble propósito: legend de colores del strip + counters por status.
+ *  Reemplaza al grid de `Counter` cards para bajar altura vertical. */
+function StatusLegend({ buckets, autoFeatureCount }: StatusLegendProps) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-default-600">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-default-600">
       {STATUS_ORDER.map((s) => (
         <span key={s} className="inline-flex items-center gap-1.5">
           <span
@@ -450,7 +419,9 @@ function StatusLegend({ buckets }: StatusLegendProps) {
       ))}
       <span className="inline-flex items-center gap-1.5">
         <span className="inline-block w-2.5 h-2.5 rounded-sm bg-default-100 ring-2 ring-primary" />
-        <span>Con auto-feature en curso</span>
+        <span>
+          Auto-feature en curso ({autoFeatureCount})
+        </span>
       </span>
     </div>
   );
@@ -482,6 +453,105 @@ function Section({ title, icon, hint, tone = "default", children }: SectionProps
   );
 }
 
+interface AutoFeatureCarouselProps {
+  rows: ServiceRow[];
+  onOpen: (slug: string) => void;
+}
+
+/** Grid cuando <=3 cards; carousel horizontal cuando >3. El carousel usa
+ *  scroll nativo con snap + scrollbar oculta y muestra flechas sutiles
+ *  a los lados que llaman `scrollBy` sobre el ancho de una card. */
+function AutoFeatureCarousel({ rows, onOpen }: AutoFeatureCarouselProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const scrollByCard = useCallback((dir: "left" | "right") => {
+    const container = containerRef.current;
+    if (!container) return;
+    const first = container.firstElementChild;
+    const width = first instanceof HTMLElement
+      ? first.offsetWidth + 8
+      : container.clientWidth / 3;
+    container.scrollBy({
+      left: dir === "left" ? -width : width,
+      behavior: "smooth",
+    });
+  }, []);
+
+  if (rows.length <= 3) {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+        {rows.map((r) => (
+          <AutoFeatureCard
+            key={r.service.slug}
+            row={r}
+            onOpen={() => onOpen(r.service.slug)}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative">
+      <div
+        ref={containerRef}
+        role="list"
+        aria-label={`Auto-features en curso (${rows.length})`}
+        className={
+          "flex overflow-x-auto snap-x snap-mandatory gap-2 " +
+          "scroll-smooth [scrollbar-width:none] " +
+          "[-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        }
+      >
+        {rows.map((r) => (
+          <div
+            key={r.service.slug}
+            role="listitem"
+            className={
+              "flex-none snap-start " +
+              "basis-full md:basis-[calc(50%-4px)] xl:basis-[calc(33.333%-6px)]"
+            }
+          >
+            <AutoFeatureCard
+              row={r}
+              onOpen={() => onOpen(r.service.slug)}
+            />
+          </div>
+        ))}
+      </div>
+
+      <Button
+        isIconOnly
+        size="sm"
+        variant="flat"
+        aria-label="Auto-features anteriores"
+        onPress={() => scrollByCard("left")}
+        className={
+          "absolute left-1 top-1/2 -translate-y-1/2 z-10 " +
+          "min-w-7 w-7 h-7 rounded-full bg-content1/80 backdrop-blur-sm " +
+          "border border-divider shadow-sm opacity-70 hover:opacity-100"
+        }
+      >
+        <ChevronLeft size={14} />
+      </Button>
+      <Button
+        isIconOnly
+        size="sm"
+        variant="flat"
+        aria-label="Auto-features siguientes"
+        onPress={() => scrollByCard("right")}
+        className={
+          "absolute right-1 top-1/2 -translate-y-1/2 z-10 " +
+          "min-w-7 w-7 h-7 rounded-full bg-content1/80 backdrop-blur-sm " +
+          "border border-divider shadow-sm opacity-70 hover:opacity-100"
+        }
+      >
+        <ChevronRight size={14} />
+      </Button>
+    </div>
+  );
+}
+
 interface AutoFeatureCardProps {
   row: ServiceRow;
   onOpen: () => void;
@@ -493,7 +563,7 @@ function AutoFeatureCard({ row, onOpen }: AutoFeatureCardProps) {
     <button
       type="button"
       onClick={onOpen}
-      className="text-left rounded-md border border-divider bg-content1 hover:border-primary hover:bg-primary-50 transition p-3 flex flex-col gap-1"
+      className="w-full h-full text-left rounded-md border border-divider bg-content1 hover:border-primary hover:bg-primary-50 transition p-3 flex flex-col gap-1"
     >
       <div className="flex items-center justify-between gap-2">
         <code className="text-sm font-semibold text-foreground truncate">
@@ -518,64 +588,3 @@ function AutoFeatureCard({ row, onOpen }: AutoFeatureCardProps) {
   );
 }
 
-interface LeaseRowProps {
-  row: ServiceRow;
-  devsById: Map<number, LocalDev>;
-  onOpen: () => void;
-}
-
-function LeaseRow({ row, devsById, onOpen }: LeaseRowProps) {
-  const mount = row.mount!;
-  const applied = mount.applied_label ?? "canonical";
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="w-full text-left px-3 py-2 flex items-center gap-3 hover:bg-default-100 transition"
-    >
-      <div className="min-w-0 flex-1">
-        <code className="text-xs font-semibold text-foreground block truncate">
-          {row.service.slug}
-        </code>
-        <span className="text-xs text-default-500 block truncate">
-          {row.service.name || "Service sin nombre"}
-        </span>
-      </div>
-      <div className="flex items-center gap-2 flex-shrink-0">
-        <DevName devId={mount.held_by_dev_id!} devsById={devsById} />
-        <code className="text-xs text-warning-700 bg-warning-50 rounded px-1.5 py-0.5">
-          {applied}
-        </code>
-      </div>
-    </button>
-  );
-}
-
-interface CounterProps {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  tone?: "default" | "primary" | "warning" | "danger";
-}
-
-function Counter({ icon, label, value, tone = "default" }: CounterProps) {
-  const toneClass =
-    tone === "primary"
-      ? "text-primary"
-      : tone === "warning"
-        ? "text-warning"
-        : tone === "danger"
-          ? "text-danger"
-          : "text-foreground";
-  return (
-    <div className="flex flex-col items-start gap-1 rounded-md border border-divider p-3 bg-content1">
-      <div className="flex items-center gap-1.5 text-default-500 text-xs uppercase tracking-wide">
-        {icon}
-        <span>{label}</span>
-      </div>
-      <span className={"text-2xl font-semibold leading-none " + toneClass}>
-        {value}
-      </span>
-    </div>
-  );
-}
