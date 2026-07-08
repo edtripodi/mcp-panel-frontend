@@ -1,6 +1,15 @@
 import { HeroUIProvider } from "@heroui/system";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { I18nProvider } from "@react-aria/i18n";
+import { SnackbarProvider } from "notistack";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useHref,
+  useNavigate,
+} from "react-router-dom";
 import { LoginProvider } from "@auth/context/LoginProvider";
 import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
@@ -29,48 +38,64 @@ const qc = new QueryClient({
   },
 });
 
+// AppInner corre DENTRO de <BrowserRouter> para que useNavigate + useHref
+// resuelvan. Se lo pasamos a HeroUIProvider (`navigate={navigate}`) —
+// necesario para que Autocomplete/Dropdown/Link de HeroUI usen el router
+// en vez de `window.location`, que reinicia LoginProvider y dispara loops
+// SSO. Mismo patrón que `@core/context/provider.tsx` en MiSoderia.
+function AppInner() {
+  const navigate = useNavigate();
+  return (
+    <HeroUIProvider navigate={navigate} useHref={useHref}>
+      <SnackbarProvider>
+        <I18nProvider locale="es-AR">
+          <ThemeProvider>
+            <RequireAuth>
+              <Routes>
+                <Route element={<Layout />}>
+                  <Route index element={<Navigate to="/devs" replace />} />
+                  <Route path="/devs" element={<DevsPage />} />
+                  <Route path="/teams" element={<TeamsPage />} />
+                  <Route path="/grants" element={<GrantsPage />} />
+                  <Route path="/plans" element={<PlansPage />} />
+                  <Route path="/bugs" element={<BugsPage />} />
+                  <Route
+                    path="/feature-requests"
+                    element={<FeatureRequestsPage />}
+                  />
+                  <Route path="/directives" element={<DirectivesPage />} />
+                  <Route path="/pipeline" element={<PipelinePage />} />
+                  <Route path="/sprints" element={<SprintsPage />} />
+                  <Route path="/notes" element={<NotesPage />} />
+                  <Route path="/catalog" element={<CatalogPage />} />
+                  <Route path="/sandbox" element={<SandboxPage />} />
+                  <Route path="/chat" element={<ChatPage />} />
+                  <Route path="/audit" element={<AuditPage />} />
+                  <Route path="/metrics" element={<MetricsPage />} />
+                  <Route
+                    path="/time"
+                    element={<Navigate to="/profile?view=tiempo" replace />}
+                  />
+                  <Route path="/config" element={<ConfigPage />} />
+                  <Route path="/profile" element={<ProfilePage />} />
+                </Route>
+              </Routes>
+            </RequireAuth>
+          </ThemeProvider>
+        </I18nProvider>
+      </SnackbarProvider>
+    </HeroUIProvider>
+  );
+}
+
 export function App() {
   return (
-    <ThemeProvider>
-      <HeroUIProvider>
-        <QueryClientProvider client={qc}>
-          <BrowserRouter>
-            <LoginProvider>
-              <RequireAuth>
-                <Routes>
-                  <Route element={<Layout />}>
-                    <Route index element={<Navigate to="/devs" replace />} />
-                    <Route path="/devs" element={<DevsPage />} />
-                    <Route path="/teams" element={<TeamsPage />} />
-                    <Route path="/grants" element={<GrantsPage />} />
-                    <Route path="/plans" element={<PlansPage />} />
-                    <Route path="/bugs" element={<BugsPage />} />
-                    <Route
-                      path="/feature-requests"
-                      element={<FeatureRequestsPage />}
-                    />
-                    <Route path="/directives" element={<DirectivesPage />} />
-                    <Route path="/pipeline" element={<PipelinePage />} />
-                    <Route path="/sprints" element={<SprintsPage />} />
-                    <Route path="/notes" element={<NotesPage />} />
-                    <Route path="/catalog" element={<CatalogPage />} />
-                    <Route path="/sandbox" element={<SandboxPage />} />
-                    <Route path="/chat" element={<ChatPage />} />
-                    <Route path="/audit" element={<AuditPage />} />
-                    <Route path="/metrics" element={<MetricsPage />} />
-                    <Route
-                      path="/time"
-                      element={<Navigate to="/profile?view=tiempo" replace />}
-                    />
-                    <Route path="/config" element={<ConfigPage />} />
-                    <Route path="/profile" element={<ProfilePage />} />
-                  </Route>
-                </Routes>
-              </RequireAuth>
-            </LoginProvider>
-          </BrowserRouter>
-        </QueryClientProvider>
-      </HeroUIProvider>
-    </ThemeProvider>
+    <BrowserRouter>
+      <QueryClientProvider client={qc}>
+        <LoginProvider>
+          <AppInner />
+        </LoginProvider>
+      </QueryClientProvider>
+    </BrowserRouter>
   );
 }

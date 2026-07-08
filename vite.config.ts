@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import svgr from "vite-plugin-svgr";
 import path from "node:path";
 
 // El panel se sirve desde nginx en https://mcp-admin.indetec.com.ar/
@@ -30,8 +31,16 @@ export default defineConfig(({ mode }) => {
   const PATH_FRONT_LOGIN =
     env.VITE_PATH_FRONT_LOGIN || "https://sbx-authapp.boxito.com.ar";
   const APP_NAME = env.VITE_APP_NAME || "mcp_admin";
+  // Vars adicionales que el submódulo core / serviceAuth lee via
+  // `process.env.*` en archivos que el panel MCP NO monta (SidebarCore2 usa
+  // SBX; useChatEventsSSE usa PATH_API_TRACKING). Las definimos igual para
+  // que la evaluación estática de Vite no las deje como referencia colgada
+  // (`process is not defined` en runtime) si un día un import indirecto las
+  // alcanza. Default vacío = mismo origin / falsy.
+  const PATH_API_TRACKING = env.VITE_PATH_API_TRACKING ?? "";
+  const SBX = env.VITE_SBX ?? (mode === "development" ? "true" : "false");
   return {
-    plugins: [react()],
+    plugins: [svgr(), react()],
     base: "/",
     resolve: {
       alias: {
@@ -43,6 +52,8 @@ export default defineConfig(({ mode }) => {
       "process.env.PATH_API_AUTH": JSON.stringify(PATH_API_AUTH),
       "process.env.PATH_FRONT_LOGIN": JSON.stringify(PATH_FRONT_LOGIN),
       "process.env.APP_NAME": JSON.stringify(APP_NAME),
+      "process.env.PATH_API_TRACKING": JSON.stringify(PATH_API_TRACKING),
+      "process.env.SBX": JSON.stringify(SBX),
     },
     server: {
       port: 5173,
