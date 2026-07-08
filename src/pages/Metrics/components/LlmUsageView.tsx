@@ -87,10 +87,11 @@ export function LlmUsageView() {
   );
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4">
+    <div className="space-y-3">
+      <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-3">
         <div className="col-span-4 md:col-span-4 xl:col-span-6">
           <StatCard
+            size="compact"
             label="Gasto total"
             value={formatUsd(spendTotal)}
             description={
@@ -117,6 +118,7 @@ export function LlmUsageView() {
         </div>
         <div className="col-span-4 md:col-span-4 xl:col-span-6">
           <StatCard
+            size="compact"
             label="Devs con key"
             value={withKey}
             description={`De ${rows.length} dev(s) habilitado(s).`}
@@ -169,9 +171,9 @@ export function LlmUsageView() {
           No hay devs con virtual-key configurada todavía.
         </p>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           <LlmUsageViewTabs value={mode} onChange={setMode} />
-          {mode === "chart" && <LlmSpendBarChart rows={rows} />}
+          {mode === "chart" && <LlmSpendBarChart rows={rows} topN={10} />}
           {mode === "table" && (
             <div className="space-y-2">
               <div className="flex justify-end">

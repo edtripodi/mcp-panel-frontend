@@ -8,9 +8,12 @@ import { StatCard } from "../../../Metrics/components/StatCard";
 
 export interface WorkloadCardProps {
   devId: number;
+  /** Pasado al `<Card>` interno — útil para wire-up en grids (`h-full`,
+   *  `col-span-*`) sin tener que envolver la card externa. */
+  className?: string;
 }
 
-export function WorkloadCard({ devId }: WorkloadCardProps) {
+export function WorkloadCard({ devId, className }: WorkloadCardProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["getDevMetrics", devId],
     queryFn: async () => (
@@ -19,7 +22,7 @@ export function WorkloadCard({ devId }: WorkloadCardProps) {
   });
 
   return (
-    <Card shadow="sm">
+    <Card shadow="sm" className={className}>
       <CardHeader className="text-sm font-semibold text-foreground">
         Workload (snapshot)
       </CardHeader>

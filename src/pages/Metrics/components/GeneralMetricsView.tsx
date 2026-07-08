@@ -1,5 +1,4 @@
 import { Card, CardBody, CardHeader } from "@heroui/card";
-import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { mcp } from "../../../api/managementClient";
@@ -13,10 +12,10 @@ import { ProgressBar } from "./charts/ProgressBar";
 import { ProgressRing } from "./charts/ProgressRing";
 import { StatCard } from "./StatCard";
 
-/** Vista landing del panel Metrics: workspace personal (assignments,
- *  sprints, teams, services), workload propio y, si el caller es
- *  admin/can_manage, el gasto global del gateway LLM. Para drill-downs
- *  específicos (por dev / por team / detalle LLM) están las otras tabs. */
+/** Vista landing del panel Metrics. Layout apuntado a caber sin scroll
+ *  vertical en desktop (xl): 2 columnas — izq "Mi workspace" + "Sprints
+ *  activos" (top 3, cada row 1 línea); der "Workload" + "Gasto LLM
+ *  global". En mobile/md apila. Cards internos con `StatCard size="compact"`. */
 export function GeneralMetricsView() {
   const { me, workspace: ws, has } = useWorkspace();
 
@@ -50,98 +49,147 @@ export function GeneralMetricsView() {
   const withoutKey = llmRows.length - withKey;
 
   return (
-    <div className="space-y-4">
-      {/* Workspace personal del caller */}
-      <Card shadow="sm">
-        <CardHeader className="text-sm font-semibold text-foreground">
+    <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-3 md:gap-4 xl:gap-4 items-stretch auto-rows-fr">
+      <Card shadow="sm" className="col-span-4 md:col-span-4 xl:col-span-6 h-full">
+        <CardHeader className="text-sm font-semibold text-foreground py-2">
           Mi workspace
         </CardHeader>
-        <CardBody>
-          <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4">
-            <div className="col-span-4 md:col-span-4 xl:col-span-3">
+        <CardBody className="pt-0">
+            <div className="grid grid-cols-2 gap-2">
               <StatCard
+                size="compact"
                 label="Assignments"
                 value={ws.assignments?.plans_count ?? 0}
                 description="Plans abiertos asignados a mí."
               />
-            </div>
-            <div className="col-span-4 md:col-span-4 xl:col-span-3">
               <StatCard
+                size="compact"
                 label="Sprints activos"
                 value={activeSprints.length}
                 description={
                   soonestSprint
-                    ? `Próximo a cerrar: ${soonestSprint.slug}`
-                    : "Sprints donde soy miembro y están en curso."
+                    ? `Próximo: ${soonestSprint.slug}`
+                    : "En curso."
                 }
                 chart={
                   soonestSprint && soonestProgress != null ? (
-                    <div className="flex items-center gap-3">
-                      <ProgressRing
-                        progress={soonestProgress}
-                        color={
-                          soonestProgress > 0.95 ? chartColors.danger
-                          : soonestProgress > 0.8 ? chartColors.warning
-                          : chartColors.primary
-                        }
-                        centerText={`${Math.round(soonestProgress * 100)}%`}
-                        ariaLabel="Progreso del sprint próximo a cerrar"
-                      />
-                      <span className="text-xs text-default-500">
-                        transcurrido
-                      </span>
-                    </div>
+                    <ProgressRing
+                      size={32}
+                      strokeWidth={3}
+                      progress={soonestProgress}
+                      color={
+                        soonestProgress > 0.95 ? chartColors.danger
+                        : soonestProgress > 0.8 ? chartColors.warning
+                        : chartColors.primary
+                      }
+                      centerText={`${Math.round(soonestProgress * 100)}%`}
+                      ariaLabel="Progreso del sprint próximo a cerrar"
+                    />
                   ) : undefined
                 }
               />
-            </div>
-            <div className="col-span-4 md:col-span-4 xl:col-span-3">
               <StatCard
+                size="compact"
                 label="Teams"
                 value={teamsCount}
-                description="Memberships totales."
+                description="Memberships."
               />
-            </div>
-            <div className="col-span-4 md:col-span-4 xl:col-span-3">
               <StatCard
-                label="Services accesibles"
+                size="compact"
+                label="Services"
                 value={servicesCount}
-                description="Backends que puedo leer del catálogo."
+                description="Backends legibles."
               />
+              <div className="col-span-2">
+                <StatCard
+                  size="compact"
+                  label="Scopes con capabilities"
+                  value={capsBuckets}
+                  description="Cantidad de (scope_type, scope_id) resueltos."
+                />
+              </div>
             </div>
-            <div className="col-span-4 md:col-span-8 xl:col-span-12">
-              <StatCard
-                label="Scopes con capabilities"
-                value={capsBuckets}
-                description="Cantidad de (scope_type, scope_id) con caps resueltas."
-              />
-            </div>
-          </div>
-        </CardBody>
-      </Card>
+          </CardBody>
+        </Card>
 
-      {/* Workload propio (mismo card que en Devs) */}
-      <WorkloadCard devId={me.id} />
+      <WorkloadCard
+        devId={me.id}
+        className="col-span-4 md:col-span-4 xl:col-span-6 h-full"
+      />
 
-      {/* LLM global — gating por admin/can_manage para evitar 403 ruidoso */}
+      {activeSprints.length > 0 && (
+        <Card
+          shadow="sm"
+          className="col-span-4 md:col-span-4 xl:col-span-6 h-full"
+        >
+          <CardHeader className="text-sm font-semibold text-foreground py-2">
+            Mis sprints activos
+            {activeSprints.length > 3 && (
+              <span className="ml-2 text-xs font-normal text-default-400">
+                (top 3 de {activeSprints.length})
+              </span>
+            )}
+          </CardHeader>
+          <CardBody className="pt-0 space-y-2">
+            {activeSprints.slice(0, 3).map((s) => {
+              const pct = sprintProgress(s, Date.now());
+              const daysLeft = daysUntil(s.ends_at, Date.now());
+              const color =
+                pct != null && pct > 0.95 ? chartColors.danger
+                : pct != null && pct > 0.8 ? chartColors.warning
+                : chartColors.primary;
+              return (
+                <div key={s.id} className="space-y-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-medium text-foreground truncate">
+                      {s.title ?? s.slug}
+                    </span>
+                    <span className="text-[10px] text-default-500 shrink-0 tabular-nums">
+                      {daysLeft != null
+                        ? daysLeft > 0
+                          ? `${daysLeft}d`
+                          : "hoy"
+                        : ""}
+                    </span>
+                  </div>
+                  {pct != null && (
+                    <ProgressBar
+                      value={Math.round(pct * 100)}
+                      max={100}
+                      color={color}
+                      hint={`${Math.round(pct * 100)}%`}
+                      showRatio={false}
+                      ariaLabel={`Progreso del sprint ${s.slug}`}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </CardBody>
+        </Card>
+      )}
+
       {canSeeGlobalLlm && (
-        <Card shadow="sm">
-          <CardHeader className="text-sm font-semibold text-foreground">
+        <Card
+          shadow="sm"
+          className="col-span-4 md:col-span-4 xl:col-span-6 h-full"
+        >
+          <CardHeader className="text-sm font-semibold text-foreground py-2">
             Gasto LLM global
           </CardHeader>
-          <CardBody>
-            {!llm ? (
-              <Spinner size="sm" label="Cargando uso LLM…" />
-            ) : (
-              <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4">
-                <div className="col-span-4 md:col-span-4 xl:col-span-6">
+          <CardBody className="pt-0">
+              {!llm ? (
+                <Spinner size="sm" label="Cargando uso LLM…" />
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
                   <StatCard
+                    size="compact"
                     label="Gasto total"
                     value={formatUsd(spendTotal)}
                     description={
                       capsSum > 0
-                        ? `De ${formatUsd(capsSum)} en caps declarados.`
-                        : "Suma de spend de todas las virtual-keys (LiteLLM)."
+                        ? `De ${formatUsd(capsSum)}.`
+                        : "Suma spend (LiteLLM)."
                     }
                     chart={
                       capsSum > 0 ? (
@@ -151,25 +199,24 @@ export function GeneralMetricsView() {
                           color={spendPctColor(spendPct)}
                           hint={
                             spendPct != null
-                              ? `${spendPct.toFixed(0)}% del budget`
+                              ? `${spendPct.toFixed(0)}%`
                               : undefined
                           }
-                          ariaLabel="Gasto LLM total vs suma de caps"
+                          ariaLabel="Gasto vs suma de caps"
                         />
                       ) : undefined
                     }
                   />
-                </div>
-                <div className="col-span-4 md:col-span-4 xl:col-span-6">
                   <StatCard
+                    size="compact"
                     label="Devs con key"
                     value={withKey}
-                    description={`De ${llmRows.length} dev(s).`}
+                    description={`De ${llmRows.length}.`}
                     chart={
                       llmRows.length > 0 ? (
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2">
                           <MiniDonut
-                            size={56}
+                            size={40}
                             slices={[
                               {
                                 key: "con",
@@ -184,26 +231,26 @@ export function GeneralMetricsView() {
                                 color: chartColors.subtle,
                               },
                             ]}
-                            ariaLabel="Proporción de devs con virtual-key"
+                            ariaLabel="Proporción con virtual-key"
                           />
-                          <div className="text-xs text-default-500 space-y-0.5">
-                            <div className="flex items-center gap-1.5">
+                          <div className="text-[10px] text-default-500 space-y-0.5">
+                            <div className="flex items-center gap-1">
                               <span
-                                className="inline-block w-2 h-2 rounded-full"
+                                className="inline-block w-1.5 h-1.5 rounded-full"
                                 style={{
                                   backgroundColor: chartColors.primary,
                                 }}
                               />
-                              <span>Con key ({withKey})</span>
+                              <span>{withKey} con</span>
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1">
                               <span
-                                className="inline-block w-2 h-2 rounded-full"
+                                className="inline-block w-1.5 h-1.5 rounded-full"
                                 style={{
                                   backgroundColor: chartColors.subtle,
                                 }}
                               />
-                              <span>Sin key ({withoutKey})</span>
+                              <span>{withoutKey} sin</span>
                             </div>
                           </div>
                         </div>
@@ -211,76 +258,10 @@ export function GeneralMetricsView() {
                     }
                   />
                 </div>
-              </div>
-            )}
-            <p className="text-xs text-default-400 italic mt-2">
-              Drill-down completo en la tab "LLM usage".
-            </p>
-          </CardBody>
-        </Card>
-      )}
-
-      {/* Lista corta de sprints activos del caller */}
-      {activeSprints.length > 0 && (
-        <Card shadow="sm">
-          <CardHeader className="text-sm font-semibold text-foreground">
-            Mis sprints activos
-          </CardHeader>
-          <CardBody className="space-y-2">
-            {activeSprints.slice(0, 5).map((s) => {
-              const pct = sprintProgress(s, Date.now());
-              const daysLeft = daysUntil(s.ends_at, Date.now());
-              const color =
-                pct != null && pct > 0.95 ? chartColors.danger
-                : pct != null && pct > 0.8 ? chartColors.warning
-                : chartColors.primary;
-              return (
-                <div
-                  key={s.id}
-                  className="border border-default-200 rounded-md p-3 space-y-2"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-foreground">
-                      {s.title ?? "Sprint sin título"}
-                    </span>
-                    <code className="text-xs text-default-500">{s.slug}</code>
-                    <Chip size="sm" variant="flat" color="success">
-                      {s.status}
-                    </Chip>
-                  </div>
-                  <p className="text-xs text-default-600">
-                    Scope: <code className="text-xs">
-                      {s.scope_type}:{s.scope_id}
-                    </code>
-                    {" · "}
-                    Owner team: <code className="text-xs">
-                      {s.owner_team_role_slug}
-                    </code>
-                  </p>
-                  {pct != null && (
-                    <ProgressBar
-                      value={Math.round(pct * 100)}
-                      max={100}
-                      color={color}
-                      hint={
-                        daysLeft != null
-                          ? daysLeft > 0
-                            ? `${Math.round(pct * 100)}% · faltan ${daysLeft} día(s)`
-                            : `${Math.round(pct * 100)}% · vence hoy`
-                          : `${Math.round(pct * 100)}%`
-                      }
-                      ariaLabel={`Progreso del sprint ${s.slug}`}
-                      showRatio={false}
-                    />
-                  )}
-                </div>
-              );
-            })}
-            {activeSprints.length > 5 && (
-              <p className="text-xs text-default-400 italic">
-                Mostrando 5 de {activeSprints.length}.
+              )}
+              <p className="text-[10px] text-default-400 italic mt-1">
+                Drill-down en la tab "LLM usage".
               </p>
-            )}
           </CardBody>
         </Card>
       )}

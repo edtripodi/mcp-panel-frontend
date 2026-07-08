@@ -1,8 +1,8 @@
 export type LlmUsageDisplayMode = "chart" | "table";
 
 export const LLM_USAGE_MODE_LABELS: Record<LlmUsageDisplayMode, string> = {
-  chart: "Barras",
-  table: "Tabla",
+  chart: "Top 10",
+  table: "Tabla completa",
 };
 
 export interface LlmUsageViewTabsProps {

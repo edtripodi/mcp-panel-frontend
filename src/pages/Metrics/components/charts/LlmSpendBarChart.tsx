@@ -10,6 +10,9 @@ type LlmUsageRow = LlmUsageGlobal["by_dev"][number];
 
 export interface LlmSpendBarChartProps {
   rows: LlmUsageRow[];
+  /** Top N devs a mostrar (sorted desc por spend). Default 10 — encaja
+   *  en la vista compacta xl sin scroll. Pasar `Infinity` para todos. */
+  topN?: number;
 }
 
 interface ChartRow {
@@ -21,19 +24,21 @@ interface ChartRow {
   hasKey: boolean;
 }
 
-const ROW_HEIGHT = 28;
-const MIN_HEIGHT = 200;
+const ROW_HEIGHT = 20;
+const MIN_HEIGHT = 160;
 
 /** Bar chart horizontal ordenado por spend desc. Cada barra: spend con
  *  color por `spend_pct` (verde/amarillo/rojo). Cuando el dev tiene
  *  `max_budget`, se dibuja una ReferenceLine vertical en ese valor para
  *  que se vea "cuánto le queda de cap". */
-export function LlmSpendBarChart({ rows }: LlmSpendBarChartProps) {
+export function LlmSpendBarChart({ rows, topN = 10 }: LlmSpendBarChartProps) {
   const sorted = [...rows]
     .filter(Boolean)
     .sort((a, b) => (b?.spend ?? 0) - (a?.spend ?? 0));
+  const capped = Number.isFinite(topN) ? sorted.slice(0, topN) : sorted;
+  const truncated = sorted.length - capped.length;
 
-  const data: ChartRow[] = sorted.map((r) => ({
+  const data: ChartRow[] = capped.map((r) => ({
     key: String(r.dev_id),
     devLabel: r.name || r.email,
     spend: r.spend ?? 0,
@@ -57,29 +62,30 @@ export function LlmSpendBarChart({ rows }: LlmSpendBarChartProps) {
   const maxSpend = data.reduce((m, r) => (r.spend > m ? r.spend : m), 0);
   const domainMax = Math.max(maxCap, maxSpend) || 1;
 
-  const height = Math.max(MIN_HEIGHT, data.length * ROW_HEIGHT + 40);
+  const height = Math.max(MIN_HEIGHT, data.length * ROW_HEIGHT + 32);
 
   return (
-    <div style={{ width: "100%", height }}>
-      <ResponsiveContainer>
+    <div className="space-y-1">
+      <div style={{ width: "100%", height }}>
+        <ResponsiveContainer>
         <BarChart
           data={data}
           layout="vertical"
-          margin={{ top: 8, right: 40, bottom: 8, left: 8 }}
+          margin={{ top: 4, right: 32, bottom: 4, left: 4 }}
         >
           <XAxis
             type="number"
             domain={[0, domainMax]}
             tickFormatter={(v: number) => formatUsd(v)}
             stroke={chartColors.muted}
-            tick={{ fontSize: 11 }}
+            tick={{ fontSize: 10 }}
           />
           <YAxis
             type="category"
             dataKey="devLabel"
-            width={140}
+            width={120}
             stroke={chartColors.muted}
-            tick={{ fontSize: 11 }}
+            tick={{ fontSize: 10 }}
           />
           <Tooltip
             cursor={{ fill: chartColors.track, opacity: 0.4 }}
@@ -123,7 +129,7 @@ export function LlmSpendBarChart({ rows }: LlmSpendBarChartProps) {
           />
           <Bar
             dataKey="spend"
-            barSize={16}
+            barSize={12}
             radius={[0, 3, 3, 0]}
             isAnimationActive={false}
           >
@@ -140,12 +146,19 @@ export function LlmSpendBarChart({ rows }: LlmSpendBarChartProps) {
                 value: `cap máx ${formatUsd(maxCap)}`,
                 position: "insideTopRight",
                 fill: chartColors.muted,
-                fontSize: 10,
+                fontSize: 9,
               }}
             />
           )}
         </BarChart>
       </ResponsiveContainer>
+      </div>
+      {truncated > 0 && (
+        <p className="text-[10px] text-default-400 italic">
+          Mostrando top {data.length} de {sorted.length}. Ver "Tabla completa"
+          para el resto ({truncated} dev{truncated === 1 ? "" : "s"} más).
+        </p>
+      )}
     </div>
   );
 }
