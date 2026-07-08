@@ -185,6 +185,90 @@ Directo, conciso, técnico. Sin preámbulos vacíos ("Voy a empezar por..." → 
     URL change. Los `setSp` de mount-only (seed inicial desde pin de view) están OK
     con la forma no-funcional porque corren una única vez.
 
+27. **Vistas de actividad / dashboards densos: dos patrones canónicos para evitar
+    scroll vertical y modular la información.**
+
+    Cuando una vista muestra métricas o series complejas (heatmap, bar chart por
+    entidad, listados con detalle), el objetivo es que **quepa sin scroll en xl** y
+    el usuario pueda hacer drill-down sin salir de la pantalla. Referencia
+    canónica: `src/pages/Metrics/`.
+
+    ### 27.a — División en 2 tabs (segmented custom)
+
+    Partí la vista en 2 pestañas de segmented control custom (mismo patrón que
+    `TimeTabs` / `ActivityHeatmapTabs` / `LlmUsageViewTabs`): `role="tablist"` +
+    `flex flex-wrap gap-1 border-b border-divider`, cada tab es un `<button
+    role="tab" aria-selected={active}>` con `border-b-2 border-primary` cuando está
+    activo. Una tab muestra la **vista agregada/principal** (matriz total, top N
+    ranking), la otra el **desglose por entidad** (lista de mini-heatmaps por dev,
+    tabla completa). Con esto no conviven en la misma pantalla y no hay scroll
+    forzado.
+
+    - Estado del tab con un único `useState` local; el "tab efectivo" se deriva
+      cuando el filtro invalida uno de los tabs (ej. request fija `dev_email` →
+      tab `por_dev` se oculta y `effectiveTab` cae a `total`). **Nunca**
+      `useEffect` sincronizando el estado con la condición — es un derivado.
+    - Cuando el tab desaparece por condición, pasar `showPorDev={boolean}` (o
+      similar) al Tabs component en vez de renderizarlo condicionalmente
+      afuera, para que el segmented mantenga su look consistente.
+    - Ejemplos en repo: `ActivityHeatmapTabs` (Total / Desglose por dev),
+      `LlmUsageViewTabs` (Top 10 / Tabla completa).
+
+    ### 27.b — Chips interactivos con hover-highlight
+
+    Cuando el agregado tiene **sub-entidades filtrables** (devs, teams, categorías)
+    y querés que el usuario pueda inspeccionar la contribución de cada una sin
+    cambiar de vista, renderizá un **strip de `<Chip>` HeroUI** (uno por entidad)
+    arriba/al lado del chart. Hover/focus setea un estado local `hoveredEntity`
+    (`useState` interno al **contenedor del chart**, NO Context) que el chart
+    consume para dim-ear las porciones fuera del filtro:
+
+    - Celdas del chart donde la entidad no participó → `opacity-20` + `transition-opacity`.
+    - Cuando el chart tiene métricas derivadas (marginals, barras laterales) que
+      pueden re-agregarse por la entidad, mostrar **overlay** (`bg-primary/70`)
+      sobre track dim (`bg-primary/10`) del agregado, compartiendo la misma escala
+      (no re-escalar) para que la proporción se lea directa.
+    - **StatCards, Legend, top-buckets NO reaccionan** al hover — quedan
+      anclados al agregado como referencia estable. Un solo gesto no debe mover
+      4 cosas a la vez.
+    - Tooltip enriquecido cuando hay hover: `{name} · {contexto} — {contribCount}
+      de {totalCount} eventos` (mostrar ambos números).
+
+    **Wire-up del chip** (accesibilidad + eventos):
+
+    ```tsx
+    <span
+      key={entity.id}
+      tabIndex={0}
+      role="button"
+      aria-pressed={active}
+      aria-label={`Resaltar ${entity.name}`}
+      onMouseEnter={() => onHoverEntity(entity)}
+      onMouseLeave={() => onHoverEntity(null)}
+      onFocus={() => onHoverEntity(entity)}
+      onBlur={() => onHoverEntity(null)}
+      className="cursor-pointer outline-none rounded-full focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <Chip
+        size="sm"
+        variant={active ? "solid" : "flat"}
+        color={active ? "primary" : "default"}
+      >
+        {label}
+      </Chip>
+    </span>
+    ```
+
+    El wrapper `<span>` es necesario porque `<Chip>` no forwardea todos los
+    handlers de mouse/focus. `role="button"` + `aria-pressed` + `tabIndex={0}` +
+    `focus-visible:ring-2` cubren teclado y lectores de pantalla. El chip
+    activo cambia a `variant="solid" color="primary"` para señalar la selección
+    de un vistazo. En `compact` mode (mini-cards de un tab drill-down) el chip
+    strip **no se renderiza** — solo aplica al agregado principal.
+
+    Ejemplo de referencia en repo: `HeatmapDevChips` + estado interno de
+    `ActivityHeatmapMatrix` (spotlight sobre celdas + marginals).
+
 ---
 
 ## Estilos prohibidos (migrar al tocar el archivo)
