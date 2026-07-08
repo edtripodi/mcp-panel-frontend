@@ -15,6 +15,13 @@ import {
   type TableColumnVisibility,
 } from "../../../lib/tableColumns";
 import { formatUsd } from "../utils/formatDuration";
+import { chartColors, spendPctColor } from "../utils/chartColors";
+import { LlmSpendBarChart } from "./charts/LlmSpendBarChart";
+import {
+  LlmUsageViewTabs, type LlmUsageDisplayMode,
+} from "./charts/LlmUsageViewTabs";
+import { MiniDonut } from "./charts/MiniDonut";
+import { ProgressBar } from "./charts/ProgressBar";
 import { StatCard } from "./StatCard";
 
 const TABLE_CLASS_NAMES = {
@@ -54,6 +61,8 @@ export function LlmUsageView() {
     setColumnVisibility(getStoredVisibility(TABLE_ID, COLUMNS));
   }, []);
 
+  const [mode, setMode] = useState<LlmUsageDisplayMode>("chart");
+
   const handleColumnVisibilityChange = (
     next: TableColumnVisibility<LlmUsageColumnKey>,
   ) => {
@@ -68,23 +77,89 @@ export function LlmUsageView() {
   }
 
   const rows = (data.by_dev ?? []).filter(Boolean);
-  const visibleColumns = COLUMNS.filter((c) => columnVisibility[c.key] !== false);
+  const capsSum = rows.reduce((acc, r) => acc + (r?.max_budget ?? 0), 0);
+  const spendTotal = data.total_spend ?? 0;
+  const spendPct = capsSum > 0 ? (spendTotal / capsSum) * 100 : null;
+  const withKey = rows.filter((r) => r.has_key).length;
+  const withoutKey = rows.length - withKey;
+  const visibleColumns = COLUMNS.filter(
+    (c) => columnVisibility[c.key] !== false,
+  );
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4">
-        <div className="col-span-4 md:col-span-4 xl:col-span-4">
+        <div className="col-span-4 md:col-span-4 xl:col-span-6">
           <StatCard
             label="Gasto total"
-            value={formatUsd(data.total_spend)}
-            description="Suma de spend de todas las virtual-keys (LiteLLM)."
+            value={formatUsd(spendTotal)}
+            description={
+              capsSum > 0
+                ? `De ${formatUsd(capsSum)} en caps declarados.`
+                : "Suma de spend de todas las virtual-keys (LiteLLM)."
+            }
+            chart={
+              capsSum > 0 ? (
+                <ProgressBar
+                  value={spendTotal}
+                  max={capsSum}
+                  color={spendPctColor(spendPct)}
+                  hint={
+                    spendPct != null
+                      ? `${spendPct.toFixed(0)}% del budget`
+                      : undefined
+                  }
+                  ariaLabel="Gasto LLM total vs suma de caps"
+                />
+              ) : undefined
+            }
           />
         </div>
-        <div className="col-span-4 md:col-span-4 xl:col-span-4">
+        <div className="col-span-4 md:col-span-4 xl:col-span-6">
           <StatCard
             label="Devs con key"
-            value={rows.filter((r) => r.has_key).length}
+            value={withKey}
             description={`De ${rows.length} dev(s) habilitado(s).`}
+            chart={
+              rows.length > 0 ? (
+                <div className="flex items-center gap-3">
+                  <MiniDonut
+                    size={56}
+                    slices={[
+                      {
+                        key: "con",
+                        label: "Con key",
+                        value: withKey,
+                        color: chartColors.primary,
+                      },
+                      {
+                        key: "sin",
+                        label: "Sin key",
+                        value: withoutKey,
+                        color: chartColors.subtle,
+                      },
+                    ]}
+                    ariaLabel="Proporción de devs con virtual-key"
+                  />
+                  <div className="text-xs text-default-500 space-y-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="inline-block w-2 h-2 rounded-full"
+                        style={{ backgroundColor: chartColors.primary }}
+                      />
+                      <span>Con key ({withKey})</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="inline-block w-2 h-2 rounded-full"
+                        style={{ backgroundColor: chartColors.subtle }}
+                      />
+                      <span>Sin key ({withoutKey})</span>
+                    </div>
+                  </div>
+                </div>
+              ) : undefined
+            }
           />
         </div>
       </div>
@@ -94,39 +169,47 @@ export function LlmUsageView() {
           No hay devs con virtual-key configurada todavía.
         </p>
       ) : (
-        <div className="space-y-2">
-          <div className="flex justify-end">
-            <TableColumnsMenu
-              columns={COLUMNS}
-              value={columnVisibility}
-              onChange={handleColumnVisibilityChange}
-            />
-          </div>
-          <div className="overflow-x-auto">
-            <Table
-              aria-label="Uso LLM por dev"
-              removeWrapper
-              classNames={TABLE_CLASS_NAMES}
-            >
-              <TableHeader columns={visibleColumns}>
-                {(col) => <TableColumn key={col.key}>{col.label}</TableColumn>}
-              </TableHeader>
-              <TableBody items={rows}>
-                {(r) => (
-                  <TableRow key={r.dev_id}>
-                    {(columnKey) => (
-                      <TableCell>
-                        {renderLlmUsageCellContent(
-                          r,
-                          columnKey as LlmUsageColumnKey,
-                        )}
-                      </TableCell>
+        <div className="space-y-3">
+          <LlmUsageViewTabs value={mode} onChange={setMode} />
+          {mode === "chart" && <LlmSpendBarChart rows={rows} />}
+          {mode === "table" && (
+            <div className="space-y-2">
+              <div className="flex justify-end">
+                <TableColumnsMenu
+                  columns={COLUMNS}
+                  value={columnVisibility}
+                  onChange={handleColumnVisibilityChange}
+                />
+              </div>
+              <div className="overflow-x-auto">
+                <Table
+                  aria-label="Uso LLM por dev"
+                  removeWrapper
+                  classNames={TABLE_CLASS_NAMES}
+                >
+                  <TableHeader columns={visibleColumns}>
+                    {(col) => (
+                      <TableColumn key={col.key}>{col.label}</TableColumn>
                     )}
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                  </TableHeader>
+                  <TableBody items={rows}>
+                    {(r) => (
+                      <TableRow key={r.dev_id}>
+                        {(columnKey) => (
+                          <TableCell>
+                            {renderLlmUsageCellContent(
+                              r,
+                              columnKey as LlmUsageColumnKey,
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

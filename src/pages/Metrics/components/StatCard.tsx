@@ -1,4 +1,5 @@
 import { Chip } from "@heroui/chip";
+import type { ReactNode } from "react";
 
 export interface StatCardProps {
   label: string;
@@ -9,12 +10,16 @@ export interface StatCardProps {
     text: string;
     color?: "default" | "primary" | "success" | "warning" | "danger";
   };
+  /** Mini-visual embebido entre el valor y la descripción (progress bar,
+   *  donut, ring, sparkline). Opcional: cards sin chart mantienen la
+   *  altura original. */
+  chart?: ReactNode;
 }
 
 /** Tile de stat para dashboards de Metrics. Layout vertical: label arriba,
- *  valor grande en el medio, descripción chica abajo. */
+ *  valor grande en el medio, chart opcional, descripción chica abajo. */
 export function StatCard({
-  label, value, description, badge,
+  label, value, description, badge, chart,
 }: StatCardProps) {
   return (
     <div className="bg-default-50 rounded-md p-4 space-y-1">
@@ -29,6 +34,7 @@ export function StatCard({
           </Chip>
         )}
       </div>
+      {chart && <div className="pt-1">{chart}</div>}
       {description && (
         <p className="text-xs text-default-500">{description}</p>
       )}
