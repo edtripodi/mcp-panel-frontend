@@ -148,4 +148,34 @@ export function filtersToServerParams(
   return params;
 }
 
+/** Params para `GET /api/management/plans/summary_by_scope` (FR #1548).
+ *  Reusa los mismos filtros que `filtersToServerParams`; el endpoint no
+ *  pagina (agrega server-side por `(scope_type, scope_id)`). `id` no se
+ *  reenvía: la búsqueda por id es exacta y el summary por scope pierde
+ *  sentido en ese caso. */
+export function filtersToSummaryParams(
+  f: PlansFilters,
+  extras: { kindsOverride?: PlanKind[] } = {},
+): Record<string, string | number | boolean> {
+  const params: Record<string, string | number | boolean> = {};
+  if (f.status) params.status = f.status;
+  const effectiveKinds = extras.kindsOverride ?? f.kinds;
+  if (effectiveKinds.length > 0) params.kind_in = effectiveKinds.join(",");
+  if (f.priority) params.priority = f.priority;
+  if (f.team_role_slug) params.team_role_slugs = f.team_role_slug;
+  if (f.scope_type) params.scope_type = f.scope_type;
+  if (f.scope_id) params.scope_id = f.scope_id;
+  if (f.assignee_email) params.assignee_email = f.assignee_email;
+  if (f.mine_only) params.mine_only = true;
+  if (f.only_top_level) params.only_top_level = true;
+  if (f.sprint_id) params.sprint_id = Number(f.sprint_id);
+  if (f.parent_plan_id) params.parent_plan_id = Number(f.parent_plan_id);
+  if (f.include_subplans) params.include_subplans = true;
+  if (f.created_since) params.created_since = f.created_since;
+  if (f.created_until) params.created_until = f.created_until;
+  if (f.deadline_since) params.deadline_since = f.deadline_since;
+  if (f.deadline_until) params.deadline_until = f.deadline_until;
+  return params;
+}
+
 export { EMPTY_FILTERS };

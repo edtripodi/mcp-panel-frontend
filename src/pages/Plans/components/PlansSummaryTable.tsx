@@ -9,19 +9,11 @@ import { useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import { PLAN_PRIORITY_LABELS } from "../../../api/labels";
 import type {
-  PlanKind, PlanLite, PlanPriority, ScopeType,
+  PlanKind, PlanPriority, PlanScopeSummaryResponse, ScopeType,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
-import { FINALIZED_STATUSES, type PlansFilters } from "../types/filters";
-import { normalizePlansResponse } from "../utils/normalizePlansResponse";
-import { filtersToServerParams } from "../utils/serializeFilters";
-
-// Cap del BE. Aggregación 100% client-side sobre el dump. Si el volumen
-// crece por encima del cap, los counts quedan cortos — en ese punto se
-// pide al BE un endpoint de agregación por scope. Por ahora el catálogo
-// del MCP lo hace innecesario para FR/directivas/bugs; en /plans (que ya
-// supera los 200) el warning inline explicita el truncamiento.
-const DUMP_PAGE_SIZE = 200;
+import type { PlansFilters } from "../types/filters";
+import { filtersToSummaryParams } from "../utils/serializeFilters";
 
 // Máx filas visibles por página del carousel. Con más scopes en una tab,
 // se pagina con flechas en lugar de scrollear.
@@ -74,32 +66,21 @@ function scopeTypeShort(scopeType: string): string {
   return SCOPE_TYPE_SHORT[scopeType] ?? scopeType;
 }
 
-function aggregateByScope(items: PlanLite[]): ScopeAggregate[] {
-  const buckets = new Map<string, ScopeAggregate>();
-  for (const p of items) {
-    const key = `${p.scope_type}:${p.scope_id}`;
-    let agg = buckets.get(key);
-    if (!agg) {
-      agg = {
-        key,
-        scopeType: p.scope_type,
-        scopeId: p.scope_id,
-        total: 0,
-        byPriority: { critical: 0, high: 0, med: 0, low: 0 },
-        noPriorityCount: 0,
-        openCount: 0,
-        finalizedCount: 0,
-      };
-      buckets.set(key, agg);
-    }
-    agg.total++;
-    if (p.priority) agg.byPriority[p.priority]++;
-    else agg.noPriorityCount++;
-    if (FINALIZED_STATUSES.has(p.status)) agg.finalizedCount++;
-    else agg.openCount++;
-  }
-  const arr = Array.from(buckets.values());
-  // Más items primero — así los scopes con más carga quedan arriba.
+function mapRowsToAggregates(
+  rows: PlanScopeSummaryResponse["results"],
+): ScopeAggregate[] {
+  const arr: ScopeAggregate[] = rows.map((r) => ({
+    key: `${r.scope_type}:${r.scope_id}`,
+    scopeType: r.scope_type,
+    scopeId: r.scope_id,
+    total: r.total,
+    byPriority: r.by_priority,
+    noPriorityCount: r.no_priority,
+    openCount: r.open,
+    finalizedCount: r.finalized,
+  }));
+  // Más items primero — así los scopes con más carga quedan arriba. El
+  // endpoint no garantiza orden; se ordena client-side sobre `results`.
   arr.sort((a, b) => {
     if (b.total !== a.total) return b.total - a.total;
     return a.scopeId.localeCompare(b.scopeId);
@@ -123,17 +104,18 @@ export interface PlansSummaryTableProps {
 }
 
 /** Card con tabla de resumen agregado por scope-slug. Fetch aparte del
- *  listado principal (`kind_in=<kinds>&page_size=200`) con `staleTime 60s`
- *  para no acoplarse al paginado de la tabla. Renderiza todos los scopes
- *  al mismo tiempo (una fila por scope: prioridades arriba, estados en
- *  la línea siguiente). Ordenados por total desc. */
+ *  listado principal contra `GET /plans/summary_by_scope` (FR #1548):
+ *  el BE agrega server-side con `GROUP BY (scope_type, scope_id)` y
+ *  aplica los mismos filtros que `GET /plans` + `kind_in`. `staleTime
+ *  60s` para no acoplarse al paginado de la tabla. Renderiza todos los
+ *  scopes al mismo tiempo (una fila por scope). Ordenados por total desc. */
 export function PlansSummaryTable({
   filters, kinds, unitLabel, cacheNamespace,
 }: PlansSummaryTableProps) {
   const kindsKey = kinds.join(",");
   const { data, isLoading, error } = useQuery({
     queryKey: [
-      "getPlansSummaryDump",
+      "getPlansSummaryByScope",
       cacheNamespace,
       kindsKey,
       JSON.stringify({
@@ -155,26 +137,22 @@ export function PlansSummaryTable({
       }),
     ],
     queryFn: async () => {
-      const params = filtersToServerParams(filters, {
-        page: 1,
-        page_size: DUMP_PAGE_SIZE,
-        kindsOverride: kinds,
-      });
-      const raw = (await mcp.get("/api/management/plans", { params })).data;
-      return normalizePlansResponse(raw);
+      const params = filtersToSummaryParams(filters, { kindsOverride: kinds });
+      const { data } = await mcp.get<PlanScopeSummaryResponse>(
+        "/api/management/plans/summary_by_scope",
+        { params },
+      );
+      return data;
     },
     staleTime: 60_000,
   });
 
   const scopes = useMemo<ScopeAggregate[]>(
-    () => aggregateByScope(data?.items ?? []),
-    [data?.items],
+    () => mapRowsToAggregates(data?.results ?? []),
+    [data?.results],
   );
 
-  const totalItems = useMemo(
-    () => scopes.reduce((acc, s) => acc + s.total, 0),
-    [scopes],
-  );
+  const totalItems = data?.total ?? 0;
 
   // Agrupa los scopes por scope_type para separarlos en tabs (FE/BE/…).
   // `scopes` ya viene ordenado por total desc, así que cada grupo hereda ese
@@ -213,8 +191,6 @@ export function PlansSummaryTable({
   if (error) return <ApiErrorMessage error={error} />;
   if (scopes.length === 0) return null;
 
-  const truncated = (data?.total ?? 0) > DUMP_PAGE_SIZE;
-
   const activeType = groups.some((g) => g.type === view.tab)
     ? view.tab
     : (groups[0]?.type ?? "");
@@ -244,14 +220,6 @@ export function PlansSummaryTable({
             </span>
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            {truncated && (
-              <span
-                className="text-[10px] text-warning-600 truncate hidden sm:inline"
-                title={`Primeros ${DUMP_PAGE_SIZE} items; hay más en el catálogo.`}
-              >
-                Primeros {DUMP_PAGE_SIZE} items; hay más en el catálogo.
-              </span>
-            )}
             <div className="flex-shrink-0">
               <Chip size="sm" variant="flat" color="primary">
                 {totalItems} {unitLabel}
@@ -264,16 +232,16 @@ export function PlansSummaryTable({
         <div>
           <table className="w-full table-fixed text-xs">
             <colgroup>
-              <col className="w-[42%]" />
-              <col className="w-[12%]" />
-              <col className="w-[32%]" />
-              <col className="w-[14%]" />
+              <col className="w-1/4" />
+              <col className="w-1/4" />
+              <col className="w-1/4" />
+              <col className="w-1/4" />
             </colgroup>
             <thead>
               <tr className="text-[10px] uppercase tracking-wide text-default-400">
                 <th className="text-left font-medium py-1 pl-1 pr-2">Scope</th>
-                <th className="text-right font-medium py-1 px-2">Tot</th>
-                <th className="text-left font-medium py-1 px-2">Prioridad</th>
+                <th className="text-right font-medium py-1 pl-2 pr-4">Tot</th>
+                <th className="text-left font-medium py-1 pl-4 pr-2">Prioridad</th>
                 <th className="text-right font-medium py-1 pl-2 pr-1">
                   <Tooltip content="Abiertos / Finalizados" size="sm">
                     <span>Abr / Fin</span>
@@ -387,10 +355,10 @@ function ScopeRow({ agg }: { agg: ScopeAggregate }) {
           <code className="text-xs text-foreground truncate">{scopeLabel}</code>
         </div>
       </td>
-      <td className="py-0.5 px-2 text-right tabular-nums text-foreground">
+      <td className="py-0.5 pl-2 pr-4 text-right tabular-nums text-foreground">
         {agg.total}
       </td>
-      <td className="py-0.5 px-2">
+      <td className="py-0.5 pl-4 pr-2">
         <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden">
           {PRIORITY_ORDER.map((p) => {
             const count = agg.byPriority[p];

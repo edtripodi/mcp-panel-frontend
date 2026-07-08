@@ -2,11 +2,23 @@ import { Chip } from "@heroui/chip";
 import { Divider } from "@heroui/divider";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { mcp } from "../../../../api/managementClient";
-import type { PlanCommitsResponse } from "../../../../api/types";
+import type {
+  FrontendProjectLite,
+  PlanCommitsResponse,
+} from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../../components/CopyButton";
 import { formatDateTime } from "../../utils/formatDateTime";
+import { buildGitRepoUrls, type GitRepoUrls } from "../../utils/gitRepoUrl";
+
+// Ver PlanProgressTab para el racional del shape parcial y del hybrid de
+// resolución (FE lite vs service detail). Este tab consume el mismo pattern
+// contra `data.scope_type`+`data.scope_id` — que el endpoint ya devuelve.
+interface ServiceDetailForRepoUrl {
+  provisioning?: { git_remote_url?: string | null } | null;
+}
 
 export interface PlanCommitsTabProps {
   planId: number;
@@ -21,6 +33,49 @@ export function PlanCommitsTab({ planId }: PlanCommitsTabProps) {
       )
     ).data,
   });
+
+  const scopeType = data?.scope_type;
+  const scopeId = data?.scope_id;
+  const hasCommits = (data?.totals?.unique_commits ?? 0) > 0;
+  const isFrontendProjectScope = scopeType === "frontend_project";
+  const isServiceScope = scopeType === "service";
+
+  const { data: fpList } = useQuery({
+    queryKey: ["getListarFrontendProjectsForRepoUrl"],
+    queryFn: async () => (
+      await mcp.get<FrontendProjectLite[]>(
+        "/api/management/frontend_projects",
+      )
+    ).data,
+    staleTime: 30 * 60 * 1000,
+    enabled: hasCommits && isFrontendProjectScope,
+  });
+
+  const { data: serviceDetail } = useQuery({
+    queryKey: ["getServiceForRepoUrl", scopeId ?? ""],
+    queryFn: async () => (
+      await mcp.get<ServiceDetailForRepoUrl>(
+        `/api/management/services/${scopeId}`,
+      )
+    ).data,
+    staleTime: 30 * 60 * 1000,
+    enabled: hasCommits && isServiceScope && !!scopeId,
+  });
+
+  const repoUrls: GitRepoUrls | null = useMemo(() => {
+    if (!hasCommits || !scopeId) return null;
+    if (isFrontendProjectScope) {
+      const fp = (fpList ?? []).filter(Boolean).find((f) => f.slug === scopeId);
+      return buildGitRepoUrls(fp?.repo_path);
+    }
+    if (isServiceScope) {
+      return buildGitRepoUrls(serviceDetail?.provisioning?.git_remote_url);
+    }
+    return null;
+  }, [
+    hasCommits, isFrontendProjectScope, isServiceScope,
+    fpList, serviceDetail, scopeId,
+  ]);
 
   if (isLoading) return <Spinner size="sm" label="Cargando commits…" />;
   if (error) return <ApiErrorMessage error={error} />;
@@ -81,26 +136,60 @@ export function PlanCommitsTab({ planId }: PlanCommitsTabProps) {
             </Chip>
           </div>
           <ul className="space-y-1">
-            {(d.commits ?? []).filter(Boolean).map((c) => (
-              <li
-                key={c.sha}
-                className="flex flex-wrap items-center gap-2 text-xs text-default-700 border-b border-default-100 py-1 last:border-b-0"
-              >
-                <code className="text-default-600">{c.sha.slice(0, 7)}</code>
-                {c.branch && (
-                  <Chip size="sm" variant="bordered" color="default">
-                    {c.branch}
-                  </Chip>
-                )}
-                <span className="text-default-500">
-                  {c.progress_entries} progress
-                  {c.progress_entries === 1 ? "" : "s"}
-                </span>
-                <span className="text-default-400 ml-auto">
-                  visto {formatDateTime(c.last_seen_at)}
-                </span>
-              </li>
-            ))}
+            {(d.commits ?? []).filter(Boolean).map((c) => {
+              const commitHref = repoUrls?.commitUrl(c.sha) ?? null;
+              const branchHref = c.branch
+                ? repoUrls?.branchUrl(c.branch) ?? null
+                : null;
+              return (
+                <li
+                  key={c.sha}
+                  className="flex flex-wrap items-center gap-2 text-xs text-default-700 border-b border-default-100 py-1 last:border-b-0"
+                >
+                  {commitHref ? (
+                    <a
+                      href={commitHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Abrir commit en ${repoUrls?.base}`}
+                      className="text-primary hover:underline font-mono"
+                    >
+                      {c.sha.slice(0, 7)}
+                    </a>
+                  ) : (
+                    <code className="text-default-600">
+                      {c.sha.slice(0, 7)}
+                    </code>
+                  )}
+                  {c.branch && (
+                    branchHref ? (
+                      <a
+                        href={branchHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Abrir rama en ${repoUrls?.base}`}
+                        className="inline-block hover:underline"
+                      >
+                        <Chip size="sm" variant="bordered" color="primary">
+                          {c.branch}
+                        </Chip>
+                      </a>
+                    ) : (
+                      <Chip size="sm" variant="bordered" color="default">
+                        {c.branch}
+                      </Chip>
+                    )
+                  )}
+                  <span className="text-default-500">
+                    {c.progress_entries} progress
+                    {c.progress_entries === 1 ? "" : "s"}
+                  </span>
+                  <span className="text-default-400 ml-auto">
+                    visto {formatDateTime(c.last_seen_at)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ))}

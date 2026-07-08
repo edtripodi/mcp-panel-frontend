@@ -115,6 +115,10 @@ export interface FrontendProjectLite {
   name: string;
   stack: string | null;
   consumes: string[];
+  /** URL crudo del repo git (formato GitLab, `https://…/<user>/<slug>.git`).
+   *  Puede venir `null` cuando el catálogo todavía no lo declaró. Usado por
+   *  `PlanProgressTab` para linkear commits/branches (FR #1591). */
+  repo_path?: string | null;
 }
 
 /** Item de la lista de consumers (FE projects que consumen un service).
@@ -400,6 +404,25 @@ export interface PlanCommitsResponse {
   };
   by_dev: PlanCommitsByDev[];
   source: string;
+}
+
+/** FR #1548 — `GET /api/management/plans/summary_by_scope`.
+ *  Counts agregados server-side por `(scope_type, scope_id)`. Reusa los
+ *  mismos filtros que `GET /plans` + `kind_in`. `finalized = status ∈
+ *  {done, cancelled, fixed}` (definición del BE). */
+export interface PlanScopeSummaryRow {
+  scope_type: ScopeType | string;
+  scope_id: string;
+  total: number;
+  by_priority: Record<PlanPriority, number>;
+  no_priority: number;
+  open: number;
+  finalized: number;
+}
+
+export interface PlanScopeSummaryResponse {
+  results: PlanScopeSummaryRow[];
+  total: number;
 }
 
 /** TimeWatch F4 — `GET /metrics/plans/{id}/time`. */
@@ -1163,15 +1186,56 @@ export interface MountQueueItem {
   requested_at?: string;
 }
 
-/** Estado del mount de UN service. Response de GET /mount. */
+/** Bloque nested `lease` que devuelve `GET /mount`. Shape verificado runtime
+ *  (2026-07-08 contra `authentication`). `held_by_kind` cataloga la fuente
+ *  del holder — hoy vemos `free`, `dev`, `autofix`. */
+export interface MountLease {
+  held: boolean;
+  held_by_me: boolean;
+  held_by_kind: "free" | "dev" | "autofix" | string;
+  held_by_dev_id: number | null;
+  held_label: string | null;
+  /** ISO-8601 UTC. Cuándo expira el lease. */
+  held_until: string | null;
+  expires_in_sec: number | null;
+  expired: boolean;
+}
+
+/** Info del último flip de worktree del sandbox. Aparece cuando el BE ya
+ *  registra el evento (backends nuevos). */
+export interface MountLastFlip {
+  label: string;
+  status: "done" | "running" | "failed" | string;
+  error: string | null;
+  /** ISO-8601 UTC. */
+  finished_at: string | null;
+}
+
+/** Estado del mount de UN service. Response de GET /mount. Shape actual
+ *  (2026-07-08): `lease` viene nested y opcionalmente `last_flip` /
+ *  `stack_dir` / `link_path`. Los campos `held_by_dev_id` / `expires_in_sec`
+ *  al nivel raíz quedan tipados como opcionales para compat con backends
+ *  viejos que sólo devuelven el shape flat. Preferí `lease.*` cuando esté. */
 export interface MountState {
   service_slug: string;
   /** Label del worktree corriendo. "canonical" cuando no hay lease. */
   applied_label: string;
-  /** null si nadie tiene el lease. */
-  held_by_dev_id: number | null;
-  /** null cuando no hay lease activo. */
-  expires_in_sec: number | null;
+  /** True cuando el sandbox está inicializado en disco. Backends viejos
+   *  no lo emiten. */
+  initialized?: boolean;
+  /** Info del último flip de worktree si el BE la registra. */
+  last_flip?: MountLastFlip | null;
+  /** Path físico del stack en el host. Sólo si el BE lo expone. */
+  stack_dir?: string;
+  /** Path del symlink `current` que apunta al worktree aplicado. */
+  link_path?: string;
+  /** Estado del lease. Nuevo shape nested — preferí este cuando esté. */
+  lease?: MountLease | null;
+  /** DEPRECATED — usar `lease.held_by_dev_id`. Mantenido para compat con
+   *  backends viejos. null si nadie tiene el lease. */
+  held_by_dev_id?: number | null;
+  /** DEPRECATED — usar `lease.expires_in_sec`. */
+  expires_in_sec?: number | null;
   queue: MountQueueItem[];
   /** Labels de todos los worktrees existentes en el sandbox. */
   worktrees: string[];

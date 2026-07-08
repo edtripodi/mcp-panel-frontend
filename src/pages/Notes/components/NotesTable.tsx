@@ -77,10 +77,9 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     setPage(1);
   }, [queryKey]);
 
-  // Paginación offset-based server-side (FR #1636). El endpoint solo filtra
-  // server-side por status/id/target_dev_id; priority + q (búsqueda) todavía
-  // no tienen param server-side, por eso van deshabilitados en NotesFilters
-  // (nada de filtrado client-side — rompería la paginación, regla 23).
+  // Paginación offset-based server-side (FR #1636). Filtros server-side:
+  // status/id/target_dev_id/priority/q (FR #1711). Nada de filtrado
+  // client-side — rompería la paginación (regla 23).
   // Nota: `?id=` devuelve array (una page); normalizePaged lo envuelve.
   const { data, isLoading, isFetching, error } = useQuery({
     queryKey: ["getListarNotes", queryKey, page],

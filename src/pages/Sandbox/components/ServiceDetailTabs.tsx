@@ -7,6 +7,7 @@ import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { MountActionsBar } from "./MountActionsBar";
 import { MountHistoryTable } from "./MountHistoryTable";
 import { MountQueueList } from "./MountQueueList";
+import { MountRecentActivityBlock } from "./MountRecentActivityBlock";
 import { MountStatusCard } from "./MountStatusCard";
 import { ServicePipelineTab } from "./ServicePipelineTab";
 import { WorktreesTable } from "./WorktreesTable";
@@ -131,6 +132,7 @@ export function ServiceDetailTabs(
             mount={mount}
             devsById={devsById}
             onRequestMount={() => onRequestMount(mount)}
+            onOpenHistory={() => setTab("history")}
           />
         )}
         {tab === "worktrees" && (
@@ -163,10 +165,13 @@ interface SummaryTabProps {
   mount: MountState;
   devsById: Map<number, LocalDev>;
   onRequestMount: () => void;
+  onOpenHistory: () => void;
 }
 
 function SummaryTab(
-  { serviceSlug, mount, devsById, onRequestMount }: SummaryTabProps,
+  {
+    serviceSlug, mount, devsById, onRequestMount, onOpenHistory,
+  }: SummaryTabProps,
 ) {
   return (
     <div className="flex flex-col gap-3">
@@ -175,6 +180,11 @@ function SummaryTab(
         serviceSlug={serviceSlug}
         mount={mount}
         onRequestMount={onRequestMount}
+      />
+      <MountRecentActivityBlock
+        serviceSlug={serviceSlug}
+        devsById={devsById}
+        onOpenHistory={onOpenHistory}
       />
     </div>
   );

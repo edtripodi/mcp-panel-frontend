@@ -17,9 +17,11 @@ export type PlansView =
   | "all" | "active" | "finalized" | "mine_urgent" | "mine_overdue";
 
 /** Statuses que cuentan como "finalizado" para el segmented control.
- *  `answered` es terminal: outcome del bot cuando no necesita fix (no_fix_needed). */
+ *  Alineado con el criterio del BE en `GET /plans/summary_by_scope`
+ *  (`finalized = status ∈ {done, cancelled, fixed}`). `answered` queda
+ *  fuera: es un outcome del bot que no cierra el plan operativamente. */
 export const FINALIZED_STATUSES: ReadonlySet<PlanStatus> = new Set<PlanStatus>([
-  "answered", "done", "fixed", "cancelled",
+  "done", "fixed", "cancelled",
 ]);
 
 /** Estado de filtros de la tabla de Plans. Persistido en la URL (querystring).

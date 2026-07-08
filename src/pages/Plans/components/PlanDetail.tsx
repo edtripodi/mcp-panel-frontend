@@ -146,7 +146,11 @@ export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
         <div className="min-h-full">
           {effectiveTab === "body" && <PlanBodyTab body_md={plan.body_md} />}
           {effectiveTab === "resolucion" && (
-            <PlanProgressTab progress={plan.progress} />
+            <PlanProgressTab
+              progress={plan.progress}
+              scopeType={plan.scope_type}
+              scopeId={plan.scope_id}
+            />
           )}
           {effectiveTab === "featureflow" && (
             <PlanFeatureFlowTab planId={plan.id} />

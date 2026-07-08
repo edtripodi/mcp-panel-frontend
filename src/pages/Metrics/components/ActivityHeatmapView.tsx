@@ -13,16 +13,14 @@ import {
   type ActivityHeatmapFiltersState,
 } from "./ActivityHeatmapFilters";
 import { ActivityHeatmapMatrix } from "./ActivityHeatmapMatrix";
-import { buildHeatmapMock } from "../utils/heatmapMock";
+import {
+  ActivityHeatmapTabs,
+  type ActivityHeatmapView as ActivityHeatmapViewTab,
+} from "./ActivityHeatmapTabs";
 
 /** TZ fija para bucketización (decisión congelada #3, plan #1414). Consistente
  *  con `formatDateTime.ts`, `formatDeadline.ts` y `ganttScale.ts`. */
 const HEATMAP_TZ = "America/Argentina/Buenos_Aires";
-
-/** Mientras el endpoint BE no exista, renderizamos un mock determinístico para
- *  iterar la viz. Cuando el BE esté disponible en sandbox/dev, flipear a
- *  `false` y verificar E2E. Borrar `heatmapMock.ts` cuando se valide. */
-const USE_HEATMAP_MOCK = true;
 
 function buildDefaultFilters(): ActivityHeatmapFiltersState {
   const todayLocal = today(getLocalTimeZone());
@@ -74,6 +72,8 @@ export function ActivityHeatmapView() {
     buildDefaultFilters,
   );
 
+  const [activeTab, setActiveTab] = useState<ActivityHeatmapViewTab>("total");
+
   const patch = useCallback(
     (p: Partial<ActivityHeatmapFiltersState>) =>
       setFilters((prev) => ({ ...prev, ...p })),
@@ -99,38 +99,26 @@ export function ActivityHeatmapView() {
         { params },
       )
     ).data,
-    enabled: !USE_HEATMAP_MOCK && !!params.since && !!params.until,
+    enabled: !!params.since && !!params.until,
     placeholderData: keepPreviousData,
   });
 
-  const mockData = useMemo(
-    () => (USE_HEATMAP_MOCK ? buildHeatmapMock() : null),
-    [],
-  );
-
-  const data: ActivityHeatmap | null = USE_HEATMAP_MOCK
-    ? mockData
-    : (query.data ?? null);
-
-  const showSpinner = !USE_HEATMAP_MOCK && query.isLoading;
-  const error = !USE_HEATMAP_MOCK ? query.error : null;
+  const data: ActivityHeatmap | null = query.data ?? null;
+  const showSpinner = query.isLoading;
+  const error = query.error;
 
   const hasActiveDevFilter =
     filters.devOrTeam.mode === "dev" && filters.devOrTeam.devEmail !== "";
+
+  const effectiveTab: ActivityHeatmapViewTab = hasActiveDevFilter
+    ? "total"
+    : activeTab;
 
   return (
     <div className="space-y-4">
       <ActivityHeatmapFilters filters={filters} onPatch={patch} />
 
-      {USE_HEATMAP_MOCK && (
-        <p className="text-xs italic text-warning-600">
-          ⚠ Modo mock activo (USE_HEATMAP_MOCK=true). Los datos NO vienen del
-          backend — la viz se itera con un dataset sintético hasta que el
-          endpoint exista. TZ: <code className="text-xs">{HEATMAP_TZ}</code>.
-        </p>
-      )}
-
-      {!USE_HEATMAP_MOCK && !canSeeCrossDev && (
+      {!canSeeCrossDev && (
         <p className="text-xs text-default-500">
           Sin capability <code>manage_devs</code>: el backend va a limitar
           los resultados a tu propia actividad (self-only).
@@ -157,13 +145,23 @@ export function ActivityHeatmapView() {
 
       {data && data.total_events > 0 && (
         <>
-          <Card shadow="sm">
-            <CardBody>
-              <ActivityHeatmapMatrix data={data} />
-            </CardBody>
-          </Card>
+          <ActivityHeatmapTabs
+            value={effectiveTab}
+            onChange={setActiveTab}
+            showPorDev={!hasActiveDevFilter}
+          />
 
-          {!hasActiveDevFilter && <ActivityHeatmapByDevList data={data} />}
+          {effectiveTab === "total" && (
+            <Card shadow="sm">
+              <CardBody>
+                <ActivityHeatmapMatrix data={data} />
+              </CardBody>
+            </Card>
+          )}
+
+          {effectiveTab === "por_dev" && (
+            <ActivityHeatmapByDevList data={data} />
+          )}
         </>
       )}
     </div>

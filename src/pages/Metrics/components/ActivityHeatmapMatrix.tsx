@@ -1,6 +1,12 @@
 import { Tooltip } from "@heroui/tooltip";
-import type { ActivityHeatmap, ActivityHeatmapCell } from "../../../api/types";
+import { useState } from "react";
+import type {
+  ActivityHeatmap,
+  ActivityHeatmapCell,
+  ActivityHeatmapDevBreakdown,
+} from "../../../api/types";
 import { HEATMAP_SCALE, heatmapColor } from "../utils/heatmapColor";
+import { HeatmapDevChips } from "./HeatmapDevChips";
 import { StatCard } from "./StatCard";
 
 /** Labels Lun..Dom matching `dow` 0..6 ISO (decisión congelada #2). */
@@ -25,8 +31,13 @@ export interface ActivityHeatmapMatrixProps {
 export function ActivityHeatmapMatrix({
   data, compact = false,
 }: ActivityHeatmapMatrixProps) {
+  const [hoveredDev, setHoveredDev] = useState<
+    ActivityHeatmapDevBreakdown | null
+  >(null);
+
   const cellMap = buildCellMap(data.cells);
   const maxCount = data.cells.reduce((m, c) => (c.count > m ? c.count : m), 0);
+  const devCellMap = hoveredDev ? buildCellMap(hoveredDev.cells) : null;
 
   if (data.cells.length === 0) {
     return (
@@ -39,6 +50,14 @@ export function ActivityHeatmapMatrix({
   return (
     <div className="space-y-4">
       {!compact && <HeatmapStatRow data={data} />}
+
+      {!compact && (
+        <HeatmapDevChips
+          devs={data.by_dev}
+          hovered={hoveredDev}
+          onHoverDev={setHoveredDev}
+        />
+      )}
 
       <div className="overflow-x-auto">
         <div
@@ -64,6 +83,8 @@ export function ActivityHeatmapMatrix({
               cellMap={cellMap}
               max={maxCount}
               compact={compact}
+              highlightDev={hoveredDev}
+              devCellMap={devCellMap}
             />
           ))}
         </div>
@@ -76,12 +97,14 @@ export function ActivityHeatmapMatrix({
 }
 
 function DayRow({
-  dow, cellMap, max, compact,
+  dow, cellMap, max, compact, highlightDev, devCellMap,
 }: {
   dow: number;
   cellMap: Map<string, number>;
   max: number;
   compact: boolean;
+  highlightDev: ActivityHeatmapDevBreakdown | null;
+  devCellMap: Map<string, number> | null;
 }) {
   return (
     <>
@@ -95,11 +118,15 @@ function DayRow({
       </div>
       {HOURS.map((h) => {
         const count = cellMap.get(`${dow},${h}`) ?? 0;
+        const devCount = devCellMap?.get(`${dow},${h}`) ?? 0;
+        const isDim = devCellMap != null && devCount === 0;
         const cellClass = heatmapColor(count, max);
-        const tooltipText = `${DAY_LABELS_LONG[dow]} · ${pad2(h)}:00 — ${count} ${
-          count === 1 ? "evento" : "eventos"
-        }`;
+        const eventosLabel = count === 1 ? "evento" : "eventos";
+        const tooltipText = highlightDev
+          ? `${highlightDev.name || highlightDev.email} · ${DAY_LABELS_LONG[dow]} · ${pad2(h)}:00 — ${devCount} de ${count} ${eventosLabel}`
+          : `${DAY_LABELS_LONG[dow]} · ${pad2(h)}:00 — ${count} ${eventosLabel}`;
         const cellHeight = compact ? "h-3" : "h-6";
+        const dimClass = isDim ? "opacity-20" : "";
         return (
           <Tooltip
             key={`c-${dow}-${h}`}
@@ -111,7 +138,7 @@ function DayRow({
             <div
               role="img"
               aria-label={tooltipText}
-              className={`${cellHeight} ${cellClass} rounded-sm`}
+              className={`${cellHeight} ${cellClass} ${dimClass} rounded-sm transition-opacity`}
             />
           </Tooltip>
         );

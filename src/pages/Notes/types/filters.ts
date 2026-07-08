@@ -21,7 +21,7 @@ export interface NotesFilters {
   priority: PlanPriority | "";
   /** Target dev (admin/manage_devs only). Vacío = self. */
   target_dev_id: string;
-  /** Búsqueda client-side por body. */
+  /** Búsqueda substring server-side sobre `body_md` (#1711). */
   q: string;
 }
 

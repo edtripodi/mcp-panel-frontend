@@ -42,10 +42,8 @@ export function filtersToUrl(f: NotesFilters): URLSearchParams {
 }
 
 /** Args para `GET /api/management/notes`. El endpoint acepta `status`,
- *  `target_dev_id`, `id` y paginación `page`/`page_size` (offset-based,
- *  FR #1636). `priority` y `q` NO tienen param server-side todavía: van
- *  deshabilitados en la UI (FR #1711) — no se filtran client-side porque
- *  rompería la paginación server-side (CLAUDE.md regla 23). */
+ *  `target_dev_id`, `id`, `priority`, `q` y paginación `page`/`page_size`
+ *  (offset-based, FR #1636 + FR #1711). Todos componen entre sí. */
 export function filtersToServerParams(
   f: NotesFilters,
 ): Record<string, string | number> {
@@ -54,6 +52,8 @@ export function filtersToServerParams(
   };
   if (f.id) params.id = Number(f.id);
   if (f.target_dev_id) params.target_dev_id = Number(f.target_dev_id);
+  if (f.priority) params.priority = f.priority;
+  if (f.q) params.q = f.q;
   return params;
 }
 

@@ -5,20 +5,42 @@ import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AUTO_FIXER_DEV_ID } from "../../../../api/constants";
 import { mcp } from "../../../../api/managementClient";
-import type { LocalDev, ProgressEntry } from "../../../../api/types";
+import type {
+  FrontendProjectLite,
+  LocalDev,
+  ProgressEntry,
+  ScopeType,
+} from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../../components/CopyButton";
 import { DevName, resolveDevLabel } from "../../../../components/DevName";
 import { MarkdownView } from "../../../../components/MarkdownView";
 import { formatDateTime } from "../../utils/formatDateTime";
+import { buildGitRepoUrls, type GitRepoUrls } from "../../utils/gitRepoUrl";
+
+/** Shape mínimo del detail de service (`GET /api/management/services/{slug}`).
+ *  Del payload completo solo consumimos `provisioning.git_remote_url` para
+ *  resolver el URL del repo (FR #1591). Tipar la respuesta entera sería
+ *  ruido (127KB con endpoints inline). */
+interface ServiceDetailForRepoUrl {
+  provisioning?: { git_remote_url?: string | null } | null;
+}
 
 export interface PlanProgressTabProps {
   /** Array crudo del `PlanFull.progress` — puede llegar `undefined` si el
    *  backend todavía no expone el campo (rollout aditivo). */
   progress: ProgressEntry[] | undefined;
+  /** Scope del plan padre — usado para resolver el repo git donde viven los
+   *  commits atribuidos (FR #1591). Backends `service` bajan a
+   *  `provisioning.git_remote_url`; FEs a `list_frontend_projects.repo_path`.
+   *  `cross`/`global` no resuelven — los chips quedan sin link. */
+  scopeType: ScopeType | string;
+  scopeId: string;
 }
 
-export function PlanProgressTab({ progress }: PlanProgressTabProps) {
+export function PlanProgressTab(
+  { progress, scopeType, scopeId }: PlanProgressTabProps,
+) {
   const { data: devsList, isLoading: devsLoading, error: devsError } = useQuery({
     queryKey: ["getListarDevsResolver"],
     queryFn: async () => (
@@ -39,6 +61,57 @@ export function PlanProgressTab({ progress }: PlanProgressTabProps) {
     if (!progress || progress.length === 0) return [];
     return [...progress].sort((a, b) => a.id - b.id);
   }, [progress]);
+
+  const hasGitEntries = useMemo(
+    () => sorted.some((e) => e.git_branch != null || e.git_head_sha != null),
+    [sorted],
+  );
+  const isFrontendProjectScope = scopeType === "frontend_project";
+  const isServiceScope = scopeType === "service";
+
+  // FE case: lite endpoint, ~cientos de bytes. Cacheado largo — el catálogo
+  // FE cambia raro.
+  const { data: fpList } = useQuery({
+    queryKey: ["getListarFrontendProjectsForRepoUrl"],
+    queryFn: async () => (
+      await mcp.get<FrontendProjectLite[]>(
+        "/api/management/frontend_projects",
+      )
+    ).data,
+    staleTime: 30 * 60 * 1000,
+    enabled: hasGitEntries && isFrontendProjectScope,
+  });
+
+  // Service case: detail heavy (dumps endpoints inline) porque `list_services`
+  // no expone `provisioning.git_remote_url`. Cacheado 30min y sólo se dispara
+  // cuando efectivamente hay entries con git para linkear.
+  const { data: serviceDetail } = useQuery({
+    queryKey: ["getServiceForRepoUrl", scopeId],
+    queryFn: async () => (
+      await mcp.get<ServiceDetailForRepoUrl>(
+        `/api/management/services/${scopeId}`,
+      )
+    ).data,
+    staleTime: 30 * 60 * 1000,
+    enabled: hasGitEntries && isServiceScope,
+  });
+
+  const repoUrls: GitRepoUrls | null = useMemo(() => {
+    if (!hasGitEntries) return null;
+    if (isFrontendProjectScope) {
+      const fp = (fpList ?? []).filter(Boolean).find((f) => f.slug === scopeId);
+      return buildGitRepoUrls(fp?.repo_path);
+    }
+    if (isServiceScope) {
+      return buildGitRepoUrls(
+        serviceDetail?.provisioning?.git_remote_url,
+      );
+    }
+    return null;
+  }, [
+    hasGitEntries, isFrontendProjectScope, isServiceScope,
+    fpList, serviceDetail, scopeId,
+  ]);
 
   // Trackeamos ids COLAPSADOS (invertido) para que las entradas nuevas
   // aparezcan expandidas por default sin necesidad de sincronizar el set
@@ -80,6 +153,7 @@ export function PlanProgressTab({ progress }: PlanProgressTabProps) {
             key={entry.id}
             entry={entry}
             devsById={devsById}
+            repoUrls={repoUrls}
             isOpen={!collapsedIds.has(entry.id)}
             onToggle={() => toggle(entry.id)}
           />
@@ -116,6 +190,10 @@ function buildProgressText(
 interface ProgressEntryItemProps {
   entry: ProgressEntry;
   devsById: Map<number, LocalDev>;
+  /** Resuelto por el padre. `null` cuando el scope del plan no tiene repo
+   *  declarado (cross/global) o el catálogo no lo expone — los chips se
+   *  renderizan sin link (regla 14 backward-compat). */
+  repoUrls: GitRepoUrls | null;
   isOpen: boolean;
   onToggle: () => void;
 }
@@ -132,6 +210,7 @@ function extractTitle(bodyMd: string | null | undefined): string {
 function ProgressEntryItem({
   entry,
   devsById,
+  repoUrls,
   isOpen,
   onToggle,
 }: ProgressEntryItemProps) {
@@ -204,23 +283,67 @@ function ProgressEntryItem({
           {hasGitInfo && (
             <div className="flex flex-wrap gap-2 mt-2 text-xs">
               {entry.git_branch && (
-                <Chip size="sm" variant="flat">
+                <GitRefChip
+                  href={repoUrls?.branchUrl(entry.git_branch) ?? null}
+                  title={repoUrls
+                    ? `Abrir rama en ${repoUrls.base}`
+                    : undefined}
+                >
                   Rama:{" "}
                   <span className="font-mono">{entry.git_branch}</span>
-                </Chip>
+                </GitRefChip>
               )}
               {entry.git_head_sha && (
-                <Chip size="sm" variant="flat">
+                <GitRefChip
+                  href={repoUrls?.commitUrl(entry.git_head_sha) ?? null}
+                  title={repoUrls
+                    ? `Abrir commit en ${repoUrls.base}`
+                    : undefined}
+                >
                   SHA:{" "}
                   <span className="font-mono">
                     {entry.git_head_sha.slice(0, 7)}
                   </span>
-                </Chip>
+                </GitRefChip>
               )}
             </div>
           )}
         </div>
       )}
     </li>
+  );
+}
+
+interface GitRefChipProps {
+  /** URL destino en el hosting git. `null` renderiza el chip sin link (fallback
+   *  cuando el catálogo no tiene URL — regla 14 backward-compat). */
+  href: string | null;
+  title?: string;
+  children: React.ReactNode;
+}
+
+/** Chip informativo que se convierte en `<a>` cuando hay URL del repo. Usa la
+ *  misma paleta que los chips originales para no romper la lectura visual;
+ *  cuando linkea, agrega hover underline como afordancia. */
+function GitRefChip({ href, title, children }: GitRefChipProps) {
+  if (href) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={title}
+        className="inline-block hover:underline"
+      >
+        <Chip size="sm" variant="flat" color="primary">
+          {children}
+        </Chip>
+      </a>
+    );
+  }
+  return (
+    <Chip size="sm" variant="flat">
+      {children}
+    </Chip>
   );
 }

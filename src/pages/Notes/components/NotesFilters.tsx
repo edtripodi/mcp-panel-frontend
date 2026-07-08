@@ -3,6 +3,7 @@ import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
 import { Tooltip } from "@heroui/tooltip";
 import { X } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   SearchModeSelector, type SearchMode,
 } from "../../../components/SearchModeSelector";
@@ -19,10 +20,19 @@ export interface NotesFiltersProps {
 }
 
 const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican";
-// priority + búsqueda por Contenido (q) todavía no tienen param server-side en
-// GET /notes (FR #1711 al BE). Hasta que exista, quedan deshabilitados: no
-// filtramos client-side porque rompería la paginación server-side (regla 23).
-const PENDING_BE_TOOLTIP = "Pendiente soporte del backend en /notes";
+
+const SEARCH_MODES: readonly SearchMode[] = ["general", "id", "q"];
+const SEARCH_MODE_LABELS: Partial<Record<SearchMode, string>> = {
+  general: "General",
+  id: "ID",
+  q: "Contenido",
+};
+
+/** En modo General el input rutea automáticamente al param apropiado:
+ *  string solo-dígitos → `?id=` (salto directo); cualquier otra cosa → `?q=`
+ *  (búsqueda por contenido). ID y Contenido son overrides explícitos:
+ *  ID fuerza numeric-only, Contenido permite buscar strings numéricos
+ *  como texto dentro del body. */
 
 /** Filtros de Notas. Búsqueda unificada con selector ID/Contenido (paridad
  *  con /plans) + prioridad + reset. Cuando hay `id` activo, el resto queda
@@ -33,16 +43,40 @@ export function NotesFilters({
   const showReset = hasActiveFilters(filters);
   const idLocked = filters.id !== "";
 
-  // Input combinado: hoy solo modo ID (salto directo, numérico). El modo
-  // Contenido (búsqueda full-text del body) queda deshabilitado hasta que el
-  // BE exponga `q` server-side — filtrarlo client-side rompería la paginación
-  // (regla 23). Se reactiva sumando "q" a `modes` cuando exista el contrato.
-  const searchMode: SearchMode = "id";
+  // Modo del input: General (default, smart routing), ID (fuerza numeric
+  // → `?id=`) o Contenido (fuerza texto → `?q=`, incluso si es all-digits).
+  // Mode inicial: si la URL trae `?q=` con contenido solo-dígitos, asumimos
+  // Contenido explícito (General habría ruteado a id); en cualquier otro
+  // caso, arrancamos en General.
+  const initialMode: SearchMode =
+    filters.q && /^\d+$/.test(filters.q) ? "q" : "general";
+  const [searchMode, setSearchMode] = useState<SearchMode>(initialMode);
 
-  const searchValue = filters.id;
+  const handleChangeMode = (mode: SearchMode) => {
+    if (mode === searchMode) return;
+    setSearchMode(mode);
+    // Al cambiar de modo limpiamos ambos campos: cada criterio arranca en
+    // blanco.
+    onPatch({ id: "", q: "" });
+  };
+
+  const searchValue =
+    searchMode === "id" ? filters.id
+      : searchMode === "q" ? filters.q
+        : (filters.id || filters.q); // General muestra lo que haya seteado.
   const hasSearchValue = searchValue !== "";
+
   const handleChangeSearch = (v: string) => {
-    onPatch({ id: v.replace(/\D/g, ""), q: "" });
+    if (searchMode === "id") {
+      onPatch({ id: v.replace(/\D/g, ""), q: "" });
+    } else if (searchMode === "q") {
+      onPatch({ q: v, id: "" });
+    } else {
+      // General: solo-dígitos → id (salto directo), resto → q (contenido).
+      if (v === "") onPatch({ id: "", q: "" });
+      else if (/^\d+$/.test(v)) onPatch({ id: v, q: "" });
+      else onPatch({ q: v, id: "" });
+    }
   };
   const handleClearSearch = () => onPatch({ id: "", q: "" });
 
@@ -60,9 +94,9 @@ export function NotesFilters({
           startContent={
             <SearchModeSelector
               value={searchMode}
-              onChange={() => { /* modo único (ID) hasta que el BE exponga q */ }}
-              labels={{ id: "ID" }}
-              modes={["id"]}
+              onChange={handleChangeMode}
+              labels={SEARCH_MODE_LABELS}
+              modes={SEARCH_MODES}
             />
           }
           endContent={hasSearchValue ? (
@@ -77,14 +111,22 @@ export function NotesFilters({
           ) : undefined}
           value={searchValue}
           onValueChange={handleChangeSearch}
-          placeholder="ID exacto (ej. 1409)"
-          inputMode="numeric"
-          aria-label="Salto directo por ID de nota"
+          placeholder={searchMode === "id"
+            ? "ID exacto (ej. 1409)"
+            : searchMode === "q"
+              ? "Buscar en el contenido de la nota"
+              : "Buscar por ID o contenido"}
+          inputMode={searchMode === "id" ? "numeric" : "text"}
+          aria-label={searchMode === "id"
+            ? "Salto directo por ID de nota"
+            : searchMode === "q"
+              ? "Búsqueda por contenido de la nota"
+              : "Búsqueda por ID o contenido"}
           color={idLocked ? "primary" : "default"}
         />
       </div>
 
-      <Tooltip content={idLocked ? LOCK_TOOLTIP : ""} isDisabled={!idLocked}>
+      <Tooltip content={LOCK_TOOLTIP} isDisabled={!idLocked}>
         <div className="col-span-2 md:col-span-2 xl:col-span-2">
           <Select
             size="sm"
@@ -106,7 +148,7 @@ export function NotesFilters({
         </div>
       </Tooltip>
 
-      <Tooltip content={idLocked ? LOCK_TOOLTIP : PENDING_BE_TOOLTIP}>
+      <Tooltip content={LOCK_TOOLTIP} isDisabled={!idLocked}>
         <div className="col-span-2 md:col-span-2 xl:col-span-2">
           <SelectPrioridad
             value={filters.priority}
@@ -114,8 +156,8 @@ export function NotesFilters({
             includeNone
             noneLabel="Todas"
             labelPlacement="outside"
-            ariaLabel="Filtrar por prioridad (pendiente soporte backend)"
-            isDisabled
+            ariaLabel="Filtrar por prioridad"
+            isDisabled={idLocked}
           />
         </div>
       </Tooltip>

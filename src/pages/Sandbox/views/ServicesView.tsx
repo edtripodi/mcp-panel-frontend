@@ -21,8 +21,10 @@ import { useMountsSse } from "../hooks/useMountsSse";
 import { CompactServiceCard } from "../components/CompactServiceCard";
 import { CreateWorktreeModal } from "../components/CreateWorktreeModal";
 import { RequestMountModal } from "../components/RequestMountModal";
+import { SandboxEmptyState } from "../components/SandboxEmptyState";
 import type { ServiceRow } from "../components/ServiceRow";
 import { ServiceDetailPanel } from "../components/ServiceDetailPanel";
+import type { ServiceDetailTab } from "../components/ServiceDetailTabs";
 import type { SandboxFilters } from "../types/filters";
 import type { SandboxModalView } from "../types/modalView";
 
@@ -61,10 +63,12 @@ export function ServicesView() {
   }), [sp]);
 
   const selectedSlug = sp.get("slug");
+  const initialTab = (sp.get("tab") as ServiceDetailTab | null) ?? undefined;
 
   const writeUrl = useCallback((
     next: SandboxFilters,
     nextSlug: string | null | undefined,
+    nextTab?: ServiceDetailTab | null,
   ) => {
     const params = new URLSearchParams(sp);
     // El toggle superior (view) se conserva. Solo tocamos las llaves de esta vista.
@@ -72,6 +76,7 @@ export function ServicesView() {
     if (next.stackFilter) params.set("stack", next.stackFilter); else params.delete("stack");
     if (next.onlyLeased) params.set("leased", "1"); else params.delete("leased");
     if (nextSlug) params.set("slug", nextSlug); else params.delete("slug");
+    if (nextTab) params.set("tab", nextTab); else params.delete("tab");
     setSp(params, { replace: true });
   }, [setSp, sp]);
 
@@ -79,12 +84,15 @@ export function ServicesView() {
     writeUrl({ ...filters, ...patch }, selectedSlug);
   }, [filters, selectedSlug, writeUrl]);
 
-  const handleSelectSlug = useCallback((slug: string) => {
-    writeUrl(filters, slug);
-  }, [filters, writeUrl]);
+  const handleSelectSlug = useCallback(
+    (slug: string, tab?: ServiceDetailTab) => {
+      writeUrl(filters, slug, tab ?? null);
+    },
+    [filters, writeUrl],
+  );
 
   const handleCloseDetail = useCallback(() => {
-    writeUrl(filters, null);
+    writeUrl(filters, null, null);
   }, [filters, writeUrl]);
 
   const handleResetFilters = useCallback(() => {
@@ -243,29 +251,16 @@ export function ServicesView() {
   const anyActive = activeAdvanced > 0 || filters.onlyLeased || filters.serviceSearch !== "";
   const hasSelection = selectedSlug != null;
 
-  // Auto-selección del primer service (alfabético) apenas hay data y el user
-  // no eligió nada. Cubre 3 casos:
-  //   1) Entrada por primera vez sin `?slug=` en URL.
-  //   2) `?slug=` apunta a un service que el filtro actual excluye → saltamos
-  //      al primero visible para no dejar el detalle huérfano.
-  //   3) `?slug=` es de un service que dejó de existir en el catálogo.
-  const desktopAutoSelect = typeof window !== "undefined"
-    && window.matchMedia("(min-width: 768px)").matches;
+  // Sin auto-selección: si `?slug=` apunta a un service que el filtro actual
+  // excluye o al catálogo ya no lo tiene, limpiamos la URL para no dejar el
+  // detalle huérfano — pero NO elegimos otro por el user.
   useEffect(() => {
-    // Guard cross-view: si el toggle ya cambió a `?view=pipeline`, `ServicesView`
-    // puede estar en su último render antes de desmontar. Cortamos el effect
-    // para no reescribir la URL con `?slug=` cuando el user ya se fue a pipeline.
     if (sp.get("view") === "pipeline") return;
+    if (selectedSlug == null) return;
     if (rows.length === 0) return;
-    const currentIsVisible = selectedSlug != null
-      && rows.some((r) => r.service.slug === selectedSlug);
+    const currentIsVisible = rows.some((r) => r.service.slug === selectedSlug);
     if (currentIsVisible) return;
-    // En mobile respetamos el flujo master-first: si el user no eligió nada,
-    // le mostramos la lista antes del detalle.
-    if (selectedSlug == null && !desktopAutoSelect) return;
-    writeUrl(filters, rows[0].service.slug);
-    // Deps: rows para actualizar cuando cambia el catálogo; selectedSlug para
-    // re-evaluar tras `handleCloseDetail`; filters/writeUrl para captura fresca.
+    writeUrl(filters, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, selectedSlug]);
 
@@ -414,13 +409,14 @@ export function ServicesView() {
               </div>
             </aside>
 
-            {hasSelection && (
+            {hasSelection ? (
               <div
                 key={selectedSlug ?? "empty"}
                 className="flex-1 min-w-0 min-h-0 sandbox-detail-enter px-2"
               >
                 <ServiceDetailPanel
                   serviceSlug={selectedSlug!}
+                  initialTab={initialTab}
                   onClose={handleCloseDetail}
                   onRequestMount={(mount) =>
                     setModalView({ kind: "request_mount", service: mount })
@@ -433,6 +429,15 @@ export function ServicesView() {
                     })
                   }
                   onNavigateToPipeline={handleCloseDetail}
+                />
+              </div>
+            ) : (
+              <div className="hidden md:flex flex-1 min-w-0 min-h-0 px-2">
+                <SandboxEmptyState
+                  rows={rows}
+                  hasFilters={anyActive}
+                  devsById={devsById}
+                  onSelectSlug={handleSelectSlug}
                 />
               </div>
             )}
