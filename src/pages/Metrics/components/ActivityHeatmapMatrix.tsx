@@ -90,7 +90,9 @@ export function ActivityHeatmapMatrix({
         </div>
       </div>
 
-      {!compact && <HeatmapMarginals data={data} />}
+      {!compact && (
+        <HeatmapMarginals data={data} highlightDev={hoveredDev} />
+      )}
       {!compact && <HeatmapLegend max={maxCount} />}
     </div>
   );
@@ -194,11 +196,28 @@ function HeatmapStatRow({ data }: { data: ActivityHeatmap }) {
   );
 }
 
-function HeatmapMarginals({ data }: { data: ActivityHeatmap }) {
+function HeatmapMarginals({
+  data, highlightDev,
+}: {
+  data: ActivityHeatmap;
+  highlightDev: ActivityHeatmapDevBreakdown | null;
+}) {
   const byDow = data.marginals?.by_dow ?? [];
   const byHour = data.marginals?.by_hour ?? [];
   const maxDow = byDow.reduce((m, x) => (x.count > m ? x.count : m), 0);
   const maxHour = byHour.reduce((m, x) => (x.count > m ? x.count : m), 0);
+
+  const devByDow = new Map<number, number>();
+  const devByHour = new Map<number, number>();
+  if (highlightDev) {
+    for (const c of highlightDev.cells) {
+      devByDow.set(c.dow, (devByDow.get(c.dow) ?? 0) + c.count);
+      devByHour.set(c.hour, (devByHour.get(c.hour) ?? 0) + c.count);
+    }
+  }
+
+  const trackClass = highlightDev ? "bg-primary/10" : "bg-primary/30";
+  const devName = highlightDev?.name || highlightDev?.email || "";
 
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6">
@@ -210,20 +229,28 @@ function HeatmapMarginals({ data }: { data: ActivityHeatmap }) {
           {DAYS.map((d) => {
             const entry = byDow.find((x) => x.dow === d);
             const count = entry?.count ?? 0;
+            const devCount = devByDow.get(d) ?? 0;
             const pct = maxDow > 0 ? (count / maxDow) * 100 : 0;
+            const devPct = maxDow > 0 ? (devCount / maxDow) * 100 : 0;
             return (
               <div key={`mdow-${d}`} className="flex items-center gap-2">
                 <span className="text-xs text-default-500 w-10">
                   {DAY_LABELS_SHORT[d]}
                 </span>
-                <div className="flex-1 h-3 bg-default-100 rounded-sm overflow-hidden">
+                <div className="flex-1 h-3 bg-default-100 rounded-sm overflow-hidden relative">
                   <div
-                    className="h-full bg-primary/30"
+                    className={`h-full ${trackClass}`}
                     style={{ width: `${pct}%` }}
                   />
+                  {highlightDev && (
+                    <div
+                      className="h-full bg-primary/70 absolute inset-y-0 left-0"
+                      style={{ width: `${devPct}%` }}
+                    />
+                  )}
                 </div>
-                <span className="text-xs text-default-500 w-10 text-right">
-                  {count}
+                <span className="text-xs text-default-500 w-16 text-right tabular-nums">
+                  {highlightDev ? `${devCount} / ${count}` : count}
                 </span>
               </div>
             );
@@ -239,10 +266,13 @@ function HeatmapMarginals({ data }: { data: ActivityHeatmap }) {
           {HOURS.map((h) => {
             const entry = byHour.find((x) => x.hour === h);
             const count = entry?.count ?? 0;
+            const devCount = devByHour.get(h) ?? 0;
             const pct = maxHour > 0 ? (count / maxHour) * 100 : 0;
-            const tooltip = `${pad2(h)}:00 — ${count} ${
-              count === 1 ? "evento" : "eventos"
-            }`;
+            const devPct = maxHour > 0 ? (devCount / maxHour) * 100 : 0;
+            const eventosLabel = count === 1 ? "evento" : "eventos";
+            const tooltip = highlightDev
+              ? `${devName} · ${pad2(h)}:00 — ${devCount} de ${count} ${eventosLabel}`
+              : `${pad2(h)}:00 — ${count} ${eventosLabel}`;
             return (
               <Tooltip
                 key={`mhour-${h}`}
@@ -250,11 +280,20 @@ function HeatmapMarginals({ data }: { data: ActivityHeatmap }) {
                 placement="top"
                 delay={150}
               >
-                <div className="flex-1 flex flex-col justify-end h-full">
+                <div className="flex-1 flex flex-col justify-end h-full relative">
                   <div
-                    className="bg-primary/30 rounded-sm"
+                    className={`${trackClass} rounded-sm`}
                     style={{ height: `${pct}%`, minHeight: count > 0 ? 2 : 0 }}
                   />
+                  {highlightDev && (
+                    <div
+                      className="bg-primary/70 rounded-sm absolute inset-x-0 bottom-0"
+                      style={{
+                        height: `${devPct}%`,
+                        minHeight: devCount > 0 ? 2 : 0,
+                      }}
+                    />
+                  )}
                 </div>
               </Tooltip>
             );
