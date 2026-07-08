@@ -83,7 +83,10 @@ export function ChatPage() {
             </Button>
             <Card shadow="sm" className="flex-1 min-h-0">
               <CardBody className="h-full overflow-hidden p-0">
-                <ConversationThread cid={activeCid} />
+                <ConversationThread
+                  cid={activeCid}
+                  onConversationCreated={handleSelect}
+                />
               </CardBody>
             </Card>
           </div>
@@ -111,7 +114,10 @@ export function ChatPage() {
           className="md:col-span-5 xl:col-span-9 min-h-0"
         >
           <CardBody className="h-full overflow-hidden p-0">
-            <ConversationThread cid={activeCid} />
+            <ConversationThread
+              cid={activeCid}
+              onConversationCreated={handleSelect}
+            />
           </CardBody>
         </Card>
       </div>

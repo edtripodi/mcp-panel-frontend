@@ -1,30 +1,71 @@
-import { Button } from "@heroui/button";
 import { Skeleton } from "@heroui/skeleton";
-import { Textarea } from "@heroui/input";
-import { Tooltip } from "@heroui/tooltip";
-import { useQuery } from "@tanstack/react-query";
-import { Send } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   getHistorialChat,
   getListarConversaciones,
+  postNuevaConversacion,
 } from "../../api/chatClient";
+import { chatWs } from "../../api/chatWsClient";
+import { getAccessToken } from "../../auth/authClient";
 import { ApiErrorMessage } from "../../components/ApiErrorMessage";
+import { ChatConnectionChip } from "./ChatConnectionChip";
 import { MessageBubble } from "./MessageBubble";
+import { StreamingBubble } from "./StreamingBubble";
 import { ThreadHeader } from "./ThreadHeader";
+import { ThreadInput } from "./ThreadInput";
 import type { Conversation } from "./types";
 
 export interface ConversationThreadProps {
   /** Conversación a renderizar. `null` muestra placeholder de selección. */
   cid: number | null;
+  /** Callback opcional para notificar al parent que se creó una nueva
+   *  conversación desde el CTA `limit_reached` — el parent debe cambiar el
+   *  cid activo al nuevo. Sin este callback, la lista se refresca pero el
+   *  cid queda apuntando a la conv vieja (obfuscada). */
+  onConversationCreated?: (newCid: number) => void;
 }
 
 const PAGE_SIZE = 100;
 
-/** Hilo de mensajes + header con tier + input deshabilitado (WS pendiente).
+/** Hilo de mensajes + header con tier + input WS-driven.
  *  Componente agnóstico al contenedor (regla 18): el consumidor decide si
- *  vive en una página o un drawer. */
-export function ConversationThread({ cid }: ConversationThreadProps) {
+ *  vive en una página o un drawer. El singleton `chatWs` sostiene una única
+ *  sesión por dev — página y drawer comparten la misma conexión. */
+export function ConversationThread({
+  cid,
+  onConversationCreated,
+}: ConversationThreadProps) {
+  const qc = useQueryClient();
+  const wsState = useSyncExternalStore(chatWs.subscribe, chatWs.getState);
+
+  // El thread abre la conexión cuando lo montan con un cid activo. No
+  // desconectamos al unmount: el server sostiene la sesión y sobrevive el
+  // cambio de ruta / cierre del drawer (contrato: una sesión por dev_id).
+  useEffect(() => {
+    if (cid == null) return;
+    chatWs.connect(getAccessToken);
+  }, [cid]);
+
+  const handleReconnect = () => {
+    chatWs.connect(getAccessToken);
+  };
+
+  // CTA `Nueva conversación` del ThreadInput cuando el status es
+  // limit_reached. Reusa el mismo endpoint que ConversationsList: el
+  // backend obfusca la conv actual y devuelve la nueva. Después del OK,
+  // forzamos re-handshake del WS para que el próximo `ready` traiga el
+  // conversation_id nuevo (imprescindible cuando veníamos de limit_reached).
+  const newConvMutation = useMutation({
+    mutationFn: postNuevaConversacion,
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
+      qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
+      chatWs.connect(getAccessToken);
+      onConversationCreated?.(created.id);
+    },
+  });
+
   const historyQuery = useQuery({
     queryKey: ["getHistorialChat", cid, PAGE_SIZE],
     queryFn: () =>
@@ -56,10 +97,28 @@ export function ConversationThread({ cid }: ConversationThreadProps) {
   const items = historyQuery.data?.items ?? [];
   const hasItems = items.length > 0;
 
+  // Streaming activo si el WS habla de ESTA misma conv y hay turno en vuelo
+  // o parcial errored (para dejar visible el error hasta el próximo envío).
+  const isStreamingThisConv =
+    cid != null &&
+    wsState.conversationId === cid &&
+    wsState.turn.status !== "idle";
+
+  // Reconciliación con REST: al completar un turno (`lastCompletedAt`
+  // cambia), invalidamos history y lista de conversaciones para que el
+  // mensaje persistido reemplace al streaming buffer y el `tokens_total` de
+  // la conv se actualice en la lista + ThreadHeader.
+  useEffect(() => {
+    if (!wsState.lastCompletedAt) return;
+    if (cid == null) return;
+    qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
+    qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
+  }, [wsState.lastCompletedAt, cid, qc]);
+
   useEffect(() => {
     if (!scrollRef.current) return;
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [cid, items.length]);
+  }, [cid, items.length, isStreamingThisConv, wsState.turn.assistantChunks.length]);
 
   if (cid == null) {
     return (
@@ -77,6 +136,7 @@ export function ConversationThread({ cid }: ConversationThreadProps) {
   return (
     <div className="flex flex-col h-full">
       <ThreadHeader cid={cid} tokensTotal={conversation?.tokens_total ?? null} />
+      <ChatConnectionChip state={wsState} onReconnect={handleReconnect} />
 
       <div
         ref={scrollRef}
@@ -97,9 +157,16 @@ export function ConversationThread({ cid }: ConversationThreadProps) {
         {items.map((m) => (
           <MessageBubble key={m.id} message={m} />
         ))}
+
+        {isStreamingThisConv && <StreamingBubble turn={wsState.turn} />}
       </div>
 
-      <ThreadInputDisabled />
+      <ThreadInput
+        wsState={wsState}
+        cid={cid}
+        onCreateNewConversation={() => newConvMutation.mutate()}
+        isCreatingNew={newConvMutation.isPending}
+      />
     </div>
   );
 }
@@ -110,36 +177,6 @@ function ThreadSkeleton() {
       <Skeleton className="h-20 w-3/4 rounded-lg" />
       <Skeleton className="h-16 w-2/3 rounded-lg self-end" />
       <Skeleton className="h-24 w-3/4 rounded-lg" />
-    </div>
-  );
-}
-
-function ThreadInputDisabled() {
-  return (
-    <div className="border-t border-divider bg-content1 p-3 flex-shrink-0">
-      <div className="flex items-end gap-2">
-        <Textarea
-          size="sm"
-          minRows={1}
-          maxRows={4}
-          placeholder="Envío en preparación — disponible cuando se conecte el supervisor."
-          isDisabled
-          aria-label="Mensaje al chat"
-        />
-        <Tooltip content="Envío en preparación — disponible cuando se conecte el supervisor.">
-          <span>
-            <Button
-              size="sm"
-              color="primary"
-              isIconOnly
-              isDisabled
-              aria-label="Enviar mensaje"
-            >
-              <Send size={16} />
-            </Button>
-          </span>
-        </Tooltip>
-      </div>
     </div>
   );
 }

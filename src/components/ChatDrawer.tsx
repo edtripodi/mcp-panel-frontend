@@ -93,7 +93,7 @@ export function ChatDrawer({ isOpen, onClose }: ChatDrawerProps) {
               />
             </div>
           ) : (
-            <ConversationThread cid={cid} />
+            <ConversationThread cid={cid} onConversationCreated={setCid} />
           )}
         </DrawerBody>
       </DrawerContent>
