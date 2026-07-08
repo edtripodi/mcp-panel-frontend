@@ -432,7 +432,7 @@ export function ServicesView() {
                 />
               </div>
             ) : (
-              <div className="hidden md:flex flex-1 min-w-0 min-h-0 px-2">
+              <div className="hidden md:block flex-1 min-w-0 min-h-0 px-2">
                 <SandboxEmptyState
                   rows={rows}
                   hasFilters={anyActive}

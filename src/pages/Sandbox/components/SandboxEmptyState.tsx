@@ -99,7 +99,7 @@ export function SandboxEmptyState(
   const uninitializedRows = buckets.uninitialized;
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="h-full w-full overflow-y-auto">
       <div className="w-full py-6 px-4 flex flex-col gap-6">
         <div className="flex flex-col items-center gap-1 text-center">
           <div className="inline-flex items-center gap-2 text-default-600">
