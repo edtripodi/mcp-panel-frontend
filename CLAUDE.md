@@ -396,6 +396,181 @@ Directo, conciso, técnico. Sin preámbulos vacíos ("Voy a empezar por..." → 
       pane (típicamente `md:flex` → `md:block` para que el child block-level
       tome 100% naturalmente, ver `SandboxEmptyState` como referencia).
 
+29. **Integración de submódulos del ecosistema Boxito (`serviceAuth` + `src/core`
+    y potencialmente `serviceIntegraciones`, `serviceTracking`, etc.): patrón
+    canónico + trampas conocidas.**
+
+    Todo el manejo de sesiones vive en dos submódulos externos, no en código
+    local del panel. Este es el patrón usado por todos los FEs del equipo
+    (fe_boxito, fe_gotita, fe_login_sso). Si en un FE nuevo hay que replicar la
+    integración (o traer otro `service*` acá), respetá el checklist:
+
+    ### 29.a — Alta de submódulos
+
+    ```bash
+    git submodule add -b sbx https://git.indetec.com.ar/lautaro/ProyectoReact-core.git src/core
+    git submodule add -b master https://git.indetec.com.ar/lautaro/ProyectoReact-ServiceAuth.git src/modules/serviceAuth
+    ```
+
+    - **`src/core`** trackea `sbx` (rama estable del ecosistema). **`serviceAuth`**
+      trackea `master`. Cada `service*` tiene su branch canónica — mirar
+      `.gitmodules` de `Proyecto-React-Boxit` como referencia.
+    - `serviceAuth` **arrastra** `src/core` como dependencia (importa `@core/*`).
+      No podés traer `serviceAuth` sin `src/core`.
+
+    ### 29.b — Aliases
+
+    Los aliases se declaran **solo en `vite.config.ts` (runtime)**, NO en
+    `tsconfig.json` (`paths`). Motivo: si tsc tiene `paths` que resuelven a
+    archivos reales del submódulo, va a **tracear el interior** aunque estén en
+    `exclude`, y va a fallar por errores de tipos internos del submódulo.
+    Solución canónica:
+
+    ```ts
+    // vite.config.ts
+    resolve: {
+      alias: {
+        "@auth": path.resolve(__dirname, "src/modules/serviceAuth/src"),
+        "@core": path.resolve(__dirname, "src/core"),
+      },
+    },
+    ```
+
+    ```ts
+    // src/submodules.d.ts
+    declare module "@auth/*";
+    declare module "@core/*";
+    ```
+
+    ```json
+    // tsconfig.json — SIN "paths", CON exclude
+    "exclude": ["src/core", "src/modules/serviceAuth"]
+    ```
+
+    Trade-off consciente: perdés autocomplete cross-boundary hacia el submódulo.
+    A cambio, cada submódulo se valida con su propio `npm run build` upstream y
+    el tsc del panel no explota por ellos.
+
+    ⚠ **`src/core` tiene subdirectorio distinto al de `serviceAuth`**: en `core`
+    todo cuelga de la raíz del repo (no hay `src/` intermedio). En `serviceAuth`
+    sí hay `src/`. Por eso los alias son distintos (`src/core` vs
+    `src/modules/serviceAuth/src`).
+
+    ### 29.c — Env vars: `process.env.*` inyectadas por Vite `define`
+
+    El submódulo lee `process.env.PATH_API_AUTH`, `process.env.PATH_FRONT_LOGIN`,
+    `process.env.APP_NAME`. NO usa `import.meta.env`. Vite las inyecta en
+    build-time con `define`:
+
+    ```ts
+    // vite.config.ts
+    const PATH_API_AUTH = env.VITE_PATH_API_AUTH ?? "";   // ⚠ default vacío
+    const PATH_FRONT_LOGIN = env.VITE_PATH_FRONT_LOGIN || "https://sbx-authapp.boxito.com.ar";
+    const APP_NAME = env.VITE_APP_NAME || "<slug>";
+    define: {
+      "process.env.PATH_API_AUTH": JSON.stringify(PATH_API_AUTH),
+      "process.env.PATH_FRONT_LOGIN": JSON.stringify(PATH_FRONT_LOGIN),
+      "process.env.APP_NAME": JSON.stringify(APP_NAME),
+    },
+    ```
+
+    ⚠ **`PATH_API_AUTH` default = `""` (mismo origin)**, no un host absoluto.
+    El `authService.ts` del submódulo arma `${PATH_API_AUTH}/api/authentication/...`.
+    Con string vacío queda `/api/authentication/...` = mismo origin, y el proxy
+    Vite (dev) / nginx (prod) lo redirige al auth server. Si le ponés
+    `https://sbx-auth.boxito.com.ar` acá, en dev **fallan las requests por CORS**
+    (el auth server no habilita `localhost:5173`), el canje SSO revienta,
+    `RequireAuth` redirige a login, login te canjea de nuevo → **loop infinito
+    con pantalla en blanco**. Es un síntoma muy específico y sospechosamente
+    fácil de crearse por default.
+
+    ### 29.d — `React.StrictMode` es incompatible con `LoginProvider`
+
+    **NO montar `<React.StrictMode>`** en `main.tsx`. En dev, StrictMode corre
+    los `useEffect` 2× — el bootstrap de `LoginProvider` limpia los params SSO
+    (`?ticket_id&temp_code`) con `history.replaceState` en el primer run ANTES
+    de que termine el canje async. El segundo run ya no ve los params → dispatch
+    `SET_UNAUTHENTICATED` → `RequireAuth` redirige a login → loop.
+
+    Los demás FEs del ecosistema tampoco usan StrictMode por esta razón. Si el
+    submódulo publica una versión StrictMode-safe (persistir params en
+    sessionStorage antes del clean, o mover el clean al after-canje), se puede
+    reactivar. Hasta entonces, comentario en `main.tsx` obligatorio explicando
+    el motivo.
+
+    ### 29.e — `LoginProvider` sí; `AuthProvider` grande del submódulo NO
+
+    `serviceAuth` exporta **dos** providers de contexto:
+
+    - **`@auth/context/LoginProvider`** — bootstrap SSO, tokens, refresh,
+      multi-tab. **Este SÍ va** en `App.tsx` (envuelve `RequireAuth` + Routes).
+    - **`@auth/context/AuthProvider`** — provider "grande" con empresas +
+      sucursales + `useAlert` + push tokens FCM + permisos multi-empresa Boxit.
+      **Este NO** en paneles admin del MCP: choca con reglas del proyecto
+      (regla 4 sin `useAlert`), depende de conceptos que no aplican
+      (multi-empresa, sucursales), y arrastra dependencies pesadas (LiveKit,
+      chart.js, MUI). El panel usa **solo** `LoginProvider` + `utilsAuth`.
+
+    Corolario: **las vistas UI del submódulo (`MiPerfil`, `MiEmpresa`,
+    `PanelUsuarios`, `LiveKitCallProvider`, etc.) están atadas al dominio Boxit
+    y no se rutean en un panel MCP.** Si necesitás algo equivalente al MCP,
+    hacé la vista propia — no forkees ni stubees el AuthProvider grande.
+
+    ### 29.f — Un único helper local para leer el access token
+
+    `src/auth/token.ts`:
+
+    ```ts
+    export function getAccessToken(): string | null {
+      try {
+        const raw = localStorage.getItem("authTokens");
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as { access_token?: string } | null;
+        return parsed?.access_token ?? null;
+      } catch {
+        return null;
+      }
+    }
+    ```
+
+    **Todos** los consumidores de tokens del panel (interceptor axios, WS chat,
+    SSE sandbox) importan de acá. NUNCA leer `localStorage["authTokens"]` desde
+    otro archivo. Si el submódulo cambia la key o el shape, tocás UN archivo.
+
+    ### 29.g — Logout: `utilsAuth.logout()` es la única fuente de verdad
+
+    ```tsx
+    import { logout } from "@core/utils/utilsAuth";
+    <button onClick={() => logout()}>Cerrar sesión</button>
+    ```
+
+    NO inventar un logout casero (`localStorage.removeItem` + `window.location.href`).
+    `utilsAuth.logout()` (a) `clearAllLocalStorage()`, (b) redirige a
+    `${PATH_FRONT_LOGIN}/login?logout=true&redirect=<here>` → el **login front**
+    llama a `POST /api/authentication/auth/sso/logout/` para revocar la
+    DeviceSession en el BE. **Sin esto, la DeviceSession queda viva y el auth
+    server te re-emite tokens al volver al login** (bug histórico del panel
+    pre-plan-#1800: "cerrar sesión refresca la página pero no cierra la sesión").
+
+    Idéntico para el 401 del interceptor axios: `utilsAuth.redirectToLogin("PIRED")`,
+    no un `window.location.href` custom.
+
+    ### 29.h — Deps peers que arrastra `serviceAuth`
+
+    Al `npm install` de otras cosas después de traer los submódulos, si aparece
+    `Cannot find package X`, agregalo al `package.json` del FE (no del
+    submódulo). Las que sí o sí van al panel MCP:
+
+    - `jwt-decode` (LoginProvider decodifica `exp`, `is_staff`, `user_id`).
+    - `qs` (usada por `authService.ts`).
+    - `@capacitor/core` (usada por `@core/utils/platform.ts`; devuelve `"web"`
+      en el panel — stub inofensivo).
+
+    Las peers pesadas (LiveKit, chart.js, react-syntax-highlighter, MUI) NO se
+    cargan al bundle si no las importás — el tree-shake de Vite las saca. Pero
+    npm igual las trae a `node_modules` (~200 MB extras) porque son
+    `dependencies` del submódulo.
+
 ---
 
 ## Estilos prohibidos (migrar al tocar el archivo)

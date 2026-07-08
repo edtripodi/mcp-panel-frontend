@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { mcp } from "../api/managementClient";
 import type { MeResponse, WorkspaceResponse } from "../api/types";
-import { clearTokens, redirectToLogin } from "../auth/authClient";
+import { logout } from "@core/utils/utilsAuth";
 
 const STALE_MS = 5 * 60 * 1000;
 
@@ -113,7 +113,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         <Button
           size="sm"
           variant="bordered"
-          onPress={() => { clearTokens(); redirectToLogin(false); }}
+          onPress={() => logout()}
         >
           Cerrar sesión
         </Button>

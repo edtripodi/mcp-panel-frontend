@@ -7,7 +7,7 @@ import {
   postNuevaConversacion,
 } from "../../api/chatClient";
 import { chatWs } from "../../api/chatWsClient";
-import { getAccessToken } from "../../auth/authClient";
+import { getAccessToken } from "../../auth/token";
 import { ApiErrorMessage } from "../../components/ApiErrorMessage";
 import { ChatConnectionChip } from "./ChatConnectionChip";
 import { MessageBubble } from "./MessageBubble";

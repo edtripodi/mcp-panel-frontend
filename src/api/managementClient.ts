@@ -1,5 +1,6 @@
 import axios, { AxiosError } from "axios";
-import { clearTokens, getAccessToken, redirectToLogin } from "../auth/authClient";
+import { redirectToLogin } from "@core/utils/utilsAuth";
+import { getAccessToken } from "../auth/token";
 import { MCP_API_BASE } from "../lib/config";
 
 export const mcp = axios.create({
@@ -26,8 +27,9 @@ mcp.interceptors.response.use(
   (r) => r,
   (err: AxiosError) => {
     if (err.response?.status === 401) {
-      clearTokens();
-      redirectToLogin(true);
+      // utilsAuth.redirectToLogin limpia localStorage y navega al login front
+      // con motive=PIRED. El login front decide si mostrar sso_error / reintentar.
+      redirectToLogin("PIRED");
     }
     return Promise.reject(err);
   },

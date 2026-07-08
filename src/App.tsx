@@ -1,7 +1,8 @@
 import { HeroUIProvider } from "@heroui/system";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AuthProvider } from "./auth/AuthProvider";
+import { LoginProvider } from "@auth/context/LoginProvider";
+import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
 import { AuditPage } from "./pages/Audit/AuditPage";
 import { BugsPage } from "./pages/Bugs/BugsPage";
@@ -34,37 +35,39 @@ export function App() {
       <HeroUIProvider>
         <QueryClientProvider client={qc}>
           <BrowserRouter>
-            <AuthProvider>
-              <Routes>
-                <Route element={<Layout />}>
-                  <Route index element={<Navigate to="/devs" replace />} />
-                  <Route path="/devs" element={<DevsPage />} />
-                  <Route path="/teams" element={<TeamsPage />} />
-                  <Route path="/grants" element={<GrantsPage />} />
-                  <Route path="/plans" element={<PlansPage />} />
-                  <Route path="/bugs" element={<BugsPage />} />
-                  <Route
-                    path="/feature-requests"
-                    element={<FeatureRequestsPage />}
-                  />
-                  <Route path="/directives" element={<DirectivesPage />} />
-                  <Route path="/pipeline" element={<PipelinePage />} />
-                  <Route path="/sprints" element={<SprintsPage />} />
-                  <Route path="/notes" element={<NotesPage />} />
-                  <Route path="/catalog" element={<CatalogPage />} />
-                  <Route path="/sandbox" element={<SandboxPage />} />
-                  <Route path="/chat" element={<ChatPage />} />
-                  <Route path="/audit" element={<AuditPage />} />
-                  <Route path="/metrics" element={<MetricsPage />} />
-                  <Route
-                    path="/time"
-                    element={<Navigate to="/profile?view=tiempo" replace />}
-                  />
-                  <Route path="/config" element={<ConfigPage />} />
-                  <Route path="/profile" element={<ProfilePage />} />
-                </Route>
-              </Routes>
-            </AuthProvider>
+            <LoginProvider>
+              <RequireAuth>
+                <Routes>
+                  <Route element={<Layout />}>
+                    <Route index element={<Navigate to="/devs" replace />} />
+                    <Route path="/devs" element={<DevsPage />} />
+                    <Route path="/teams" element={<TeamsPage />} />
+                    <Route path="/grants" element={<GrantsPage />} />
+                    <Route path="/plans" element={<PlansPage />} />
+                    <Route path="/bugs" element={<BugsPage />} />
+                    <Route
+                      path="/feature-requests"
+                      element={<FeatureRequestsPage />}
+                    />
+                    <Route path="/directives" element={<DirectivesPage />} />
+                    <Route path="/pipeline" element={<PipelinePage />} />
+                    <Route path="/sprints" element={<SprintsPage />} />
+                    <Route path="/notes" element={<NotesPage />} />
+                    <Route path="/catalog" element={<CatalogPage />} />
+                    <Route path="/sandbox" element={<SandboxPage />} />
+                    <Route path="/chat" element={<ChatPage />} />
+                    <Route path="/audit" element={<AuditPage />} />
+                    <Route path="/metrics" element={<MetricsPage />} />
+                    <Route
+                      path="/time"
+                      element={<Navigate to="/profile?view=tiempo" replace />}
+                    />
+                    <Route path="/config" element={<ConfigPage />} />
+                    <Route path="/profile" element={<ProfilePage />} />
+                  </Route>
+                </Routes>
+              </RequireAuth>
+            </LoginProvider>
           </BrowserRouter>
         </QueryClientProvider>
       </HeroUIProvider>

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { getAccessToken } from "../../../auth/authClient";
+import { getAccessToken } from "../../../auth/token";
 import { MCP_API_BASE } from "../../../lib/config";
 import type {
   MountBulkRow, MountsBulkResponse,

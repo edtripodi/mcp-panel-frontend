@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { clearTokens, redirectToLogin } from "../auth/authClient";
+import { logout } from "@core/utils/utilsAuth";
 import { useWorkspace, WorkspaceProvider } from "../contexts/WorkspaceContext";
 import { useThemeMode } from "../lib/theme";
 import { ChatLauncher } from "./ChatLauncher";
@@ -230,10 +230,7 @@ function LayoutInner() {
                 <div className="my-1 border-t border-divider" />
                 <button
                   type="button"
-                  onClick={() => {
-                    clearTokens();
-                    redirectToLogin(false);
-                  }}
+                  onClick={() => logout()}
                   className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-danger hover:bg-danger-50 transition text-left"
                 >
                   <LogOut size={16} />
