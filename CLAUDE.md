@@ -269,6 +269,133 @@ Directo, conciso, técnico. Sin preámbulos vacíos ("Voy a empezar por..." → 
     Ejemplo de referencia en repo: `HeatmapDevChips` + estado interno de
     `ActivityHeatmapMatrix` (spotlight sobre celdas + marginals).
 
+28. **Gráficos de detalle general: hand-rolled con SVG + Tailwind. Sin
+    librería de charts.**
+
+    No hay `recharts`, `d3`, `nivo`, `victory` ni equivalentes en
+    `package.json` — no agregar sin discutirlo. Los charts existentes son
+    todos hand-rolled: divs con `flex-1` para proporciones, `<svg>` para
+    formas custom, colores con tokens HeroUI, tooltip con `@heroui/tooltip`.
+    Referencias en repo: `FixJobCostDonut`, `FixJobDiffChart`,
+    `FixJobPhaseMetricsChart`, `ActivityHeatmapView` (avanzado),
+    `SandboxEmptyState.SandboxStrip` (strip proporcional).
+
+    ### 28.a — Strip proporcional para distribuciones categóricas
+
+    Cuando hay N entidades (services, dev, plans) con un status finito
+    (`canonical|leased|queued|uninitialized`, `done|running|failed`, etc.),
+    la representación canónica es un **strip horizontal full-width** donde
+    cada entidad es un bloque:
+
+    - Contenedor: `w-full flex h-16 rounded-lg overflow-hidden border border-divider bg-content1`.
+    - Cada bloque: `flex-1 min-w-0 h-full` — el `flex-1` uniforme asegura
+      que el ancho ES la proporción (1/N por bloque, agrupado por status
+      da la barra apilada).
+    - Ordenar por `STATUS_ORDER` (mismo array que la legend, ver 28.b) y
+      dentro del status por slug alfabético.
+    - Separador entre grupos de status distinto: `<div className="w-1 flex-shrink-0 bg-content1" aria-hidden />`.
+    - Texto inline en el bloque cuando entra (`truncate` + `mix-blend-luminosity`),
+      no obligatorio — el hover del tooltip cubre el detalle.
+
+    Ejemplo de referencia: `SandboxStrip` en `SandboxEmptyState.tsx`.
+
+    ### 28.b — Color por status: reusar los mismos tokens que dots/chips
+
+    Los colores del chart **empatan uno-a-uno** con los `dot`/`chip` que
+    represente la misma entidad en otros componentes (cards, sidebar,
+    tables). No hay dos paletas para el mismo dominio.
+
+    - `bg-success` para OK/libre/canonical, `bg-warning` para lease/warning,
+      `bg-danger` para error/queued, `bg-default-300` para
+      inactivo/uninitialized.
+    - Centralizar en un `STATUS_META` local: `{ label, bg, text, ring, blurb }`
+      por status. `label` para legend + aria, `bg` para el bloque, `text`
+      para el status label del tooltip, `ring` para hover state, `blurb`
+      para el `<p>` explicativo del tooltip (28.c).
+
+    ### 28.c — Tooltip enriquecido con blurb + hint accionable
+
+    HeroUI `Tooltip content={<JSX />}` obligatorio en charts clickeables.
+    Estructura mínima:
+
+    ```tsx
+    <div className="flex flex-col gap-1 p-1 min-w-[220px]">
+      <div className="flex items-center justify-between gap-2 pb-1 border-b border-divider">
+        <code className="text-sm font-semibold text-foreground">{slug}</code>
+        <span className={"text-[10px] uppercase font-semibold " + meta.text}>
+          {meta.label}
+        </span>
+      </div>
+      <span className="text-xs text-default-600">{name}</span>
+      {stack && <span className="text-[11px] text-default-500">Stack: {stack}</span>}
+      <div className="flex flex-col gap-0.5 text-[11px] mt-0.5">
+        <TooltipRow label="..." value={...} />
+        ...
+      </div>
+      <p className="text-[11px] text-default-500 italic border-t border-divider pt-1 mt-0.5">
+        {meta.blurb}
+      </p>
+      <p className="text-[10px] text-default-400 mt-0.5">Click para abrir el detalle.</p>
+    </div>
+    ```
+
+    Reglas del tooltip:
+    - **Header**: identificador + status label (mismo color que la legend).
+    - **Meta**: name, stack, o cualquier campo del catálogo relevante.
+    - **Estado dinámico** (`TooltipRow label/value`): holder, TTL, cola,
+      worktrees, applied_label — solo los que apliquen (condicional).
+    - **Blurb del status**: una línea corta explicando qué significa ese
+      estado ("El worktree canonical está aplicado…", "Un dev o el
+      auto-fixer tomó el sandbox…"). Vive en `STATUS_META[status].blurb`.
+    - **Hint accionable**: si el bloque es clickeable, cerrar con "Click
+      para X" en `text-[10px] text-default-400`.
+
+    ### 28.d — Interactividad: focus-visible + hover-brightness
+
+    Bloques clickeables (`<button>`, no `<div>`) llevan siempre:
+
+    ```tsx
+    className={
+      "flex-1 min-w-0 h-full flex items-center justify-center " +
+      "relative transition hover:brightness-110 focus:outline-none " +
+      "focus-visible:ring-2 focus-visible:ring-primary focus-visible:z-10 " +
+      meta.bg
+    }
+    aria-label={`${slug} — ${meta.label}`}
+    ```
+
+    - `hover:brightness-110` para señal visual sin cambiar el color (respeta
+      la codificación de status).
+    - `focus-visible:ring-2 focus-visible:z-10` para que el ring no lo tape
+      el hermano.
+    - `aria-label` con identidad + status para lectores de pantalla.
+    - Overlay opcional con `ring-2 ring-inset ring-primary` sobre el bloque
+      para marcar entidades con un estado secundario (ej. auto-feature en
+      curso) — no como color de fondo (que ocupa el status principal).
+
+    ### 28.e — Legend obligatoria + full-width sin `max-w-*`
+
+    Debajo del strip/chart:
+
+    ```tsx
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-default-600">
+      {STATUS_ORDER.map((s) => (
+        <span key={s} className="inline-flex items-center gap-1.5">
+          <span className={"inline-block w-2.5 h-2.5 rounded-sm " + STATUS_META[s].bg} />
+          <span>{STATUS_META[s].label} ({buckets[s].length})</span>
+        </span>
+      ))}
+    </div>
+    ```
+
+    - Count por status inline (viene de `buckets[status].length`), sin
+      dispersarse en otro widget.
+    - **NUNCA** `max-w-3xl` / `max-w-4xl` / `mx-auto` en el contenedor de
+      un chart de detalle general — deben aprovechar todo el ancho del
+      pane. Si el pane no llena el ancho, el bug está en el wrapper del
+      pane (típicamente `md:flex` → `md:block` para que el child block-level
+      tome 100% naturalmente, ver `SandboxEmptyState` como referencia).
+
 ---
 
 ## Estilos prohibidos (migrar al tocar el archivo)
