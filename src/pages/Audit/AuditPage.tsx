@@ -24,10 +24,12 @@ export function AuditPage() {
 
   const handlePatchFilters = useCallback(
     (patch: Partial<AuditFiltersState>) => {
-      setSp(filtersToUrl({ ...filtersFromUrl(sp), ...patch }),
-        { replace: true });
+      setSp(
+        (prev) => filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+        { replace: true },
+      );
     },
-    [setSp, sp],
+    [setSp],
   );
 
   const handleResetFilters = useCallback(() => {

@@ -1,6 +1,7 @@
 import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
 import { Boxes, Layout as LayoutIcon, RotateCcw, Search } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   EMPTY_CATALOG_FILTERS,
   hasActiveCatalogFilters,
@@ -33,6 +34,26 @@ export function CatalogFilters({
   const active = hasActiveCatalogFilters(filters)
     || filters.kind !== EMPTY_CATALOG_FILTERS.kind;
 
+  // Estado local del input (evita pérdida de caracteres bajo tipeo rápido —
+  // pipeline URL→useSearchParams→re-render come chars cuando el <Input>
+  // controlado reconcilía DOM a un value prop stale). Se commitea a la URL
+  // con Enter o al blur. Sincroniza con la URL en cambios externos (reset,
+  // browser back, deep link).
+  const [inputText, setInputText] = useState<string>(filters.search);
+  useEffect(() => {
+    setInputText(filters.search);
+  }, [filters.search]);
+  const commitSearch = () => {
+    if (inputText !== filters.search) onPatch({ search: inputText });
+  };
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commitSearch();
+    }
+  };
+  const isDirty = inputText !== filters.search;
+
   return (
     <div className="flex flex-col gap-3">
       <nav role="tablist" className="flex flex-wrap gap-1 border-b border-divider">
@@ -63,12 +84,18 @@ export function CatalogFilters({
         <Input
           size="sm"
           variant="bordered"
-          placeholder="Buscar por slug, nombre o stack…"
+          placeholder="Buscar por slug, nombre o stack… — Enter para aplicar"
           startContent={<Search size={14} className="text-default-400" />}
-          value={filters.search}
-          onValueChange={(v) => onPatch({ search: v })}
+          value={inputText}
+          onValueChange={setInputText}
+          onKeyDown={handleKeyDown}
+          onBlur={commitSearch}
           className="max-w-md w-full"
           aria-label="Filtro de búsqueda en catálogo"
+          description={isDirty
+            ? "Enter o click afuera para aplicar la búsqueda"
+            : undefined}
+          color={isDirty ? "warning" : "default"}
         />
         <Button
           size="sm"

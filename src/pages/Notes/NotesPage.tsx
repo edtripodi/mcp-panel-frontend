@@ -28,8 +28,11 @@ export function NotesPage() {
     setState((prev) => ({ ...prev, [k]: v }));
 
   const handlePatchFilters = useCallback((patch: Partial<Filters>) => {
-    setSp(filtersToUrl({ ...filtersFromUrl(sp), ...patch }), { replace: true });
-  }, [setSp, sp]);
+    setSp(
+      (prev) => filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+      { replace: true },
+    );
+  }, [setSp]);
 
   const handleResetFilters = useCallback(() => {
     setSp(filtersToUrl(EMPTY_FILTERS), { replace: true });

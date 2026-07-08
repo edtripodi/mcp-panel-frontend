@@ -111,6 +111,80 @@ Directo, conciso, técnico. Sin preámbulos vacíos ("Voy a empezar por..." → 
     tan grandes como para necesitar virtualización; si alguna lo fuera de verdad
     (miles de items), se evalúa caso por caso y se documenta con un comentario.
 
+25. **Barras de búsqueda con URL: NUNCA `<Input value={filters.q}>` directo. Estado local + commit en Enter/blur.**
+    El pipeline `setSp → history → useSearchParams → re-render` de react-router-dom **no
+    propaga sincrónicamente**. Un `<Input>` controlado cuyo `value` deriva directo de la
+    URL **pierde caracteres bajo tipeo rápido**: React reconcilía el DOM al `value` prop
+    stale entre keystrokes y come los chars intermedios. Reproducible: tipeando 16 chars
+    ~10ms/char, se pierden 15.
+
+    Patrón obligatorio en cada `*Filters.tsx` con `<Input>` texto que persiste a URL:
+
+    ```tsx
+    // Valor "committed" desde la URL (source of truth).
+    const committedValue = filters.q;
+
+    // Estado local del input — se actualiza en tiempo real, no arrastra el
+    // pipeline URL→router→re-render.
+    const [inputText, setInputText] = useState<string>(committedValue);
+    // Sync externa: browser back, deep link, reset, cambio de modo.
+    useEffect(() => setInputText(committedValue), [committedValue]);
+
+    const commitSearch = () => {
+      if (inputText !== committedValue) onPatch({ q: inputText });
+    };
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") { e.preventDefault(); commitSearch(); }
+    };
+    const isDirty = inputText !== committedValue;
+
+    <Input
+      value={inputText}
+      onValueChange={setInputText}
+      onKeyDown={handleKeyDown}
+      onBlur={commitSearch}
+      placeholder="… — Enter para aplicar"
+      description={isDirty ? "Enter o click afuera para aplicar la búsqueda" : undefined}
+      color={isDirty ? "warning" : "default"}
+    />
+    ```
+
+    **Toggles, switches, selects, DatePickers NO sufren el bug** (single event por
+    interacción, no hay stream de keystrokes) → bindear `value` directo a la URL es
+    correcto.
+
+    Referencia: el bug fue reproducido y fixeado a fondo. Ver `NotesFilters`,
+    `PlansFilters` y `CatalogFilters` como referencia de implementación.
+
+26. **`setSp` con base en la URL actual: forma funcional obligatoria.**
+    Cuando `setSp` computa el nuevo `URLSearchParams` a partir del actual (ej. `patch`
+    parcial sobre filtros existentes), leer `sp` del closure es un bug: bajo múltiples
+    updates en el mismo tick (evento compuesto, smart routing que setea `id` y limpia
+    `q` a la vez), todos los `setSp` ven el mismo `sp` viejo y el "last write wins"
+    pisa los patches intermedios.
+
+    Nunca:
+    ```ts
+    const handlePatchFilters = useCallback((patch: Partial<Filters>) => {
+      setSp(filtersToUrl({ ...filtersFromUrl(sp), ...patch }), { replace: true });
+    }, [setSp, sp]);
+    ```
+
+    Siempre:
+    ```ts
+    const handlePatchFilters = useCallback((patch: Partial<Filters>) => {
+      setSp(
+        (prev) => filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+        { replace: true },
+      );
+    }, [setSp]);
+    ```
+
+    `prev` en la forma funcional siempre trae el `URLSearchParams` fresh del router.
+    Sacá `sp` de las deps del `useCallback` — handler estable, no se recompila en cada
+    URL change. Los `setSp` de mount-only (seed inicial desde pin de view) están OK
+    con la forma no-funcional porque corren una única vez.
+
 ---
 
 ## Estilos prohibidos (migrar al tocar el archivo)

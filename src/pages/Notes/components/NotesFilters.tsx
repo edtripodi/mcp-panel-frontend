@@ -52,21 +52,23 @@ export function NotesFilters({
     filters.q && /^\d+$/.test(filters.q) ? "q" : "general";
   const [searchMode, setSearchMode] = useState<SearchMode>(initialMode);
 
-  const handleChangeMode = (mode: SearchMode) => {
-    if (mode === searchMode) return;
-    setSearchMode(mode);
-    // Al cambiar de modo limpiamos ambos campos: cada criterio arranca en
-    // blanco.
-    onPatch({ id: "", q: "" });
-  };
-
-  const searchValue =
+  // Valor "committed" derivado de la URL (source of truth).
+  const committedValue =
     searchMode === "id" ? filters.id
       : searchMode === "q" ? filters.q
         : (filters.id || filters.q); // General muestra lo que haya seteado.
-  const hasSearchValue = searchValue !== "";
 
-  const handleChangeSearch = (v: string) => {
+  // Estado local del input: se actualiza en cada keystroke sin arrastrar el
+  // pipeline URL→useSearchParams→re-render (que bajo tipeo rápido reconcilía
+  // el DOM controlado a un value prop stale y come caracteres). Se commitea
+  // a la URL con Enter o al blur. Sincronizamos cuando la URL cambia por
+  // afuera (browser back, deep link, reset, cambio de modo).
+  const [inputText, setInputText] = useState<string>(committedValue);
+  useEffect(() => {
+    setInputText(committedValue);
+  }, [committedValue]);
+
+  const commitSearch = (v: string) => {
     if (searchMode === "id") {
       onPatch({ id: v.replace(/\D/g, ""), q: "" });
     } else if (searchMode === "q") {
@@ -78,7 +80,30 @@ export function NotesFilters({
       else onPatch({ q: v, id: "" });
     }
   };
-  const handleClearSearch = () => onPatch({ id: "", q: "" });
+
+  const handleChangeMode = (mode: SearchMode) => {
+    if (mode === searchMode) return;
+    setSearchMode(mode);
+    setInputText("");
+    onPatch({ id: "", q: "" });
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commitSearch(inputText);
+    }
+  };
+  const handleBlur = () => {
+    if (inputText !== committedValue) commitSearch(inputText);
+  };
+  const handleClearSearch = () => {
+    setInputText("");
+    onPatch({ id: "", q: "" });
+  };
+
+  const hasSearchValue = inputText !== "";
+  const isDirty = inputText !== committedValue;
 
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
@@ -109,20 +134,27 @@ export function NotesFilters({
               <X size={14} />
             </button>
           ) : undefined}
-          value={searchValue}
-          onValueChange={handleChangeSearch}
+          value={inputText}
+          onValueChange={(v) => setInputText(
+            searchMode === "id" ? v.replace(/\D/g, "") : v,
+          )}
+          onKeyDown={handleKeyDown}
+          onBlur={handleBlur}
           placeholder={searchMode === "id"
-            ? "ID exacto (ej. 1409)"
+            ? "ID exacto (ej. 1409) — Enter para buscar"
             : searchMode === "q"
-              ? "Buscar en el contenido de la nota"
-              : "Buscar por ID o contenido"}
+              ? "Buscar en el contenido — Enter para aplicar"
+              : "Buscar por ID o contenido — Enter para aplicar"}
           inputMode={searchMode === "id" ? "numeric" : "text"}
           aria-label={searchMode === "id"
             ? "Salto directo por ID de nota"
             : searchMode === "q"
               ? "Búsqueda por contenido de la nota"
               : "Búsqueda por ID o contenido"}
-          color={idLocked ? "primary" : "default"}
+          description={isDirty
+            ? "Enter o click afuera para aplicar la búsqueda"
+            : undefined}
+          color={idLocked ? "primary" : isDirty ? "warning" : "default"}
         />
       </div>
 

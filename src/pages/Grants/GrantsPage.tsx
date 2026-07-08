@@ -27,10 +27,12 @@ export function GrantsPage() {
 
   const handlePatchFilters = useCallback(
     (patch: Partial<GrantsFiltersState>) => {
-      setSp(filtersToUrl({ ...filtersFromUrl(sp), ...patch }),
-        { replace: true });
+      setSp(
+        (prev) => filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+        { replace: true },
+      );
     },
-    [setSp, sp],
+    [setSp],
   );
 
   const handleResetFilters = useCallback(() => {

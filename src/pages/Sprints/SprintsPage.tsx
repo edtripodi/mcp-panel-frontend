@@ -29,10 +29,12 @@ export function SprintsPage() {
 
   const handlePatchFilters = useCallback(
     (patch: Partial<SprintsFiltersState>) => {
-      setSp(filtersToUrl({ ...filtersFromUrl(sp), ...patch }),
-        { replace: true });
+      setSp(
+        (prev) => filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+        { replace: true },
+      );
     },
-    [setSp, sp],
+    [setSp],
   );
 
   const handleResetFilters = useCallback(() => {
@@ -40,18 +42,20 @@ export function SprintsPage() {
   }, [setSp]);
 
   const handleChangeView = useCallback((next: SprintsView) => {
-    const current = filtersFromUrl(sp);
     const allowed = SPRINTS_VIEW_STATUSES[next] as readonly string[];
-    // Si el status seleccionado no aplica a la nueva vista, se limpia
-    // (evita "filtro fantasma" que devuelve lista vacía sin feedback).
-    const nextStatus = current.status && allowed.includes(current.status)
-      ? current.status
-      : "";
     setSp(
-      filtersToUrl({ ...current, view: next, status: nextStatus }),
+      (prev) => {
+        const current = filtersFromUrl(prev);
+        // Si el status seleccionado no aplica a la nueva vista, se limpia
+        // (evita "filtro fantasma" que devuelve lista vacía sin feedback).
+        const nextStatus = current.status && allowed.includes(current.status)
+          ? current.status
+          : "";
+        return filtersToUrl({ ...current, view: next, status: nextStatus });
+      },
       { replace: true },
     );
-  }, [setSp, sp]);
+  }, [setSp]);
 
   // Crear sprint requiere MANAGE_SPRINT (o admin). El back hard-gatea —
   // acá solo escondemos el botón.

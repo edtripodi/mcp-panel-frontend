@@ -128,9 +128,29 @@ export function PlansFilters({
       && searchMode !== "slug") setSearchMode("slug");
   }, [filters.id, filters.q, filters.scope_id, filters.scope_type, searchMode]);
 
+  // Valor "committed" del input (source of truth de la URL) para modos id/q.
+  // El modo slug usa SlugSearchAutocomplete que gestiona su propio typeahead.
+  const committedValue = searchMode === "id" ? filters.id : filters.q;
+
+  // Estado local del input: se actualiza en cada keystroke sin arrastrar el
+  // pipeline URL→useSearchParams→re-render (que bajo tipeo rápido reconcilía
+  // el DOM controlado a un value prop stale y come caracteres). Se commitea
+  // a la URL con Enter o al blur. Sincronizamos cuando la URL cambia por
+  // afuera (browser back, deep link, reset, cambio de modo).
+  const [inputText, setInputText] = useState<string>(committedValue);
+  useEffect(() => {
+    setInputText(committedValue);
+  }, [committedValue]);
+
+  const commitSearch = (v: string) => {
+    if (searchMode === "id") onPatch({ id: v.replace(/\D/g, ""), q: "" });
+    else onPatch({ q: v, id: "" });
+  };
+
   const handleChangeMode = (mode: SearchMode) => {
     if (mode === searchMode) return;
     setSearchMode(mode);
+    setInputText("");
     // Switching mode limpia los campos del modo saliente: el valor previo no
     // aplica al nuevo criterio (un ID numérico no tiene sentido como búsqueda
     // de título, ni un slug del catálogo como texto libre). `scope_id` solo
@@ -141,17 +161,28 @@ export function PlansFilters({
     onPatch(patch);
   };
 
-  const searchValue = searchMode === "id" ? filters.id : filters.q;
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commitSearch(inputText);
+    }
+  };
+  const handleBlur = () => {
+    if (inputText !== committedValue) commitSearch(inputText);
+  };
+
   const hasSearchValue = searchMode === "slug"
     ? Boolean(filters.scope_id)
-    : searchValue !== "";
-  const handleChangeSearch = (v: string) => {
-    if (searchMode === "id") onPatch({ id: v.replace(/\D/g, ""), q: "" });
-    else onPatch({ q: v, id: "" });
-  };
+    : inputText !== "";
+  const isDirty = searchMode !== "slug" && inputText !== committedValue;
+
   const handleClearSearch = () => {
-    if (searchMode === "slug") onPatch({ scope_id: "" });
-    else onPatch({ id: "", q: "" });
+    if (searchMode === "slug") {
+      onPatch({ scope_id: "" });
+    } else {
+      setInputText("");
+      onPatch({ id: "", q: "" });
+    }
   };
   const handleSelectSlug = (slug: string) => {
     // El modo slug siempre limpia id/q y setea scope_id sin fijar scope_type
@@ -236,16 +267,23 @@ export function PlansFilters({
                 />
               </div>
             }
-            value={searchValue}
-            onValueChange={handleChangeSearch}
+            value={inputText}
+            onValueChange={(v) => setInputText(
+              searchMode === "id" ? v.replace(/\D/g, "") : v,
+            )}
+            onKeyDown={handleKeyDown}
+            onBlur={handleBlur}
             placeholder={searchMode === "id"
-              ? "ID exacto (ej. 1409)"
-              : "Buscar planes por título"}
+              ? "ID exacto (ej. 1409) — Enter para buscar"
+              : "Buscar planes por título — Enter para aplicar"}
             inputMode={searchMode === "id" ? "numeric" : "text"}
             aria-label={searchMode === "id"
               ? "Salto directo por ID de plan"
               : "Buscar planes por título"}
-            color={idLocked ? "primary" : "default"}
+            description={isDirty
+              ? "Enter o click afuera para aplicar la búsqueda"
+              : undefined}
+            color={idLocked ? "primary" : isDirty ? "warning" : "default"}
           />
         )}
       </div>

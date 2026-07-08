@@ -81,8 +81,11 @@ export function FeatureRequestsPage() {
     setState((prev) => ({ ...prev, [k]: v }));
 
   const handlePatchFilters = useCallback((patch: Partial<Filters>) => {
-    setSp(filtersToUrl({ ...filtersFromUrl(sp), ...patch }), { replace: true });
-  }, [setSp, sp]);
+    setSp(
+      (prev) => filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+      { replace: true },
+    );
+  }, [setSp]);
 
   const handleResetFilters = useCallback(() => {
     // `?group=` es view-mode (no filtro): sobrevive al reset, igual que la
