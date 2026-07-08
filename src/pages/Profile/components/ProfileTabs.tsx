@@ -1,13 +1,25 @@
-export type ProfileView = "perfil" | "tokens" | "tiempo";
+export type ProfileView =
+  | "perfil"
+  | "seguridad"
+  | "accesos"
+  | "actividad"
+  | "tokens"
+  | "tiempo";
 
 export const PROFILE_VIEW_VALUES: readonly ProfileView[] = [
   "perfil",
+  "seguridad",
+  "accesos",
+  "actividad",
   "tokens",
   "tiempo",
 ];
 
 export const PROFILE_VIEW_LABELS: Record<ProfileView, string> = {
   perfil: "Perfil",
+  seguridad: "Seguridad",
+  accesos: "Accesos",
+  actividad: "Actividad",
   tokens: "Tokens",
   tiempo: "Mi tiempo",
 };

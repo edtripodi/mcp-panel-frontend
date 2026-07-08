@@ -1,5 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
+import { AccessesSection } from "./components/AccessesSection";
+import { ActivitySection } from "./components/ActivitySection";
 import { ProfileSection } from "./components/ProfileSection";
 import {
   PROFILE_VIEW_VALUES,
@@ -7,6 +9,7 @@ import {
   type ProfileView,
 } from "./components/ProfileTabs";
 import { RegistryTokensSection } from "./components/RegistryTokensSection";
+import { SecuritySection } from "./components/SecuritySection";
 import { TimeSection } from "./components/TimeSection";
 
 function parseView(raw: string | null): ProfileView {
@@ -19,6 +22,12 @@ function renderView(view: ProfileView) {
   switch (view) {
     case "perfil":
       return <ProfileSection />;
+    case "seguridad":
+      return <SecuritySection />;
+    case "accesos":
+      return <AccessesSection />;
+    case "actividad":
+      return <ActivitySection />;
     case "tokens":
       return <RegistryTokensSection />;
     case "tiempo":
