@@ -30,9 +30,14 @@ import {
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { logout } from "@core/utils/utilsAuth";
+import {
+  ChatPrefillProvider,
+  useChatPrefill,
+} from "../contexts/ChatPrefillContext";
 import { useWorkspace, WorkspaceProvider } from "../contexts/WorkspaceContext";
 import { useThemeMode } from "../lib/theme";
 import { ChatLauncher } from "./ChatLauncher";
+import { ChatSidePanel } from "./ChatSidePanel";
 import { SearchPalette } from "./SearchPalette";
 
 type NavRequires = { adminOnly: true } | { capability: string };
@@ -92,10 +97,18 @@ const NAV: NavItem[] = [
   },
 ];
 
+/** Debe matchear la duración del `transition-[width]` del wrapper del chat.
+ *  Cuando el usuario cierra, mantenemos `ChatSidePanel` montado hasta que el
+ *  ancho termine de animarse a 0 — de lo contrario el contenido desaparece
+ *  instantáneamente y sólo veríamos el wrapper vacío colapsar. */
+const CHAT_ANIM_MS = 300;
+
 export function Layout() {
   return (
     <WorkspaceProvider>
-      <LayoutInner />
+      <ChatPrefillProvider>
+        <LayoutInner />
+      </ChatPrefillProvider>
     </WorkspaceProvider>
   );
 }
@@ -103,8 +116,10 @@ export function Layout() {
 function LayoutInner() {
   const { me, isAdmin, has } = useWorkspace();
   const { theme, toggle } = useThemeMode();
+  const { isChatOpen, setChatOpen, toggleChat } = useChatPrefill();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [renderChat, setRenderChat] = useState(false);
   const navigate = useNavigate();
 
   const visibleNav = NAV.filter((n) => {
@@ -112,6 +127,17 @@ function LayoutInner() {
     if ("adminOnly" in n.requires) return isAdmin;
     return has(n.requires.capability);
   });
+
+  // Mantener montado el panel de chat mientras el wrapper se anima a w-0.
+  // Si el user reabre antes que termine el timeout, cancelamos el desmontaje.
+  useEffect(() => {
+    if (isChatOpen) {
+      setRenderChat(true);
+      return;
+    }
+    const t = window.setTimeout(() => setRenderChat(false), CHAT_ANIM_MS + 20);
+    return () => window.clearTimeout(t);
+  }, [isChatOpen]);
 
   // Cmd/Ctrl+G abre el palette desde cualquier página. El listener vive a
   // nivel Layout (montado mientras el panel está autenticado). Capturamos
@@ -130,6 +156,20 @@ function LayoutInner() {
       window.removeEventListener("keydown", onKey, { capture: true });
   }, []);
 
+  // ESC cierra el panel de chat lateral cuando está abierto. Fase bubble +
+  // check de `defaultPrevented` para respetar handlers internos (popovers,
+  // autocompletes dentro del thread) que ya consumieron la tecla.
+  useEffect(() => {
+    if (!isChatOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        setChatOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isChatOpen, setChatOpen]);
+
   const shortcutHint =
     typeof navigator !== "undefined" &&
     /Mac|iPhone|iPad/.test(navigator.platform)
@@ -137,34 +177,49 @@ function LayoutInner() {
       : "Ctrl+G";
 
   return (
-    <div className="flex h-screen bg-background text-foreground">
-      <aside className="w-60 bg-content1 border-r border-divider flex flex-col">
-        <div className="px-4 py-4">
-          <Link to="/devs" className="flex items-center gap-2.5">
+    <div className="relative flex h-screen bg-background text-foreground">
+      {/* Placeholder — reserva el ancho del rail en el flex flow. El aside real
+          es absolute y se expande al hover sin empujar el contenido. */}
+      <div className="w-16 shrink-0" />
+
+      {/* Sidebar hover-expandible.
+          - `group` + `hover:w-60`: al hover se expande de 64px a 240px.
+          - `overflow-hidden`: recorta los labels cuando está colapsado.
+          - Las labels (`opacity-0 group-hover:opacity-100`) se retrasan
+            para aparecer una vez la animación de ancho arrancó, y se
+            desvanecen rápido al salir el hover. */}
+      <aside className="group absolute left-0 top-0 bottom-0 z-30 w-16 hover:w-60 transition-[width] duration-200 delay-100 hover:delay-0 ease-out bg-content1 border-r border-divider hover:shadow-xl flex flex-col overflow-hidden">
+        <div className="flex items-center gap-2.5 px-3 py-4 shrink-0">
+          <Link to="/devs" aria-label="Inicio" className="shrink-0">
             <img
               src="/isulabs.svg"
               alt=""
-              className="h-9 w-9 shrink-0 dark:brightness-0 dark:invert"
+              className="h-9 w-9 dark:brightness-0 dark:invert"
             />
-            <div>
-              <h1 className="text-lg font-bold leading-tight">IsuLabs </h1>
-              <p className="text-xs text-default-500 leading-tight">
-                Internal managment
-              </p>
-            </div>
           </Link>
+          <div className="min-w-0 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150">
+            <h1 className="text-lg font-bold leading-tight">IsuLabs</h1>
+            <p className="text-xs text-default-500 leading-tight">
+              Internal managment
+            </p>
+          </div>
         </div>
         <Divider />
-        <div className="px-4 pt-2 flex items-center justify-between gap-2 text-default-500">
-          <span className="inline-flex items-center gap-1.5 text-xs">
-            <Search size={12} />
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="mx-2 mt-2 flex items-center gap-3 px-2.5 py-1.5 rounded-md text-default-500 hover:text-foreground hover:bg-default-100 transition"
+          aria-label={`Buscar catálogo (${shortcutHint})`}
+        >
+          <Search size={14} className="shrink-0" />
+          <span className="flex-1 min-w-0 text-left text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150">
             Buscar catálogo
           </span>
-          <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-divider bg-default-50">
+          <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-divider bg-default-50 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150">
             {shortcutHint}
           </kbd>
-        </div>
-        <nav className="flex-1 p-2 space-y-1 overflow-auto">
+        </button>
+        <nav className="flex-1 p-2 space-y-1 overflow-y-auto overflow-x-hidden">
           {visibleNav.map((n) => {
             const Icon = n.icon;
             return (
@@ -179,14 +234,16 @@ function LayoutInner() {
                   }`
                 }
               >
-                <Icon size={16} />
-                {n.label}
+                <Icon size={16} className="shrink-0" />
+                <span className="whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150">
+                  {n.label}
+                </span>
               </NavLink>
             );
           })}
         </nav>
         <Divider />
-        <div className="px-2 py-2 flex items-center gap-2">
+        <div className="p-2 flex items-center gap-2">
           <Popover
             placement="top-start"
             isOpen={userMenuOpen}
@@ -196,21 +253,28 @@ function LayoutInner() {
               <button
                 type="button"
                 aria-label="Abrir menú de usuario"
-                className="flex-1 min-w-0 flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-default-100 transition text-left"
+                className="flex-1 min-w-0 flex items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-default-100 transition text-left"
               >
-                <Avatar name={me.name} size="sm" />
-                <div className="flex-1 min-w-0">
+                <Avatar name={me.name} size="sm" className="shrink-0" />
+                <div className="flex-1 min-w-0 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150">
                   <p className="text-sm font-medium truncate">{me.name}</p>
-                  <p className="text-xs text-default-500 truncate">{me.email}</p>
+                  <p className="text-xs text-default-500 truncate">
+                    {me.email}
+                  </p>
                 </div>
                 {isAdmin && (
-                  <Chip size="sm" color="warning" variant="flat">
+                  <Chip
+                    size="sm"
+                    color="warning"
+                    variant="flat"
+                    className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150"
+                  >
                     admin
                   </Chip>
                 )}
                 <ChevronDown
                   size={14}
-                  className="text-default-400 shrink-0"
+                  className="text-default-400 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150"
                 />
               </button>
             </PopoverTrigger>
@@ -248,20 +312,44 @@ function LayoutInner() {
               variant="light"
               onPress={toggle}
               aria-label="toggle theme"
+              className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150"
             >
               {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             </Button>
           </Tooltip>
         </div>
       </aside>
-      <main className="flex-1 overflow-hidden bg-background">
-        <Outlet />
-      </main>
+
+      {/* Body: main + panel de chat dockeado a la derecha. El wrapper del chat
+          anima su ancho de 0 → 380px (open) y de 380 → 0 (close). El contenido
+          interior es `w-[380px]` fijo dentro de `flex justify-end`, así el borde
+          derecho queda anclado al borde derecho del viewport y a medida que
+          el wrapper crece el panel se revela deslizándose de derecha a izquierda. */}
+      <div className="flex-1 flex min-w-0">
+        <main className="flex-1 min-w-0 overflow-hidden bg-background">
+          <Outlet />
+        </main>
+        <aside
+          className={`shrink-0 overflow-hidden flex justify-end transition-[width] duration-300 ease-out ${
+            isChatOpen
+              ? "w-[380px] border-l border-divider"
+              : "w-0 border-l-0"
+          }`}
+          aria-hidden={!isChatOpen}
+        >
+          {renderChat && (
+            <div className="w-[380px] shrink-0 h-full">
+              <ChatSidePanel onClose={() => setChatOpen(false)} />
+            </div>
+          )}
+        </aside>
+      </div>
+
       <SearchPalette
         isOpen={paletteOpen}
         onClose={() => setPaletteOpen(false)}
       />
-      <ChatLauncher />
+      <ChatLauncher isOpen={isChatOpen} onToggle={toggleChat} />
     </div>
   );
 }

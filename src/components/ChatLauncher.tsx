@@ -1,24 +1,27 @@
 import { Button } from "@heroui/button";
 import { Tooltip } from "@heroui/tooltip";
 import { MessageSquare } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { ChatDrawer } from "./ChatDrawer";
 
 const SHORTCUT_HINT =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
     ? "⌘I"
     : "Ctrl+I";
 
-/** FAB inferior-derecho que abre el `ChatDrawer` global. También responde al
- *  atajo `Cmd/Ctrl+I` desde cualquier ruta. El listener vive a nivel
- *  componente — montado mientras el panel está autenticado (Layout).
+export interface ChatLauncherProps {
+  isOpen: boolean;
+  onToggle: () => void;
+}
+
+/** FAB inferior-derecho que togglea el panel de chat dockeado en el body.
+ *  Es controlado — el estado vive en `Layout`. También responde al atajo
+ *  `Cmd/Ctrl+I` desde cualquier ruta autenticada.
  *
  *  En la ruta `/chat` (pantalla completa) tanto el FAB como el atajo se
- *  desactivan: el drawer sería redundante y el FAB tapa el footer del
- *  thread donde vive el botón de enviar. */
-export function ChatLauncher() {
-  const [isOpen, setIsOpen] = useState(false);
+ *  desactivan. Cuando el panel está abierto el FAB también se oculta —
+ *  el header del panel provee su propio botón de cierre. */
+export function ChatLauncher({ isOpen, onToggle }: ChatLauncherProps) {
   const location = useLocation();
   const isOnChatRoute = location.pathname.startsWith("/chat");
 
@@ -28,32 +31,29 @@ export function ChatLauncher() {
       if ((e.metaKey || e.ctrlKey) && (e.key === "i" || e.key === "I")) {
         e.preventDefault();
         e.stopPropagation();
-        setIsOpen((v) => !v);
+        onToggle();
       }
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () =>
       window.removeEventListener("keydown", onKey, { capture: true });
-  }, [isOnChatRoute]);
+  }, [isOnChatRoute, onToggle]);
 
-  if (isOnChatRoute) return null;
+  if (isOnChatRoute || isOpen) return null;
 
   return (
-    <>
-      <Tooltip content={`Chat IA (${SHORTCUT_HINT})`} placement="left">
-        <Button
-          isIconOnly
-          size="lg"
-          color="primary"
-          radius="full"
-          onPress={() => setIsOpen(true)}
-          aria-label="Abrir chat IA"
-          className="fixed bottom-4 right-4 z-40 shadow-lg"
-        >
-          <MessageSquare size={20} />
-        </Button>
-      </Tooltip>
-      <ChatDrawer isOpen={isOpen} onClose={() => setIsOpen(false)} />
-    </>
+    <Tooltip content={`Chat IA (${SHORTCUT_HINT})`} placement="left">
+      <Button
+        isIconOnly
+        size="lg"
+        color="primary"
+        radius="full"
+        onPress={onToggle}
+        aria-label="Abrir chat IA"
+        className="fixed bottom-4 right-4 z-40 shadow-lg"
+      >
+        <MessageSquare size={20} />
+      </Button>
+    </Tooltip>
   );
 }
