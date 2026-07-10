@@ -15,14 +15,19 @@ import {
 import type { FeatureJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../components/CopyButton";
-import { FeatureRefChip } from "../../../components/FeatureRefChip";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { VerdictChip } from "../../../components/VerdictChip";
+import { useChatPrefill } from "../../../contexts/ChatPrefillContext";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../types/modalView";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
+import {
+  buildFeatureAnswerContext,
+  buildFeatureAnswerPrefill,
+} from "../utils/answerPrefill";
 import { latestVerdicts } from "../utils/featureVerdicts";
 import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
+import { JobPlanSummary } from "./JobPlanSummary";
 import { PipelineTraceability } from "./PipelineTraceability";
 
 function buildCopyText(job: FeatureJob): string {
@@ -63,13 +68,19 @@ export interface FeatureJobDetailProps {
   onClose: () => void;
   /** Pivotea a una vista de acción sobre el job ya resuelto. */
   onOpenAction: (view: PipelineModalView) => void;
+  /** `"management"` (default) muestra los botones de acción del footer;
+   *  `"audit"` los oculta — el detalle queda como consulta de infra. */
+  variant?: "management" | "audit";
 }
 
 /** Detalle de una corrida del executor (`GET /feature_jobs/{id}`): verdicts
  *  V1/V2/V3 + branch/commit + preguntas abiertas. Expone answer (gate
  *  read_public), approve_merge y requeue (gate staff-BE del slug o admin). */
-export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDetailProps) {
+export function FeatureJobDetail({
+  lite, onClose, onOpenAction, variant = "management",
+}: FeatureJobDetailProps) {
   const { isAdmin, has } = useWorkspace();
+  const { openChatWithPrefill } = useChatPrefill();
   const jobId = lite.id;
   const { data, isLoading, error } = useQuery({
     queryKey: ["getFeatureJob", jobId],
@@ -98,15 +109,20 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
-      <header className="px-4 md:px-6 py-4 border-b border-divider flex-shrink-0">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg md:text-xl font-semibold text-foreground">
+      <header className="px-4 md:px-6 py-3 border-b border-divider flex-shrink-0 space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h2 className="text-base md:text-lg font-semibold text-foreground">
               Feature · job #{jobId}
             </h2>
             {job && (
               <Chip size="sm" variant="flat" color={featureJobStatusColor(job.status)}>
                 {featureJobStatusLabel(job.status)}
+              </Chip>
+            )}
+            {job?.awaiting_kind && (
+              <Chip size="sm" variant="flat" color="warning">
+                Esperando {job.awaiting_kind}
               </Chip>
             )}
           </div>
@@ -119,8 +135,7 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
           )}
         </div>
         {job && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-default-500">
-            <FeatureRefChip planId={job.plan_id} />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-default-500">
             {job.service_slug ? <code>{job.service_slug}</code> : null}
             <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
             {typeof job.design_job_id === "number" && (
@@ -136,15 +151,6 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
                 {job.feedback_count} feedback{job.feedback_count === 1 ? "" : "s"}
               </span>
             )}
-            {job.awaiting_kind && (
-              <Chip size="sm" variant="flat" color="warning">
-                Esperando {job.awaiting_kind}
-              </Chip>
-            )}
-          </div>
-        )}
-        {job && (job.requested_at || job.finished_at || runSeconds != null) && (
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-500">
             {job.requested_at && (
               <Tooltip content={`Encolado: ${job.requested_at}`}>
                 <span className="flex items-center gap-1">
@@ -172,6 +178,10 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
           <ApiErrorMessage error={error ?? new Error("Corrida no encontrada.")} />
         ) : (
           <>
+            <JobPlanSummary
+              planId={job.plan_id}
+              planTitleFallback={job.plan_title}
+            />
             <PipelineTraceability planId={job.plan_id} />
             <section className="space-y-2">
               <p className="text-xs font-semibold text-default-500 uppercase">
@@ -239,18 +249,22 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
       </main>
 
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
-        {job && canAnswer && (
+        {variant === "management" && job && canAnswer && (
           <Button
             size="sm"
             color="primary"
             variant="flat"
             startContent={<MessageSquare size={14} />}
-            onPress={() => onOpenAction({ kind: "feature_answer", job })}
+            onPress={() =>
+              openChatWithPrefill(
+                buildFeatureAnswerPrefill(job),
+                buildFeatureAnswerContext(job),
+              )}
           >
             Contestar preguntas
           </Button>
         )}
-        {job && canRequeue && (
+        {variant === "management" && job && canRequeue && (
           <GatedDecisionButton
             allowed={canDecide}
             color="warning"
@@ -259,7 +273,7 @@ export function FeatureJobDetail({ lite, onClose, onOpenAction }: FeatureJobDeta
             onPress={() => onOpenAction({ kind: "feature_requeue", job })}
           />
         )}
-        {job && canMerge && (
+        {variant === "management" && job && canMerge && (
           <GatedDecisionButton
             allowed={canDecide}
             color="success"

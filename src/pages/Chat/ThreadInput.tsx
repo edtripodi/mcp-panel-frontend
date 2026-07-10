@@ -1,9 +1,10 @@
 import { Button } from "@heroui/button";
 import { Textarea } from "@heroui/input";
 import { Send } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { chatWs } from "../../api/chatWsClient";
+import { useChatPrefill } from "../../contexts/ChatPrefillContext";
 import type { ChatWsState } from "./types";
 
 export interface ThreadInputProps {
@@ -31,6 +32,17 @@ export function ThreadInput({
   isCreatingNew,
 }: ThreadInputProps) {
   const [text, setText] = useState("");
+  const { pendingPrefill, consumePrefill } = useChatPrefill();
+
+  // Prefill one-shot: cuando el context deja un `pendingPrefill` (ej. el
+  // usuario tocó "Contestar preguntas" en el pipeline), lo copiamos al state
+  // local y lo consumimos en el mismo tick para que no se re-inyecte al
+  // remount del panel.
+  useEffect(() => {
+    if (!pendingPrefill) return;
+    setText(pendingPrefill.text);
+    consumePrefill();
+  }, [pendingPrefill, consumePrefill]);
 
   const gate = computeGate(wsState, cid);
 

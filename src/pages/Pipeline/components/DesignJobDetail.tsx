@@ -9,12 +9,17 @@ import { designJobStatusColor, designJobStatusLabel } from "../../../api/labels"
 import type { DesignJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../components/CopyButton";
-import { FeatureRefChip } from "../../../components/FeatureRefChip";
 import { MarkdownView } from "../../../components/MarkdownView";
+import { useChatPrefill } from "../../../contexts/ChatPrefillContext";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../types/modalView";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
+import {
+  buildDesignAnswerContext,
+  buildDesignAnswerPrefill,
+} from "../utils/answerPrefill";
 import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
+import { JobPlanSummary } from "./JobPlanSummary";
 import { PipelineTraceability } from "./PipelineTraceability";
 
 function buildCopyText(job: DesignJob): string {
@@ -44,13 +49,19 @@ export interface DesignJobDetailProps {
   onClose: () => void;
   /** Pivotea a una vista de acción sobre el job ya resuelto. */
   onOpenAction: (view: PipelineModalView) => void;
+  /** `"management"` (default) muestra los botones de acción del footer;
+   *  `"audit"` los oculta — el detalle queda como consulta de infra. */
+  variant?: "management" | "audit";
 }
 
 /** Detalle de una corrida del designer (`GET /design_jobs/{id}`): preguntas
  *  abiertas del ping-pong + diseño producido. Expone las acciones answer
  *  (gate read_public) y approve (gate staff-BE del slug o admin). */
-export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetailProps) {
+export function DesignJobDetail({
+  lite, onClose, onOpenAction, variant = "management",
+}: DesignJobDetailProps) {
   const { isAdmin, has } = useWorkspace();
+  const { openChatWithPrefill } = useChatPrefill();
   const jobId = lite.id;
 
   const { data, isLoading, error } = useQuery({
@@ -74,10 +85,10 @@ export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetail
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
-      <header className="px-4 md:px-6 py-4 border-b border-divider flex-shrink-0">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg md:text-xl font-semibold text-foreground">
+      <header className="px-4 md:px-6 py-3 border-b border-divider flex-shrink-0 space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h2 className="text-base md:text-lg font-semibold text-foreground">
               Diseño · job #{jobId}
             </h2>
             {job && (
@@ -94,15 +105,11 @@ export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetail
             />
           )}
         </div>
-        {job && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-default-500">
-            <FeatureRefChip planId={job.plan_id} />
+        {job && (serviceSlug || job.rounds > 0
+          || job.requested_at || job.finished_at) && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-default-500">
             {serviceSlug ? <code>{serviceSlug}</code> : null}
             <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
-          </div>
-        )}
-        {job && (job.requested_at || job.finished_at) && (
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-default-500">
             {job.requested_at && (
               <Tooltip content={`Encolado: ${job.requested_at}`}>
                 <span className="flex items-center gap-1">
@@ -133,6 +140,10 @@ export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetail
           <ApiErrorMessage error={error ?? new Error("Corrida no encontrada.")} />
         ) : (
           <>
+            <JobPlanSummary
+              planId={job.plan_id}
+              planTitleFallback={job.plan_title}
+            />
             <PipelineTraceability planId={job.plan_id} />
             {job.last_error?.trim() && (
               <section className="bg-danger-50 border border-danger-200 rounded-md p-3 space-y-1">
@@ -171,18 +182,22 @@ export function DesignJobDetail({ lite, onClose, onOpenAction }: DesignJobDetail
       </main>
 
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
-        {job && canAnswer && (
+        {variant === "management" && job && canAnswer && (
           <Button
             size="sm"
             color="primary"
             variant="flat"
             startContent={<MessageSquare size={14} />}
-            onPress={() => onOpenAction({ kind: "design_answer", job })}
+            onPress={() =>
+              openChatWithPrefill(
+                buildDesignAnswerPrefill(job),
+                buildDesignAnswerContext(job),
+              )}
           >
             Contestar preguntas
           </Button>
         )}
-        {job && canOpenApprove && (
+        {variant === "management" && job && canOpenApprove && (
           canApprove ? (
             <Button
               size="sm"

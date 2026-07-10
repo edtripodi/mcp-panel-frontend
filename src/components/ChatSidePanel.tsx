@@ -5,6 +5,8 @@ import { ExternalLink, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getListarConversaciones } from "../api/chatClient";
+import { useChatPrefill } from "../contexts/ChatPrefillContext";
+import { ChatJobContextCard } from "../pages/Chat/ChatJobContextCard";
 import { ConversationsList } from "../pages/Chat/ConversationsList";
 import { ConversationThread } from "../pages/Chat/ConversationThread";
 
@@ -21,6 +23,7 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
   const [cid, setCid] = useState<number | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [includeObfuscated, setIncludeObfuscated] = useState(true);
+  const { activeJobContext, clearJobContext } = useChatPrefill();
 
   const latestActiveQuery = useQuery({
     queryKey: [
@@ -78,6 +81,12 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
           </Tooltip>
         </div>
       </div>
+      {activeJobContext && !showPicker && (
+        <ChatJobContextCard
+          context={activeJobContext}
+          onDismiss={clearJobContext}
+        />
+      )}
       <div className="flex-1 min-h-0 overflow-hidden">
         {showPicker ? (
           <div className="p-3 h-full">

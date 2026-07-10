@@ -116,7 +116,9 @@ export function Layout() {
 function LayoutInner() {
   const { me, isAdmin, has } = useWorkspace();
   const { theme, toggle } = useThemeMode();
-  const { isChatOpen, setChatOpen, toggleChat } = useChatPrefill();
+  const {
+    isChatOpen, setChatOpen, toggleChat, clearJobContext,
+  } = useChatPrefill();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [renderChat, setRenderChat] = useState(false);
@@ -130,14 +132,20 @@ function LayoutInner() {
 
   // Mantener montado el panel de chat mientras el wrapper se anima a w-0.
   // Si el user reabre antes que termine el timeout, cancelamos el desmontaje.
+  // También limpiamos la card de contexto del job cuando termina el cierre —
+  // así abrir el chat de nuevo por Cmd+I o el FAB no arrastra el contexto de
+  // una sesión de "contestar" ya cerrada.
   useEffect(() => {
     if (isChatOpen) {
       setRenderChat(true);
       return;
     }
-    const t = window.setTimeout(() => setRenderChat(false), CHAT_ANIM_MS + 20);
+    const t = window.setTimeout(() => {
+      setRenderChat(false);
+      clearJobContext();
+    }, CHAT_ANIM_MS + 20);
     return () => window.clearTimeout(t);
-  }, [isChatOpen]);
+  }, [isChatOpen, clearJobContext]);
 
   // Cmd/Ctrl+G abre el palette desde cualquier página. El listener vive a
   // nivel Layout (montado mientras el panel está autenticado). Capturamos

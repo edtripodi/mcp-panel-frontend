@@ -15,36 +15,63 @@ export interface ChatPrefill {
   text: string;
 }
 
+/** Datos del job de pipeline al que el usuario está contestando. Se muestran
+ *  como card en el header del panel del chat mientras la sesión "responder
+ *  a un job" siga viva — hasta que el user cierre el chat o descarte la card. */
+export interface JobContextCard {
+  kind: "design" | "feature";
+  jobId: number;
+  planId: number;
+  planTitle?: string | null;
+  serviceSlug?: string | null;
+  status?: string | null;
+  rounds?: number | null;
+  requestedAt?: string | null;
+  finishedAt?: string | null;
+  /** Snippet corto para preview — típicamente los primeros N caracteres de
+   *  `questions_md`. Se recorta para que la card no crezca. */
+  descriptionSnippet?: string | null;
+}
+
 export interface ChatPrefillContextValue {
   isChatOpen: boolean;
   setChatOpen: (v: boolean) => void;
   toggleChat: () => void;
   pendingPrefill: ChatPrefill | null;
-  /** Abre el panel de chat lateral y deja un prefill listo para el próximo
-   *  render del `ThreadInput`. Reemplaza cualquier texto en curso — la acción
-   *  es explícita del usuario (ej. "Contestar preguntas"). */
-  openChatWithPrefill: (text: string) => void;
+  activeJobContext: JobContextCard | null;
+  /** Abre el panel de chat lateral, deja un prefill listo para el próximo
+   *  render del `ThreadInput` y (opcional) fija una card de contexto del job
+   *  al que se está respondiendo. Reemplaza el texto y el contexto previos —
+   *  la acción es explícita del usuario. */
+  openChatWithPrefill: (text: string, context?: JobContextCard) => void;
   consumePrefill: () => void;
+  clearJobContext: () => void;
 }
 
 const ChatPrefillContext = createContext<ChatPrefillContextValue | null>(null);
 
 /** Provider global para el estado del panel de chat lateral + un prefill
- *  one-shot para el input del thread. Reemplaza al `useState` local que vivía
- *  en `Layout` así páginas anidadas (ej. `DesignJobDetail`) pueden abrir el
- *  chat con contexto pre-cargado. */
+ *  one-shot para el input del thread + una card de contexto del job. Reemplaza
+ *  al `useState` local que vivía en `Layout` así páginas anidadas
+ *  (ej. `DesignJobDetail`) pueden abrir el chat con contexto pre-cargado. */
 export function ChatPrefillProvider({ children }: { children: ReactNode }) {
   const [isChatOpen, setChatOpen] = useState(false);
   const [pendingPrefill, setPendingPrefill] = useState<ChatPrefill | null>(null);
+  const [activeJobContext, setActiveJobContext] = useState<JobContextCard | null>(null);
 
   const toggleChat = useCallback(() => setChatOpen((v) => !v), []);
 
-  const openChatWithPrefill = useCallback((text: string) => {
-    setPendingPrefill({ text });
-    setChatOpen(true);
-  }, []);
+  const openChatWithPrefill = useCallback(
+    (text: string, context?: JobContextCard) => {
+      setPendingPrefill({ text });
+      setActiveJobContext(context ?? null);
+      setChatOpen(true);
+    },
+    [],
+  );
 
   const consumePrefill = useCallback(() => setPendingPrefill(null), []);
+  const clearJobContext = useCallback(() => setActiveJobContext(null), []);
 
   const value = useMemo<ChatPrefillContextValue>(
     () => ({
@@ -52,10 +79,20 @@ export function ChatPrefillProvider({ children }: { children: ReactNode }) {
       setChatOpen,
       toggleChat,
       pendingPrefill,
+      activeJobContext,
       openChatWithPrefill,
       consumePrefill,
+      clearJobContext,
     }),
-    [isChatOpen, toggleChat, pendingPrefill, openChatWithPrefill, consumePrefill],
+    [
+      isChatOpen,
+      toggleChat,
+      pendingPrefill,
+      activeJobContext,
+      openChatWithPrefill,
+      consumePrefill,
+      clearJobContext,
+    ],
   );
 
   return (
