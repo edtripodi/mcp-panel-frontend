@@ -32,6 +32,7 @@ export function DesignAnswerForm({ job, onSuccess, onCancel }: DesignAnswerFormP
       qc.invalidateQueries({ queryKey: ["getListarDesignJobs"] });
       qc.invalidateQueries({ queryKey: ["getDesignJob", job.id] });
       qc.invalidateQueries({ queryKey: ["getListarPlanEvents"] });
+      qc.invalidateQueries({ queryKey: ["getFeatureFlow", job.plan_id] });
       onSuccess();
     },
   });

@@ -38,6 +38,7 @@ export function FeatureRequeueForm({ job, onSuccess, onCancel }: FeatureRequeueF
       qc.invalidateQueries({ queryKey: ["getListarFeatureJobs"] });
       qc.invalidateQueries({ queryKey: ["getFeatureJob", job.id] });
       qc.invalidateQueries({ queryKey: ["getListarPlanEvents"] });
+      qc.invalidateQueries({ queryKey: ["getFeatureFlow", job.plan_id] });
       onSuccess();
     },
   });

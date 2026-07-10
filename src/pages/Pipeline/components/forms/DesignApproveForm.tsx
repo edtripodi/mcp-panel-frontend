@@ -40,6 +40,7 @@ export function DesignApproveForm({ job, onSuccess, onCancel }: DesignApproveFor
       qc.invalidateQueries({ queryKey: ["getDesignJob", job.id] });
       qc.invalidateQueries({ queryKey: ["getListarFeatureJobs"] });
       qc.invalidateQueries({ queryKey: ["getListarPlanEvents"] });
+      qc.invalidateQueries({ queryKey: ["getFeatureFlow", job.plan_id] });
       onSuccess();
     },
   });

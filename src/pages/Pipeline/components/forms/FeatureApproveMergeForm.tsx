@@ -40,6 +40,7 @@ export function FeatureApproveMergeForm({
       qc.invalidateQueries({ queryKey: ["getListarPlanEvents"] });
       qc.invalidateQueries({ queryKey: ["getListarPlans"] });
       qc.invalidateQueries({ queryKey: ["getPlan", job.plan_id] });
+      qc.invalidateQueries({ queryKey: ["getFeatureFlow", job.plan_id] });
       onSuccess();
     },
   });
