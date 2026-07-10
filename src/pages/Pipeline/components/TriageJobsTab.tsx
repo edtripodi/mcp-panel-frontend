@@ -1,15 +1,19 @@
 import { Spinner } from "@heroui/spinner";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import { TRIAGE_JOB_STATUS_LABELS } from "../../../api/labels";
-import type { TriageJob, TriageJobsListResponse } from "../../../api/types";
+import type { TriageJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { Pagination } from "../../../components/Pagination";
 import { TriageJobCard } from "../../../components/TriageJobCard";
+import { normalizePaged } from "../../../lib/pagination";
 import { JobFiltersBar, type StatusOption } from "./JobFiltersBar";
 
 const STATUS_OPTIONS: StatusOption[] = Object.entries(TRIAGE_JOB_STATUS_LABELS)
   .map(([value, label]) => ({ value, label }));
+
+const PAGE_SIZE = 50;
 
 interface FiltrosState {
   serviceSlug: string;
@@ -21,32 +25,44 @@ export interface TriageJobsTabProps {
 }
 
 /** Bandeja del clasificador de intención (triage_jobs). Filtros server-side
- *  por service/status; refresco manual. */
+ *  por service/status + paginación numerada offset (directiva #1835). */
 export function TriageJobsTab({ onOpenDetail }: TriageJobsTabProps) {
   const [filtros, setFiltros] = useState<FiltrosState>({
     serviceSlug: "", status: "",
   });
 
+  const filterKey = useMemo(
+    () => JSON.stringify(filtros),
+    [filtros],
+  );
+
+  const [page, setPage] = useState<number>(1);
+  useEffect(() => {
+    setPage(1);
+  }, [filterKey]);
+
   const { data, isLoading, error, isFetching, refetch } = useQuery({
-    queryKey: [
-      "getListarTriageJobs",
-      filtros.serviceSlug || "any",
-      filtros.status || "any",
-    ],
+    queryKey: ["getListarTriageJobs", filterKey, page],
     queryFn: async () => {
-      const params: Record<string, string | number> = { limit: 50 };
+      const params: Record<string, string | number> = {
+        page, page_size: PAGE_SIZE,
+      };
       if (filtros.serviceSlug) params.service_slug = filtros.serviceSlug;
       if (filtros.status) params.status = filtros.status;
-      return (
-        await mcp.get<TriageJobsListResponse>(
-          "/api/management/triage_jobs",
-          { params },
-        )
+      const raw = (
+        await mcp.get("/api/management/triage_jobs", { params })
       ).data;
+      return normalizePaged<TriageJob>(raw);
     },
+    placeholderData: keepPreviousData,
   });
 
-  const jobs: TriageJob[] = (data?.triage_jobs ?? []).filter(Boolean);
+  const jobs = useMemo(
+    () => (data?.items ?? []).filter(Boolean),
+    [data],
+  );
+  const total = data?.total ?? jobs.length;
+  const totalPages = data?.total_pages ?? 1;
   const hasFilters = Boolean(filtros.serviceSlug || filtros.status);
 
   return (
@@ -76,8 +92,8 @@ export function TriageJobsTab({ onOpenDetail }: TriageJobsTabProps) {
         ) : (
           <div className="space-y-3">
             <p className="text-xs text-default-500">
-              {jobs.length} corrida{jobs.length === 1 ? "" : "s"} — más reciente
-              primero.
+              {total} corrida{total === 1 ? "" : "s"} — más reciente primero
+              {totalPages > 1 && <> · pág. {page} de {totalPages}</>}.
             </p>
             <ul className="space-y-3">
               {jobs.map((j) => (
@@ -92,6 +108,13 @@ export function TriageJobsTab({ onOpenDetail }: TriageJobsTabProps) {
           </div>
         )}
       </div>
+
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        isFetching={isFetching}
+      />
     </div>
   );
 }

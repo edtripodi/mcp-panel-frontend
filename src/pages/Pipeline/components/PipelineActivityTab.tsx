@@ -2,17 +2,17 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { RotateCw, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import { planEventKindLabel } from "../../../api/labels";
-import type {
-  PipelinePlanEvent, PlanEventsListResponse, ServiceLite,
-} from "../../../api/types";
+import type { PipelinePlanEvent, ServiceLite } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { Pagination } from "../../../components/Pagination";
 import { PlanEventPayload } from "../../../components/PlanEventPayload";
 import { Selector } from "../../../components/Selector";
+import { normalizePaged } from "../../../lib/pagination";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 
 interface ServiceItem { value: string; label: string }
@@ -33,37 +33,51 @@ const PIPELINE_EVENT_KINDS = [
   "feature_merged",
 ];
 
+const PAGE_SIZE = 60;
+
 interface FiltrosState {
   kind: string;
   scopeId: string;
 }
 
 /** Timeline cross-plan del pipeline (`GET /plan_events`). Filtros server-side
- *  por kind + scope_id (service); refresco manual. Reusa PlanEventPayload
- *  para el render enriquecido de cada evento. */
+ *  por kind + scope_id (service) + paginación numerada offset (directiva
+ *  #1835). Reusa PlanEventPayload para el render enriquecido de cada evento. */
 export function PipelineActivityTab() {
   const [filtros, setFiltros] = useState<FiltrosState>({ kind: "", scopeId: "" });
 
+  const filterKey = useMemo(
+    () => JSON.stringify(filtros),
+    [filtros],
+  );
+
+  const [page, setPage] = useState<number>(1);
+  useEffect(() => {
+    setPage(1);
+  }, [filterKey]);
+
   const { data, isLoading, error, isFetching, refetch } = useQuery({
-    queryKey: [
-      "getListarPlanEvents",
-      filtros.kind || "any",
-      filtros.scopeId || "any",
-    ],
+    queryKey: ["getListarPlanEvents", filterKey, page],
     queryFn: async () => {
-      const params: Record<string, string | number> = { limit: 60 };
+      const params: Record<string, string | number> = {
+        page, page_size: PAGE_SIZE,
+      };
       if (filtros.kind) params.kind = filtros.kind;
       if (filtros.scopeId) params.scope_id = filtros.scopeId;
-      return (
-        await mcp.get<PlanEventsListResponse>(
-          "/api/management/plan_events",
-          { params },
-        )
+      const raw = (
+        await mcp.get("/api/management/plan_events", { params })
       ).data;
+      return normalizePaged<PipelinePlanEvent>(raw);
     },
+    placeholderData: keepPreviousData,
   });
 
-  const events: PipelinePlanEvent[] = (data?.events ?? []).filter(Boolean);
+  const events = useMemo(
+    () => (data?.items ?? []).filter(Boolean),
+    [data],
+  );
+  const total = data?.total ?? events.length;
+  const totalPages = data?.total_pages ?? 1;
   const hasFilters = Boolean(filtros.kind || filtros.scopeId);
 
   return (
@@ -150,38 +164,51 @@ export function PipelineActivityTab() {
               : "No hay actividad del pipeline visible para vos todavía."}
           </p>
         ) : (
-          <ul className="space-y-2">
-            {events.map((ev) => (
-              <li
-                key={ev.id}
-                className="border border-default-200 rounded-md p-3 space-y-1"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Chip size="sm" variant="flat" color="secondary">
-                    {planEventKindLabel(ev.kind)}
-                  </Chip>
-                  <code className="text-xs text-default-500">
-                    plan #{ev.plan_id}
-                  </code>
-                  {ev.scope_id && (
-                    <code className="text-xs text-default-400">
-                      {ev.scope_id}
+          <div className="space-y-2">
+            <p className="text-xs text-default-500">
+              {total} evento{total === 1 ? "" : "s"}
+              {totalPages > 1 && <> · pág. {page} de {totalPages}</>}.
+            </p>
+            <ul className="space-y-2">
+              {events.map((ev) => (
+                <li
+                  key={ev.id}
+                  className="border border-default-200 rounded-md p-3 space-y-1"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Chip size="sm" variant="flat" color="secondary">
+                      {planEventKindLabel(ev.kind)}
+                    </Chip>
+                    <code className="text-xs text-default-500">
+                      plan #{ev.plan_id}
                     </code>
-                  )}
-                  <span className="ml-auto text-xs text-default-400">
-                    {formatDateTime(ev.created_at)}
-                  </span>
-                </div>
-                <PlanEventPayload
-                  kind={ev.kind}
-                  payload={ev.payload ?? null}
-                  omitUnknownPayload
-                />
-              </li>
-            ))}
-          </ul>
+                    {ev.scope_id && (
+                      <code className="text-xs text-default-400">
+                        {ev.scope_id}
+                      </code>
+                    )}
+                    <span className="ml-auto text-xs text-default-400">
+                      {formatDateTime(ev.created_at)}
+                    </span>
+                  </div>
+                  <PlanEventPayload
+                    kind={ev.kind}
+                    payload={ev.payload ?? null}
+                    omitUnknownPayload
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
+
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        isFetching={isFetching}
+      />
     </div>
   );
 }
