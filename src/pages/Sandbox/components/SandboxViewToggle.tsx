@@ -1,4 +1,4 @@
-import { Server, Workflow } from "lucide-react";
+import { ScanSearch, Server } from "lucide-react";
 import type { SandboxViewMode } from "../types/viewMode";
 
 export interface SandboxViewToggleProps {
@@ -7,9 +7,10 @@ export interface SandboxViewToggleProps {
 }
 
 /** Segmented control del header de /sandbox: alterna "Services" (grid gráfico
- *  de mounts) con "Pipeline" (bandejas triage/design/feature/actividad).
- *  Mismo styling que `PipelineTabsNav` para no romper la consistencia visual
- *  del resto del panel. */
+ *  de mounts con gestión) con "Auditoría" (dashboard read-only de infra viva:
+ *  KPI + tabla + timeline). El valor URL sigue siendo `?view=pipeline` por
+ *  compat con bookmarks previos — internamente el componente montado es
+ *  `SandboxAuditView`. */
 export function SandboxViewToggle({ value, onChange }: SandboxViewToggleProps) {
   return (
     <nav
@@ -27,9 +28,9 @@ export function SandboxViewToggle({ value, onChange }: SandboxViewToggleProps) {
       <ToggleBtn
         active={value === "pipeline"}
         onClick={() => onChange("pipeline")}
-        icon={<Workflow size={14} />}
+        icon={<ScanSearch size={14} />}
       >
-        Pipeline
+        Auditoría
       </ToggleBtn>
     </nav>
   );

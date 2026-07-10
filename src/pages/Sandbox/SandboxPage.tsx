@@ -4,7 +4,7 @@ import { SandboxViewToggle } from "./components/SandboxViewToggle";
 import {
   DEFAULT_SANDBOX_VIEW, parseSandboxView, type SandboxViewMode,
 } from "./types/viewMode";
-import { PipelineView } from "./views/PipelineView";
+import { SandboxAuditView } from "./views/SandboxAuditView";
 import { ServicesView } from "./views/ServicesView";
 
 /** Página raíz de /sandbox. Orquesta el toggle "Services | Pipeline" y
@@ -35,14 +35,24 @@ export function SandboxPage() {
             <p className="text-sm text-default-500 mt-1">
               {view === "services"
                 ? "Estado del mount (lease sobre el sandbox) y worktrees de cada backend."
-                : "Pipeline del auto-fixer: triage, diseño, feature y timeline cross-plan."}
+                : (
+                    <>
+                      Auditoría de la infra del sandbox: qué branch/commit
+                      está corriendo en cada backend, quién lo tocó, TTL del
+                      lease, cola de espera y feature_jobs vivos. Las acciones
+                      humanas del pipeline (contestar / aprobar / reintentar)
+                      viven en{" "}
+                      <code>/bugs &gt; Pipeline</code> y{" "}
+                      <code>/feature-requests &gt; Pipeline</code>.
+                    </>
+                  )}
             </p>
           </div>
         </div>
         <SandboxViewToggle value={view} onChange={setView} />
       </header>
 
-      {view === "services" ? <ServicesView /> : <PipelineView />}
+      {view === "services" ? <ServicesView /> : <SandboxAuditView />}
     </div>
   );
 }
