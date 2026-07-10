@@ -1,15 +1,15 @@
 import { Chip } from "@heroui/chip";
-import { AlertTriangle, CheckCircle2, GitCommit, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   normalizeMountWorktrees,
   type LocalDev,
   type MountLastFlip,
   type MountState,
-  type MountWorktreeGit,
 } from "../../../api/types";
 import { DevName } from "../../../components/DevName";
 import { formatLeaseTtl } from "../utils/formatLeaseTtl";
+import { WorktreeActivityTimeline } from "./WorktreeActivityTimeline";
 
 export interface MountStatusCardProps {
   mount: MountState;
@@ -59,17 +59,13 @@ export function MountStatusCard({ mount, devsById }: MountStatusCardProps) {
     () => worktrees.map((wt) => wt.label),
     [worktrees],
   );
-  // "Quién tocó este sandbox" (directive #1839): último commit del worktree
-  // que está corriendo. Requiere el enrich del daemon `git_read` — si no
-  // llegó (git null o head_author null), no renderizamos la fila.
-  const appliedGit = useMemo<MountWorktreeGit | null>(() => {
-    const applied = mount.applied_label ?? null;
-    if (applied == null) return null;
-    const wt = worktrees.find((w) => w.label === applied);
-    const git = wt?.git ?? null;
-    if (!git || !git.head_author || !git.head_at) return null;
-    return git;
-  }, [mount.applied_label, worktrees]);
+  // "Quién tocó este sandbox" (directive #1839): timeline con todos los
+  // worktrees ordenados por head_at. Se oculta silenciosamente si ninguno
+  // tiene git enrich (daemon offline / mount sin worktrees).
+  const anyGitActivity = useMemo(
+    () => worktrees.some((w) => w.git?.head_at != null),
+    [worktrees],
+  );
 
   return (
     <div className="border border-divider rounded-lg p-4 space-y-3 bg-content1">
@@ -138,10 +134,11 @@ export function MountStatusCard({ mount, devsById }: MountStatusCardProps) {
         </div>
       </div>
 
-      {appliedGit && (
-        <AppliedGitAuthorRow
-          git={appliedGit}
+      {anyGitActivity && (
+        <WorktreeActivityTimeline
+          worktrees={worktrees}
           appliedLabel={mount.applied_label ?? null}
+          variant="full"
         />
       )}
 
@@ -197,49 +194,6 @@ function LastFlipRow({ flip }: { flip: MountLastFlip }) {
           {statusLabel(flip.status)} · {relative}
         </span>
       </div>
-    </div>
-  );
-}
-
-/** Fila "Último commit del worktree activo" (directive #1839). Solo se
- *  renderiza cuando el enrich git del BE trae `head_author` + `head_at`. Sirve
- *  como señal de "quién tocó este sandbox" cuando no hay lease exclusivo. */
-function AppliedGitAuthorRow(
-  { git, appliedLabel }: {
-    git: MountWorktreeGit;
-    appliedLabel: string | null;
-  },
-) {
-  return (
-    <div className="border-t border-divider pt-2 space-y-0.5">
-      <p className="text-xs uppercase text-default-500 font-semibold tracking-wide">
-        Último commit del worktree activo
-      </p>
-      <div className="flex items-center gap-2 flex-wrap">
-        <GitCommit size={14} className="text-default-500" />
-        <span className="text-sm text-foreground truncate">
-          {git.head_author}
-        </span>
-        <span className="text-xs text-default-500">
-          {formatRelative(git.head_at)}
-        </span>
-        {appliedLabel && (
-          <code className="text-[11px] text-default-500 bg-default-100 rounded px-1 py-0.5">
-            {appliedLabel}
-          </code>
-        )}
-        {git.dirty && (
-          <Chip size="sm" variant="flat" color="warning">Modificado</Chip>
-        )}
-      </div>
-      {git.head_subject && (
-        <p
-          className="text-xs text-default-500 italic truncate"
-          title={git.head_subject}
-        >
-          {git.head_subject}
-        </p>
-      )}
     </div>
   );
 }

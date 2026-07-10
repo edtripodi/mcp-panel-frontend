@@ -16,6 +16,7 @@ import {
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { canManageWorktree } from "../utils/mountCaps";
+import { WorktreeActivityTimeline } from "./WorktreeActivityTimeline";
 import { WorktreeDiffChip } from "./WorktreeDiffChip";
 import { WorktreeGitStatusPopover } from "./WorktreeGitStatusPopover";
 
@@ -65,6 +66,7 @@ export function WorktreesTable(
     isCanonical: wt.label === CANONICAL_WORKTREE_LABEL,
     isApplied: wt.label === appliedLabel,
   }));
+  const anyGitActivity = worktrees.some((w) => w.git?.head_at != null);
 
   return (
     <div className="space-y-2">
@@ -96,6 +98,19 @@ export function WorktreesTable(
           <b>ops_job #{deleteMutation.data.ops_job_id}</b>
           {" "}({deleteMutation.data.kind}, {deleteMutation.data.status}) —
           {" "}refrescá en unos segundos.
+        </div>
+      )}
+
+      {anyGitActivity && (
+        <div
+          className="border border-divider rounded-md bg-content1 px-2 py-1.5"
+          aria-label="Timeline compacto de actividad por worktree"
+        >
+          <WorktreeActivityTimeline
+            worktrees={worktrees}
+            appliedLabel={appliedLabel}
+            variant="thumbnail"
+          />
         </div>
       )}
 
