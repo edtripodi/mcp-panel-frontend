@@ -1,8 +1,10 @@
 import { Button } from "@heroui/button";
-import { Card, CardBody, CardHeader } from "@heroui/card";
 import { Input } from "@heroui/input";
+import {
+  Modal, ModalBody, ModalContent, ModalFooter, ModalHeader,
+} from "@heroui/modal";
 import { useMutation } from "@tanstack/react-query";
-import { Check, Eye, EyeOff, KeyRound, RefreshCw } from "lucide-react";
+import { Check, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useAuthApi } from "../../../../auth/useAuthApi";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
@@ -33,7 +35,29 @@ function generatePassword(length = 16): string {
   return pw.split("").sort(() => Math.random() - 0.5).join("");
 }
 
-export function PasswordCard() {
+export interface PasswordChangeModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export function PasswordChangeModal({
+  isOpen, onClose,
+}: PasswordChangeModalProps) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="lg"
+      scrollBehavior="inside"
+    >
+      <ModalContent className="max-h-[90vh] flex flex-col overflow-hidden">
+        {isOpen && <PasswordChangeForm onClose={onClose} />}
+      </ModalContent>
+    </Modal>
+  );
+}
+
+function PasswordChangeForm({ onClose }: { onClose: () => void }) {
   const authApi = useAuthApi();
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -41,6 +65,7 @@ export function PasswordCard() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const changeM = useMutation({
     mutationFn: (password: string) => authApi.patchCambiarPassword({ password }),
@@ -58,8 +83,10 @@ export function PasswordCard() {
     setLocalError(null);
     setShow(true);
     setShowConfirm(true);
+    setCopied(false);
     try {
       await navigator.clipboard.writeText(generated);
+      setCopied(true);
     } catch {
       // silencioso — el user puede copiar manualmente.
     }
@@ -81,20 +108,21 @@ export function PasswordCard() {
   };
 
   return (
-    <Card shadow="sm">
-      <CardHeader className="flex flex-col items-start gap-1">
-        <div className="flex items-center gap-2">
-          <KeyRound size={16} className="text-default-500" />
-          <h2 className="text-base font-semibold text-foreground">Contraseña</h2>
-        </div>
-        <p className="text-xs text-default-500">
+    <>
+      <ModalHeader className="flex flex-col gap-1">
+        <span>Cambiar contraseña</span>
+        <span className="text-xs text-default-500 font-normal">
           Mínimo {PW_MIN_LENGTH} caracteres con mayúscula, minúscula, número y
-          especial (!@#$%^&*).
-        </p>
-      </CardHeader>
-      <CardBody className="gap-3">
+          especial (!@#$%^&*). Podés usar el botón{" "}
+          <RefreshCw size={12} className="inline align-text-bottom" /> para
+          generar una segura y copiarla al portapapeles.
+        </span>
+      </ModalHeader>
+      <ModalBody className="gap-3">
         <div className="rounded-md bg-warning-50 border border-warning-200 p-3 text-xs text-warning-700">
-          Cambiar la contraseña puede invalidar tus otras sesiones activas.
+          Al cambiar la contraseña se pueden invalidar tus otras sesiones
+          activas. Vas a tener que volver a iniciar sesión en los otros
+          dispositivos.
         </div>
 
         <Input
@@ -105,15 +133,17 @@ export function PasswordCard() {
             setPw(v);
             setLocalError(null);
             setSuccess(false);
+            setCopied(false);
           }}
           isDisabled={changeM.isPending}
+          description="Recomendado: usá un password manager. Si generás automática, queda copiada al portapapeles."
           endContent={
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={handleGenerate}
                 className="text-default-500 hover:text-primary transition-colors"
-                title="Generar y copiar"
+                title="Generar segura y copiar"
               >
                 <RefreshCw size={16} />
               </button>
@@ -139,6 +169,7 @@ export function PasswordCard() {
             setSuccess(false);
           }}
           isDisabled={changeM.isPending}
+          description="Repetí exactamente la misma contraseña para evitar quedar sin acceso."
           endContent={
             <button
               type="button"
@@ -150,6 +181,11 @@ export function PasswordCard() {
           }
         />
 
+        {copied && !success && (
+          <div className="text-xs text-primary-600 flex items-center gap-1">
+            <Check size={12} /> Contraseña copiada al portapapeles.
+          </div>
+        )}
         {localError && (
           <div className="text-xs text-danger">{localError}</div>
         )}
@@ -161,8 +197,17 @@ export function PasswordCard() {
             Contraseña actualizada.
           </div>
         )}
-
-        <div className="flex justify-end">
+      </ModalBody>
+      <ModalFooter>
+        <Button
+          size="sm"
+          variant="light"
+          onPress={onClose}
+          isDisabled={changeM.isPending}
+        >
+          {success ? "Cerrar" : "Cancelar"}
+        </Button>
+        {!success && (
           <Button
             color="primary"
             size="sm"
@@ -172,8 +217,8 @@ export function PasswordCard() {
           >
             Guardar contraseña
           </Button>
-        </div>
-      </CardBody>
-    </Card>
+        )}
+      </ModalFooter>
+    </>
   );
 }

@@ -107,55 +107,82 @@ export function IdentityCard() {
 
         {perfil && (
           <>
-            <div className="flex items-center gap-4">
-              <Avatar name={fullName} size="lg" />
-              <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                {editing ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    <Input
-                      label="Nombre"
+            <div className="flex flex-col xl:flex-row xl:items-center gap-4">
+              <div className="flex items-center gap-3 xl:shrink-0 xl:max-w-[280px]">
+                <Avatar name={fullName} size="lg" />
+                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                  {editing ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <Input
+                        label="Nombre"
+                        size="sm"
+                        value={firstName}
+                        onValueChange={setFirstName}
+                        isDisabled={updateM.isPending}
+                      />
+                      <Input
+                        label="Apellido"
+                        size="sm"
+                        value={lastName}
+                        onValueChange={setLastName}
+                        isDisabled={updateM.isPending}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-lg font-semibold text-foreground truncate">
+                        {fullName}
+                      </p>
+                      <p className="text-sm text-default-500 truncate">
+                        @{perfil.username}
+                      </p>
+                    </>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {isAdmin && (
+                      <Chip size="sm" color="warning" variant="flat">
+                        admin
+                      </Chip>
+                    )}
+                    <Chip
                       size="sm"
-                      value={firstName}
-                      onValueChange={setFirstName}
-                      isDisabled={updateM.isPending}
-                    />
-                    <Input
-                      label="Apellido"
-                      size="sm"
-                      value={lastName}
-                      onValueChange={setLastName}
-                      isDisabled={updateM.isPending}
-                    />
+                      color={me.is_enabled ? "success" : "danger"}
+                      variant="flat"
+                    >
+                      {me.is_enabled ? "Habilitada" : "Deshabilitada"}
+                    </Chip>
+                    {me.auth_provider && (
+                      <Chip size="sm" variant="flat">
+                        {me.auth_provider}
+                      </Chip>
+                    )}
                   </div>
-                ) : (
-                  <>
-                    <p className="text-lg font-semibold text-foreground truncate">
-                      {fullName}
-                    </p>
-                    <p className="text-sm text-default-500 truncate">
-                      @{perfil.username}
-                    </p>
-                  </>
-                )}
-                <div className="flex flex-wrap items-center gap-2 mt-1">
-                  {isAdmin && (
-                    <Chip size="sm" color="warning" variant="flat">
-                      admin
-                    </Chip>
-                  )}
-                  <Chip
-                    size="sm"
-                    color={me.is_enabled ? "success" : "danger"}
-                    variant="flat"
-                  >
-                    {me.is_enabled ? "Habilitada" : "Deshabilitada"}
-                  </Chip>
-                  {me.auth_provider && (
-                    <Chip size="sm" variant="flat">
-                      {me.auth_provider}
-                    </Chip>
-                  )}
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 flex-1 min-w-0">
+                <InfoRow
+                  icon={<Fingerprint size={14} />}
+                  label="Username"
+                  value={perfil.username || "—"}
+                />
+                <InfoRow
+                  icon={<CircleUser size={14} />}
+                  label="Email (MCP)"
+                  value={me.email || "—"}
+                />
+                <InfoRow
+                  icon={<AtSign size={14} />}
+                  label="Email (SSO)"
+                  value={perfil.email_masked || "Sin configurar"}
+                  verified={perfil.has_email}
+                />
+                <InfoRow
+                  icon={<Phone size={14} />}
+                  label="Teléfono"
+                  value={perfil.phone_masked || "Sin configurar"}
+                  verified={perfil.has_phone}
+                />
               </div>
             </div>
 
@@ -196,32 +223,6 @@ export function IdentityCard() {
                 </div>
               </div>
             )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <InfoRow
-                icon={<Fingerprint size={16} />}
-                label="Username"
-                value={perfil.username || "—"}
-              />
-              <InfoRow
-                icon={<CircleUser size={16} />}
-                label="Email (MCP)"
-                value={me.email || "—"}
-                hint="Identidad usada por el catálogo del MCP"
-              />
-              <InfoRow
-                icon={<AtSign size={16} />}
-                label="Email (SSO)"
-                value={perfil.email_masked || "Sin configurar"}
-                verified={perfil.has_email}
-              />
-              <InfoRow
-                icon={<Phone size={16} />}
-                label="Teléfono"
-                value={perfil.phone_masked || "Sin configurar"}
-                verified={perfil.has_phone}
-              />
-            </div>
           </>
         )}
       </CardBody>
@@ -243,24 +244,30 @@ function InfoRow({
   verified?: boolean;
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-md border border-divider p-3">
-      <span className="text-default-500 mt-0.5">{icon}</span>
+    <div className="flex items-start gap-2 rounded-md border border-divider px-2.5 py-2">
+      <span className="text-default-500 mt-0.5 shrink-0">{icon}</span>
       <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className="text-xs text-default-500">{label}</p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-[11px] text-default-500 truncate">{label}</p>
           {verified === true && (
-            <span className="inline-flex items-center gap-0.5 text-[10px] text-success">
-              <ShieldCheck size={10} /> verificado
+            <span
+              className="inline-flex items-center text-success shrink-0"
+              title="Verificado"
+            >
+              <ShieldCheck size={10} />
             </span>
           )}
           {verified === false && (
-            <span className="inline-flex items-center gap-0.5 text-[10px] text-warning">
-              sin verificar
+            <span
+              className="text-[10px] text-warning shrink-0"
+              title="Sin verificar"
+            >
+              !
             </span>
           )}
         </div>
         <p className="text-sm text-foreground truncate">{value}</p>
-        {hint && <p className="text-[11px] text-default-400">{hint}</p>}
+        {hint && <p className="text-[11px] text-default-400 truncate">{hint}</p>}
       </div>
     </div>
   );

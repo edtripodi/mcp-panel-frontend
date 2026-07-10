@@ -6,16 +6,19 @@ import { Input } from "@heroui/input";
 import { Spinner } from "@heroui/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   Check,
+  KeyRound,
   Mail,
   MessageCircle,
+  Pencil,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { useState } from "react";
 import type { PerfilUsuario } from "../../../../auth/perfilTypes";
 import { useAuthApi } from "../../../../auth/useAuthApi";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { PasswordChangeModal } from "./PasswordChangeModal";
 
 type Channel = "email" | "whatsapp";
 type WizardPhase = "idle" | "entering" | "verifying" | "success";
@@ -29,6 +32,7 @@ const PERFIL_QK = ["auth", "getPerfilUsuario"] as const;
 
 export function ContactVerificationCard() {
   const authApi = useAuthApi();
+  const [pwModalOpen, setPwModalOpen] = useState(false);
   const perfilQ = useQuery({
     queryKey: PERFIL_QK,
     queryFn: () => authApi.getPerfilUsuario() as Promise<PerfilUsuario>,
@@ -37,12 +41,22 @@ export function ContactVerificationCard() {
 
   return (
     <Card shadow="sm">
-      <CardHeader className="flex flex-col items-start gap-1">
-        <div className="flex items-center gap-2">
-          <ShieldCheck size={16} className="text-default-500" />
-          <h2 className="text-base font-semibold text-foreground">
-            Contacto verificado
-          </h2>
+      <CardHeader className="flex flex-col items-start gap-2">
+        <div className="w-full flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={16} className="text-default-500" />
+            <h2 className="text-base font-semibold text-foreground">
+              Contacto verificado
+            </h2>
+          </div>
+          <Button
+            size="sm"
+            variant="flat"
+            startContent={<KeyRound size={14} />}
+            onPress={() => setPwModalOpen(true)}
+          >
+            Cambiar contraseña
+          </Button>
         </div>
         <p className="text-xs text-default-500">
           Verificar tu email y WhatsApp activa 2FA por esos canales.
@@ -72,6 +86,10 @@ export function ContactVerificationCard() {
           </>
         )}
       </CardBody>
+      <PasswordChangeModal
+        isOpen={pwModalOpen}
+        onClose={() => setPwModalOpen(false)}
+      />
     </Card>
   );
 }
@@ -131,6 +149,15 @@ function ChannelWizard({
     setCode("");
     setTicket(null);
     setNeedsRefresh(false);
+    setLocalError(null);
+    sendM.reset();
+    verifyM.reset();
+  };
+
+  const backToEditing = () => {
+    setPhase("entering");
+    setCode("");
+    setTicket(null);
     sendM.reset();
     verifyM.reset();
   };
@@ -140,9 +167,6 @@ function ChannelWizard({
   const title = isEmail ? "Email" : "WhatsApp";
   const inputType = isEmail ? "email" : "tel";
   const placeholder = isEmail ? "usuario@dominio.com" : "+54 9 11 1234-5678";
-  const hint = isEmail
-    ? "Te enviamos un código al email."
-    : "Te enviamos un código por WhatsApp al número.";
 
   const validate = (value: string): string | null => {
     if (!value) return `Ingresá tu ${title.toLowerCase()}.`;
@@ -174,146 +198,178 @@ function ChannelWizard({
   const busy = sendM.isPending || verifyM.isPending;
 
   return (
-    <section className="flex flex-col gap-3">
-      <header className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-2">
-          <Icon size={16} className="text-default-500 mt-0.5" />
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground">{title}</p>
-            <p className="text-xs text-default-500 truncate">
-              {current || "Sin configurar"}
-            </p>
+    <section className="flex flex-col gap-2">
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
+          <Icon size={16} className="text-default-500 mt-0.5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            {phase === "idle" && (
+              <>
+                <p className="text-sm font-medium text-foreground">{title}</p>
+                <p className="text-xs text-default-500 truncate">
+                  {current || "Sin configurar"}
+                </p>
+              </>
+            )}
+            {phase === "entering" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Input
+                  size="sm"
+                  label={`Nuevo ${title.toLowerCase()}`}
+                  type={inputType}
+                  value={destination}
+                  onValueChange={(v) => {
+                    setDestination(v);
+                    setLocalError(null);
+                  }}
+                  placeholder={placeholder}
+                  isDisabled={busy}
+                />
+                <Input
+                  size="sm"
+                  label={`Confirmar ${title.toLowerCase()}`}
+                  type={inputType}
+                  value={confirmDestination}
+                  onValueChange={(v) => {
+                    setConfirmDestination(v);
+                    setLocalError(null);
+                  }}
+                  placeholder={placeholder}
+                  isDisabled={busy}
+                />
+              </div>
+            )}
+            {phase === "verifying" && ticket && (
+              <Input
+                size="sm"
+                label="Código"
+                value={code}
+                onValueChange={(v) => setCode(v.replace(/[^\d]/g, "").slice(0, 6))}
+                placeholder="123456"
+                inputMode="numeric"
+                maxLength={6}
+                isDisabled={busy}
+                classNames={{ input: "tracking-widest text-center" }}
+              />
+            )}
+            {phase === "success" && (
+              <>
+                <p className="text-sm font-medium text-foreground">{title}</p>
+                <p className="text-xs text-success-600 truncate flex items-center gap-1">
+                  <Check size={12} />
+                  Verificado correctamente
+                </p>
+              </>
+            )}
           </div>
         </div>
-        <Chip
-          size="sm"
-          color={verified ? "success" : "warning"}
-          variant="flat"
-        >
-          {verified ? "Verificado" : "Sin verificar"}
-        </Chip>
+        <div className="flex items-center gap-2 shrink-0">
+          {phase === "idle" && (
+            <Chip
+              size="sm"
+              color={verified ? "success" : "warning"}
+              variant="flat"
+            >
+              {verified ? "Verificado" : "Sin verificar"}
+            </Chip>
+          )}
+          {phase === "idle" && (
+            <Button
+              isIconOnly
+              size="sm"
+              variant="flat"
+              onPress={() => setPhase("entering")}
+              aria-label={`Editar ${title.toLowerCase()}`}
+              title="Editar"
+            >
+              <Pencil size={14} />
+            </Button>
+          )}
+          {phase === "entering" && (
+            <>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="light"
+                onPress={reset}
+                isDisabled={sendM.isPending}
+                aria-label="Cancelar edición"
+                title="Cancelar"
+              >
+                <X size={16} />
+              </Button>
+              <Button
+                size="sm"
+                color="primary"
+                isLoading={sendM.isPending}
+                isDisabled={!destination || !confirmDestination}
+                onPress={handleSendCode}
+              >
+                Enviar código
+              </Button>
+            </>
+          )}
+          {phase === "verifying" && (
+            <>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="light"
+                onPress={backToEditing}
+                isDisabled={busy}
+                aria-label="Volver a editar"
+                title="Volver"
+              >
+                <X size={16} />
+              </Button>
+              <Button
+                size="sm"
+                color="primary"
+                isLoading={verifyM.isPending}
+                isDisabled={code.length !== 6}
+                onPress={() =>
+                  ticket &&
+                  verifyM.mutate({ ticket_id: ticket.ticket_id, code })
+                }
+              >
+                Verificar
+              </Button>
+            </>
+          )}
+          {phase === "success" && (
+            <Button size="sm" variant="flat" onPress={reset}>
+              Listo
+            </Button>
+          )}
+        </div>
       </header>
 
-      {phase === "idle" && (
-        <div className="flex justify-end">
-          <Button size="sm" variant="flat" onPress={() => setPhase("entering")}>
-            {verified ? `Cambiar ${title.toLowerCase()}` : `Configurar ${title.toLowerCase()}`}
-          </Button>
-        </div>
-      )}
-
-      {phase === "entering" && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-default-500">{hint}</p>
-          <Input
-            label={`Nuevo ${title.toLowerCase()}`}
-            type={inputType}
-            value={destination}
-            onValueChange={(v) => {
-              setDestination(v);
-              setLocalError(null);
-            }}
-            placeholder={placeholder}
-            isDisabled={busy}
-          />
-          <Input
-            label={`Confirmar ${title.toLowerCase()}`}
-            type={inputType}
-            value={confirmDestination}
-            onValueChange={(v) => {
-              setConfirmDestination(v);
-              setLocalError(null);
-            }}
-            placeholder={placeholder}
-            isDisabled={busy}
-          />
+      {phase === "entering" && (localError || sendM.error) && (
+        <div className="flex flex-col gap-1">
           {localError && (
             <div className="text-xs text-danger">{localError}</div>
           )}
           {sendM.error && <ApiErrorMessage error={sendM.error} />}
-          <div className="flex justify-end gap-2">
-            <Button
-              size="sm"
-              variant="flat"
-              startContent={<ArrowLeft size={14} />}
-              onPress={reset}
-              isDisabled={busy}
-            >
-              Cancelar
-            </Button>
-            <Button
-              size="sm"
-              color="primary"
-              isLoading={sendM.isPending}
-              isDisabled={!destination || !confirmDestination}
-              onPress={handleSendCode}
-            >
-              Enviar código
-            </Button>
-          </div>
         </div>
       )}
 
       {phase === "verifying" && ticket && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-default-500">
-            Ingresá el código de 6 dígitos enviado a{" "}
+        <div className="flex flex-col gap-1">
+          <p className="text-[11px] text-default-500">
+            Código de 6 dígitos enviado a{" "}
             <span className="text-foreground font-medium">
               {ticket.challenge?.sent_to ?? destination}
             </span>
             .
           </p>
-          <Input
-            label="Código"
-            value={code}
-            onValueChange={(v) => setCode(v.replace(/[^\d]/g, "").slice(0, 6))}
-            placeholder="123456"
-            inputMode="numeric"
-            maxLength={6}
-            isDisabled={busy}
-            classNames={{ input: "tracking-widest text-center" }}
-          />
           {verifyM.error && <ApiErrorMessage error={verifyM.error} />}
-          <div className="flex justify-end gap-2">
-            <Button
-              size="sm"
-              variant="flat"
-              startContent={<ArrowLeft size={14} />}
-              onPress={reset}
-              isDisabled={busy}
-            >
-              Cancelar
-            </Button>
-            <Button
-              size="sm"
-              color="primary"
-              isLoading={verifyM.isPending}
-              isDisabled={code.length !== 6}
-              onPress={() => verifyM.mutate({ ticket_id: ticket.ticket_id, code })}
-            >
-              Verificar
-            </Button>
-          </div>
         </div>
       )}
 
-      {phase === "success" && (
-        <div className="flex flex-col gap-2">
-          <div className="rounded-md bg-success-50 border border-success-200 p-2 text-xs text-success-700 flex items-center gap-2">
-            <Check size={14} />
-            {title} verificado correctamente.
-          </div>
-          {needsRefresh && (
-            <div className="rounded-md bg-warning-50 border border-warning-200 p-2 text-xs text-warning-700">
-              El servidor pidió refrescar tu sesión. Cerrá sesión y volvé a
-              entrar para que se apliquen los cambios de tokens.
-            </div>
-          )}
-          <div className="flex justify-end">
-            <Button size="sm" variant="flat" onPress={reset}>
-              Listo
-            </Button>
-          </div>
+      {phase === "success" && needsRefresh && (
+        <div className="rounded-md bg-warning-50 border border-warning-200 p-2 text-xs text-warning-700">
+          El servidor pidió refrescar tu sesión. Cerrá sesión y volvé a
+          entrar para que se apliquen los cambios de tokens.
         </div>
       )}
     </section>
