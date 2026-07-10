@@ -1295,7 +1295,11 @@ export interface MountLastFlip {
 /** Bloque `git` best-effort por worktree. Emitido por FR #1766 en cada item
  *  de `worktrees[]`. El backend lo lee del host via daemon `git_read` — si el
  *  host no responde el bloque entero llega `null` (nunca campos parciales).
- *  `?git=false` en el query saltea el enrich (hot-path). */
+ *  `?git=false` en el query saltea el enrich (hot-path).
+ *
+ *  Autoría del HEAD (`head_author`, `head_author_email`, `head_at`) sumada por
+ *  directive #1839 — permite mostrar "quién tocó este sandbox" sin lease
+ *  formal. Es el último committer del worktree, no presencia SSH en vivo. */
 export interface MountWorktreeGit {
   /** Ref checked-out (branch/tag/commit-ish, ej. "feat/foo", "main"). null si
    *  el worktree está detached o la ref quedó borrada. */
@@ -1308,6 +1312,12 @@ export interface MountWorktreeGit {
   head_subject: string | null;
   /** True si `git status --porcelain` reporta cambios sin commitear. */
   dirty: boolean;
+  /** Nombre humano del autor del HEAD (git `%an`). null si git no lo resuelve. */
+  head_author: string | null;
+  /** Email del autor del HEAD (git `%ae`). null si git no lo resuelve. */
+  head_author_email: string | null;
+  /** ISO-8601 UTC del commit del HEAD (git `%aI`). null si git no lo resuelve. */
+  head_at: string | null;
 }
 
 /** Item enriquecido de `worktrees[]` en `GET /mount` post-FR #1766. Aditivo

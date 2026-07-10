@@ -279,6 +279,17 @@ function HeadTooltip(
       {git.head_subject && (
         <p className="text-[11px] text-foreground italic">{git.head_subject}</p>
       )}
+      {(git.head_author || git.head_at) && (
+        <p className="text-[10px] text-default-500">
+          {git.head_author ?? "autor desconocido"}
+          {git.head_at && (
+            <>
+              {" · "}
+              {formatRelative(git.head_at)}
+            </>
+          )}
+        </p>
+      )}
       {git.dirty && (
         <p className="text-[10px] uppercase font-semibold text-warning-700">
           Working tree modificado
