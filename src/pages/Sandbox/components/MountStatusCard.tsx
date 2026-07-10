@@ -1,10 +1,11 @@
 import { Chip } from "@heroui/chip";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import type {
-  LocalDev,
-  MountLastFlip,
-  MountState,
+import { useEffect, useMemo, useState } from "react";
+import {
+  normalizeMountWorktrees,
+  type LocalDev,
+  type MountLastFlip,
+  type MountState,
 } from "../../../api/types";
 import { DevName } from "../../../components/DevName";
 import { formatLeaseTtl } from "../utils/formatLeaseTtl";
@@ -49,6 +50,10 @@ export function MountStatusCard({ mount, devsById }: MountStatusCardProps) {
   const hasLease = holderId != null;
   const lastFlip = mount.last_flip ?? null;
   const lastFlipError = lastFlip?.error ?? null;
+  const worktreeLabels = useMemo(
+    () => normalizeMountWorktrees(mount).map((wt) => wt.label),
+    [mount],
+  );
 
   return (
     <div className="border border-divider rounded-lg p-4 space-y-3 bg-content1">
@@ -58,7 +63,7 @@ export function MountStatusCard({ mount, devsById }: MountStatusCardProps) {
             Label activo
           </span>
           <code className="text-sm text-foreground bg-default-100 rounded px-1.5 py-0.5">
-            {mount.applied_label}
+            {mount.applied_label ?? "—"}
           </code>
           {!hasLease && (
             <Chip size="sm" variant="flat" color="default">Sin lease</Chip>
@@ -109,9 +114,9 @@ export function MountStatusCard({ mount, devsById }: MountStatusCardProps) {
             Worktrees
           </p>
           <p className="text-sm text-foreground">
-            {mount.worktrees.length}{" "}
+            {worktreeLabels.length}{" "}
             <span className="text-default-500 text-xs">
-              ({mount.worktrees.join(", ") || "vacío"})
+              ({worktreeLabels.join(", ") || "vacío"})
             </span>
           </p>
         </div>

@@ -1292,18 +1292,43 @@ export interface MountLastFlip {
   finished_at: string | null;
 }
 
-/** Detalle enriquecido por worktree. Emitido por el backend cuando el FR
- *  #1766 mergee (worktrees enriquecidos con ref + head_sha). Cuando esté
- *  disponible, el consumidor prefiere `worktrees_detail[]` sobre el
- *  `worktrees: string[]` plano. */
-export interface MountWorktreeDetail {
+/** Bloque `git` best-effort por worktree. Emitido por FR #1766 en cada item
+ *  de `worktrees[]`. El backend lo lee del host via daemon `git_read` — si el
+ *  host no responde el bloque entero llega `null` (nunca campos parciales).
+ *  `?git=false` en el query saltea el enrich (hot-path). */
+export interface MountWorktreeGit {
+  /** Ref checked-out (branch/tag/commit-ish, ej. "feat/foo", "main"). null si
+   *  el worktree está detached o la ref quedó borrada. */
+  ref: string | null;
+  /** SHA del HEAD (hex de 40 chars). null si git no lo resuelve. */
+  head_sha: string | null;
+  /** Prefix de 7 chars del HEAD para render corto. null junto con head_sha. */
+  head_short: string | null;
+  /** Subject line del commit del HEAD (mensaje sin body). null si no lo lee. */
+  head_subject: string | null;
+  /** True si `git status --porcelain` reporta cambios sin commitear. */
+  dirty: boolean;
+}
+
+/** Item enriquecido de `worktrees[]` en `GET /mount` post-FR #1766. Aditivo
+ *  sobre `label/branch/kind/last_mounted_at` que ya existían. `git` es
+ *  best-effort — puede llegar null si el host git no responde.
+ *
+ *  Nota: el shape crudo devuelto por el BE puede ser `string` (backends viejos
+ *  que aún no rollearon el enrich) o este objeto (backends actualizados).
+ *  Normalizar con `normalizeMountWorktrees()` antes de consumir. */
+export interface MountWorktreeItem {
   label: string;
-  /** Ref git checked-out (branch/tag/commit-ish, ej. "feat/foo", "main").
-   *  null si el BE no lo puede resolver (worktree detached, ref borrada). */
-  ref?: string | null;
-  /** SHA del HEAD del worktree (hex de 40 chars). null si el BE no lo
-   *  puede resolver. */
-  head_sha?: string | null;
+  /** Branch del worktree (redundante con `git.ref` cuando `git != null`, pero
+   *  se emite siempre — sirve para catálogo básico sin depender del enrich). */
+  branch?: string | null;
+  /** Discriminador del worktree. "canonical" = el que corre sandbox y no se
+   *  puede borrar. Otros valores del BE tolerados como string abierto. */
+  kind?: "canonical" | "lease" | string;
+  /** ISO-8601 UTC del último flip que dejó este worktree aplicado. null si
+   *  nunca fue aplicado. */
+  last_mounted_at?: string | null;
+  git: MountWorktreeGit | null;
 }
 
 /** Estado del mount de UN service. Response de GET /mount. Shape actual
@@ -1313,10 +1338,11 @@ export interface MountWorktreeDetail {
  *  viejos que sólo devuelven el shape flat. Preferí `lease.*` cuando esté. */
 export interface MountState {
   service_slug: string;
-  /** Label del worktree corriendo. "canonical" cuando no hay lease. */
-  applied_label: string;
+  /** Label del worktree corriendo. "canonical" cuando no hay lease. Ausente
+   *  cuando `initialized === false`. */
+  applied_label?: string;
   /** True cuando el sandbox está inicializado en disco. Backends viejos
-   *  no lo emiten. */
+   *  no lo emiten (asumir true). */
   initialized?: boolean;
   /** Info del último flip de worktree si el BE la registra. */
   last_flip?: MountLastFlip | null;
@@ -1332,12 +1358,89 @@ export interface MountState {
   /** DEPRECATED — usar `lease.expires_in_sec`. */
   expires_in_sec?: number | null;
   queue: MountQueueItem[];
-  /** Labels de todos los worktrees existentes en el sandbox. */
-  worktrees: string[];
-  /** Detalle enriquecido por worktree — opcional hasta que FR #1766 mergee.
-   *  Cuando llega, incluye el mismo set de labels de `worktrees[]` más
-   *  `ref` y `head_sha` por worktree. */
-  worktrees_detail?: MountWorktreeDetail[];
+  /** Worktrees del sandbox. Post-FR #1766 el BE emite `MountWorktreeItem[]`
+   *  (objetos con `git` enriquecido). Backends que aún no rollearon el enrich
+   *  siguen emitiendo `string[]` con solo el label. Normalizar con
+   *  `normalizeMountWorktrees()` antes de consumir. */
+  worktrees: Array<string | MountWorktreeItem>;
+}
+
+/** Normaliza `MountState.worktrees` al shape enriquecido `MountWorktreeItem[]`,
+ *  absorbiendo backends que todavía emiten `string[]`. Cuando el item viene
+ *  como string, sintetiza `{ label, git: null }` (sin ref ni SHA). */
+export function normalizeMountWorktrees(
+  mount: MountState | null | undefined,
+): MountWorktreeItem[] {
+  if (!mount || !Array.isArray(mount.worktrees)) return [];
+  return mount.worktrees.map((wt) => {
+    if (typeof wt === "string") return { label: wt, git: null };
+    return wt;
+  });
+}
+
+// ---- Sandbox: git enriquecido (FRs #1767/#1768/#1781) ---------------
+
+/** Ítem del log de commits. Shared por `recent_commits` (#1767) y
+ *  `worktrees/{label}/git` (#1781). */
+export interface MountCommit {
+  /** SHA completo del commit (hex de 40 chars). */
+  sha: string;
+  /** Prefix de 7 chars, listo para render. */
+  short: string;
+  /** Subject line (mensaje sin body). */
+  subject: string;
+  author_name: string;
+  author_email: string;
+  /** ISO-8601 UTC del author date. */
+  at: string;
+  /** SHAs de los parents (1 en fast-forward, 2+ en merges). */
+  parents: string[];
+}
+
+/** Response de `GET /services/{slug}/mount/recent_commits?worktree=&limit=`
+ *  (#1767). Default `worktree=canonical`, `limit=5`, max 20. */
+export interface MountRecentCommitsResponse {
+  service_slug: string;
+  worktree: string;
+  /** Branch/tag/commit-ish del HEAD del worktree. */
+  ref: string | null;
+  commits: MountCommit[];
+}
+
+/** Bloque de metadata de UN worktree lado del diff. */
+export interface MountDiffSide {
+  label: string;
+  /** Path físico del worktree en el host (útil para debugging visual). */
+  path: string;
+  head_sha: string | null;
+}
+
+/** Response de `GET /services/{slug}/mount/diff?left=&right=` (#1768).
+ *  Divergencia entre dos worktrees. Default `left=canonical`, `right` obligatorio. */
+export interface MountDiffResponse {
+  left: MountDiffSide;
+  right: MountDiffSide;
+  /** Commits en `right` que no están en `left`. */
+  ahead: number;
+  /** Commits en `left` que no están en `right`. */
+  behind: number;
+  files_changed: number;
+  additions: number;
+  deletions: number;
+}
+
+/** Response de `GET /services/{slug}/worktrees/{label}/git?log_limit=`
+ *  (#1781). Default log 10, max 50. `ahead`/`behind` son contra el upstream
+ *  configurado del branch (no contra `canonical`). */
+export interface WorktreeGitStatusResponse {
+  service_slug: string;
+  worktree: string;
+  branch: string | null;
+  head: string | null;
+  dirty: boolean;
+  ahead: number;
+  behind: number;
+  log: MountCommit[];
 }
 
 /** Row magro del endpoint bulk `GET /api/management/services/mounts`.

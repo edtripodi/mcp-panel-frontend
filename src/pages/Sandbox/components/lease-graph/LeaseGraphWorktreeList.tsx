@@ -2,10 +2,14 @@ import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { GitBranch, Layers } from "lucide-react";
+import { AlertTriangle, GitBranch, Layers } from "lucide-react";
 import { useMemo } from "react";
 import { mcp } from "../../../../api/managementClient";
-import type { MountState, MountWorktreeDetail } from "../../../../api/types";
+import {
+  normalizeMountWorktrees,
+  type MountState,
+  type MountWorktreeItem,
+} from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import type { ServiceRow } from "../ServiceRow";
 import type { HoveredEntity } from "./types";
@@ -37,7 +41,7 @@ export function LeaseGraphWorktreeList(
   });
 
   const worktrees = useMemo(
-    () => buildWorktrees(mountQuery.data ?? null),
+    () => sortWorktrees(mountQuery.data ?? null),
     [mountQuery.data],
   );
 
@@ -88,6 +92,8 @@ export function LeaseGraphWorktreeList(
           {worktrees.map((wt) => {
             const isApplied = wt.label === appliedLabel;
             const isHovered = hovered.worktreeLabel === wt.label;
+            const git = wt.git;
+            const displayRef = git?.ref ?? wt.branch ?? null;
             return (
               <li key={wt.label}>
                 <button
@@ -96,7 +102,8 @@ export function LeaseGraphWorktreeList(
                   aria-pressed={isHovered}
                   aria-label={
                     `Worktree ${wt.label}` +
-                    (isApplied ? " — aplicado" : "")
+                    (isApplied ? " — aplicado" : "") +
+                    (git?.dirty ? " — con cambios sin commitear" : "")
                   }
                   onMouseEnter={() => onHover(wt.label)}
                   onMouseLeave={() => onHover(null)}
@@ -117,17 +124,24 @@ export function LeaseGraphWorktreeList(
                     <code className="text-xs font-semibold text-foreground truncate min-w-0">
                       {wt.label}
                     </code>
-                    {isApplied && (
-                      <Chip size="sm" variant="solid" color="warning">
-                        LIVE
-                      </Chip>
-                    )}
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {git?.dirty && (
+                        <Chip size="sm" variant="flat" color="warning">
+                          Modificado
+                        </Chip>
+                      )}
+                      {isApplied && (
+                        <Chip size="sm" variant="solid" color="warning">
+                          LIVE
+                        </Chip>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px] text-default-500">
                     <span className="inline-flex items-center gap-1 min-w-0 truncate">
                       <GitBranch size={10} className="flex-shrink-0" />
                       <span className="truncate">
-                        {wt.ref ?? "Ref no disponible aún"}
+                        {displayRef ?? "Ref no disponible"}
                       </span>
                     </span>
                     <Tooltip
@@ -137,14 +151,19 @@ export function LeaseGraphWorktreeList(
                       closeDelay={100}
                     >
                       <code className={
-                        "flex-shrink-0 rounded px-1 py-0.5 cursor-help " +
-                        (wt.head_sha != null
-                          ? "bg-default-100 text-default-700"
-                          : "text-default-400 italic")
+                        "flex-shrink-0 rounded px-1 py-0.5 cursor-help inline-flex items-center gap-1 " +
+                        (git === null
+                          ? "text-default-400 italic"
+                          : git.head_short != null
+                            ? "bg-default-100 text-default-700"
+                            : "text-default-400 italic")
                       }>
-                        {wt.head_sha != null
-                          ? wt.head_sha.slice(0, 7)
-                          : "SHA no disponible"}
+                        {git === null && (
+                          <AlertTriangle size={10} className="text-warning" />
+                        )}
+                        {git === null
+                          ? "Host git no responde"
+                          : git.head_short ?? "SHA no disponible"}
                       </code>
                     </Tooltip>
                   </div>
@@ -159,43 +178,57 @@ export function LeaseGraphWorktreeList(
 }
 
 interface WorktreeShaTooltipProps {
-  wt: MountWorktreeDetail;
+  wt: MountWorktreeItem;
   isApplied: boolean;
 }
 
 /** Tooltip enriquecido para el SHA del worktree (regla 28c). Muestra la
- *  info completa cuando el BE emite `worktrees_detail[]` (FR #1766); de
- *  lo contrario explica por qué no está el dato y qué esperar. */
+ *  info completa del bloque `git` (ref, HEAD full, subject, dirty). Si `git`
+ *  es null, explica que el host git no respondió. */
 function WorktreeShaTooltip({ wt, isApplied }: WorktreeShaTooltipProps) {
+  const git = wt.git;
   return (
-    <div className="flex flex-col gap-1 p-1 min-w-[220px]">
+    <div className="flex flex-col gap-1 p-1 min-w-[240px]">
       <div className="flex items-center justify-between gap-2 pb-1 border-b border-divider">
         <code className="text-sm font-semibold text-foreground">
           {wt.label}
         </code>
-        {isApplied && (
-          <span className="text-[10px] uppercase font-semibold text-warning-700">
-            LIVE
-          </span>
-        )}
+        <div className="flex items-center gap-1">
+          {git?.dirty && (
+            <span className="text-[10px] uppercase font-semibold text-warning-700">
+              MODIFICADO
+            </span>
+          )}
+          {isApplied && (
+            <span className="text-[10px] uppercase font-semibold text-warning-700">
+              LIVE
+            </span>
+          )}
+        </div>
       </div>
       <div className="flex flex-col gap-0.5 text-[11px]">
         <div className="flex items-center gap-1.5 text-default-600">
           <span className="text-default-500">Ref:</span>
-          <span className={wt.ref == null ? "italic text-default-400" : ""}>
-            {wt.ref ?? "Ref no disponible aún"}
+          <span className={(git?.ref ?? wt.branch) == null ? "italic text-default-400" : ""}>
+            {git?.ref ?? wt.branch ?? "no disponible"}
           </span>
         </div>
-        <div className="flex items-center gap-1.5 text-default-600">
-          <span className="text-default-500">HEAD:</span>
-          <code className={wt.head_sha == null ? "italic text-default-400" : "text-default-700"}>
-            {wt.head_sha ?? "SHA no disponible aún"}
+        <div className="flex items-start gap-1.5 text-default-600">
+          <span className="text-default-500 flex-shrink-0">HEAD:</span>
+          <code className={git?.head_sha == null ? "italic text-default-400" : "text-default-700 break-all"}>
+            {git?.head_sha ?? "no disponible"}
           </code>
         </div>
+        {git?.head_subject && (
+          <div className="flex items-start gap-1.5 text-default-600">
+            <span className="text-default-500 flex-shrink-0">Subject:</span>
+            <span className="text-foreground italic">{git.head_subject}</span>
+          </div>
+        )}
       </div>
-      {wt.head_sha == null && (
-        <p className="text-[10px] text-default-500 italic border-t border-divider pt-1 mt-0.5">
-          El backend expondrá ref + SHA cuando mergee el FR #1766.
+      {git === null && (
+        <p className="text-[10px] text-warning-700 italic border-t border-divider pt-1 mt-0.5">
+          El host git no respondió. Reintentá en un momento.
         </p>
       )}
     </div>
@@ -221,19 +254,11 @@ function PanelShell(
   );
 }
 
-/** Combina `worktrees: string[]` (siempre) con `worktrees_detail[]`
- *  (opcional hasta que #1766 mergee). Ordena `applied_label` primero,
- *  el resto alfabético. */
-function buildWorktrees(mount: MountState | null): MountWorktreeDetail[] {
+/** Normaliza worktrees + ordena: `applied_label` primero, resto alfabético. */
+function sortWorktrees(mount: MountState | null): MountWorktreeItem[] {
   if (mount == null) return [];
-  const detail = mount.worktrees_detail;
-  const applied = mount.applied_label;
-
-  const merged: MountWorktreeDetail[] = detail && detail.length > 0
-    ? detail
-    : (mount.worktrees ?? []).map((label) => ({ label }));
-
-  return [...merged].sort((a, b) => {
+  const applied = mount.applied_label ?? null;
+  return [...normalizeMountWorktrees(mount)].sort((a, b) => {
     if (a.label === applied) return -1;
     if (b.label === applied) return 1;
     return a.label.localeCompare(b.label);

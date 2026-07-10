@@ -2,12 +2,16 @@ import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
-import type { LocalDev, MountState } from "../../../api/types";
+import {
+  normalizeMountWorktrees,
+  type LocalDev, type MountState,
+} from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { MountActionsBar } from "./MountActionsBar";
 import { MountHistoryTable } from "./MountHistoryTable";
 import { MountQueueList } from "./MountQueueList";
 import { MountRecentActivityBlock } from "./MountRecentActivityBlock";
+import { MountRecentCommitsList } from "./MountRecentCommitsList";
 import { MountStatusCard } from "./MountStatusCard";
 import { ServicePipelineTab } from "./ServicePipelineTab";
 import { WorktreesTable } from "./WorktreesTable";
@@ -15,18 +19,19 @@ import { WorktreesTable } from "./WorktreesTable";
 const DETAIL_STALE_MS = 5 * 60 * 1000;
 
 export type ServiceDetailTab =
-  | "summary" | "worktrees" | "history" | "queue" | "pipeline";
+  | "summary" | "worktrees" | "commits" | "history" | "queue" | "pipeline";
 
 const TAB_LABELS: Record<ServiceDetailTab, string> = {
   summary: "Resumen",
   worktrees: "Worktrees",
+  commits: "Commits",
   history: "Historial",
   queue: "Cola",
   pipeline: "Pipeline",
 };
 
 const TAB_ORDER: ServiceDetailTab[] = [
-  "summary", "worktrees", "history", "queue", "pipeline",
+  "summary", "worktrees", "commits", "history", "queue", "pipeline",
 ];
 
 export interface ServiceDetailTabsProps {
@@ -138,10 +143,13 @@ export function ServiceDetailTabs(
         {tab === "worktrees" && (
           <WorktreesTable
             serviceSlug={serviceSlug}
-            worktrees={mount.worktrees}
-            appliedLabel={mount.applied_label}
+            worktrees={normalizeMountWorktrees(mount)}
+            appliedLabel={mount.applied_label ?? null}
             onOpenCreate={() => onCreateWorktree(mount)}
           />
+        )}
+        {tab === "commits" && (
+          <MountRecentCommitsList serviceSlug={serviceSlug} mount={mount} />
         )}
         {tab === "history" && (
           <MountHistoryTable serviceSlug={serviceSlug} devsById={devsById} />

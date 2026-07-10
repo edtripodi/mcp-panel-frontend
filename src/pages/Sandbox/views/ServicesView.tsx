@@ -11,9 +11,10 @@ import { Filter, RefreshCw, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { mcp } from "../../../api/managementClient";
-import type {
-  FeatureJob, FeatureJobsListResponse,
-  LocalDev, MountBulkRow, MountsBulkResponse, ServiceLite,
+import {
+  normalizeMountWorktrees,
+  type FeatureJob, type FeatureJobsListResponse,
+  type LocalDev, type MountBulkRow, type MountsBulkResponse, type ServiceLite,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
@@ -425,7 +426,9 @@ export function ServicesView() {
                     setModalView({
                       kind: "create_worktree",
                       serviceSlug: mount.service_slug,
-                      existingLabels: mount.worktrees,
+                      existingLabels: normalizeMountWorktrees(mount).map(
+                        (wt) => wt.label,
+                      ),
                     })
                   }
                   onNavigateToPipeline={handleCloseDetail}
