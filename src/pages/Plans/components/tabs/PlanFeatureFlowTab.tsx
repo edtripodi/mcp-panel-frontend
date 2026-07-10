@@ -1,6 +1,13 @@
+import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
+import { Modal, ModalContent } from "@heroui/modal";
 import { Spinner } from "@heroui/spinner";
-import { useQuery } from "@tanstack/react-query";
+import { Tooltip } from "@heroui/tooltip";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CheckCircle2, GitMerge, MessageSquare, RotateCw,
+} from "lucide-react";
+import { useCallback, useState } from "react";
 import { mcp } from "../../../../api/managementClient";
 import {
   designJobStatusColor, designJobStatusLabel,
@@ -11,10 +18,16 @@ import {
 import type { FeatureFlow } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../../components/CopyButton";
-import { FeatureRefChip } from "../../../../components/FeatureRefChip";
 import { PlanEventPayload } from "../../../../components/PlanEventPayload";
 import { VerdictChip } from "../../../../components/VerdictChip";
+import { useWorkspace } from "../../../../contexts/WorkspaceContext";
+import { DesignAnswerForm } from "../../../Pipeline/components/forms/DesignAnswerForm";
+import { DesignApproveForm } from "../../../Pipeline/components/forms/DesignApproveForm";
+import { FeatureAnswerForm } from "../../../Pipeline/components/forms/FeatureAnswerForm";
+import { FeatureApproveMergeForm } from "../../../Pipeline/components/forms/FeatureApproveMergeForm";
+import { FeatureRequeueForm } from "../../../Pipeline/components/forms/FeatureRequeueForm";
 import { latestVerdicts } from "../../../Pipeline/utils/featureVerdicts";
+import type { PipelineModalView } from "../../../Pipeline/types/modalView";
 import { formatDateTime } from "../../utils/formatDateTime";
 
 export interface PlanFeatureFlowTabProps {
@@ -61,14 +74,31 @@ function buildCopyText(flow: FeatureFlow): string {
 
 /** Timeline ensamblado del feature (`GET /plans/{id}/feature-flow`): junta
  *  feasibility + design job + feature job + eventos crudos en una vista. Solo
- *  se monta para plans `kind=feature_request` (ver PlanDetail). */
+ *  se monta para plans `kind=feature_request` (ver PlanDetail).
+ *
+ *  Además del timeline, expone las acciones humanas del pipeline (answer /
+ *  approve / merge / requeue) reusando los forms canónicos de `/pipeline` —
+ *  así el usuario resuelve un feature request end-to-end sin salir del
+ *  PlanDetail. El gate de las decisiones (approve_design, approve_merge,
+ *  requeue) replica el proxy staff-signal `create_plan` sobre el service
+ *  que usa `FeatureJobDetail`. */
 export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
+  const qc = useQueryClient();
+  const { isAdmin, has } = useWorkspace();
+  const [modalView, setModalView] = useState<PipelineModalView>(null);
+
   const { data: flow, isLoading, error } = useQuery({
     queryKey: ["getFeatureFlow", planId],
     queryFn: async () => (
       await mcp.get<FeatureFlow>(`/api/management/plans/${planId}/feature-flow`)
     ).data,
   });
+
+  const closeModal = useCallback(() => setModalView(null), []);
+  const handleSuccess = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ["getFeatureFlow", planId] });
+    setModalView(null);
+  }, [qc, planId]);
 
   if (isLoading) {
     return <Spinner size="sm" label="Cargando flujo del feature…" />;
@@ -85,15 +115,27 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
   const events = (flow.events ?? []).filter(Boolean);
   const verdicts = latestVerdicts(feature?.verdicts);
 
+  // Gate compartido de las decisiones (approve_design / approve_merge /
+  // requeue): staff backend del slug o admin. Proxy staff-signal
+  // `create_plan` sobre el service — mismo criterio que FeatureJobDetail.
+  // `service_slug` puede venir de cualquiera de las dos etapas (idénticos).
+  const serviceSlug = design?.service_slug ?? feature?.service_slug ?? "";
+  const canDecide = isAdmin
+    || (!!serviceSlug && has("create_plan", { type: "service", id: serviceSlug }));
+
+  const canAnswerDesign = design?.status === "awaiting_answers";
+  const canApproveDesign = design?.status === "ready";
+  const canAnswerFeature = feature?.status === "awaiting_answers";
+  const canMergeFeature = feature?.status === "ready_review";
+  const canRequeueFeature =
+    feature?.status === "need_human" || feature?.status === "failed";
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <FeatureRefChip planId={flow.plan_id} />
-          <span className="text-xs text-default-500">
-            Trazabilidad del feature request
-          </span>
-        </div>
+        <span className="text-xs text-default-500 uppercase tracking-wide">
+          Trazabilidad del feature request
+        </span>
         <CopyButton
           text={buildCopyText(flow)}
           label="Copiar flujo"
@@ -134,7 +176,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-foreground">2 · Diseño</h3>
         {design ? (
-          <div className="border border-default-200 rounded-md p-3 space-y-1">
+          <div className="border border-default-200 rounded-md p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <code className="text-xs text-default-500">job #{design.id}</code>
               <Chip
@@ -159,6 +201,32 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
               {design.rounds === 1 ? "1 ronda" : `${design.rounds} rondas`} de
               ping-pong
             </p>
+            {(canAnswerDesign || canApproveDesign) && (
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                {canAnswerDesign && (
+                  <Button
+                    size="sm"
+                    color="primary"
+                    variant="flat"
+                    startContent={<MessageSquare size={14} />}
+                    onPress={() =>
+                      setModalView({ kind: "design_answer", job: design })}
+                  >
+                    Responder al designer
+                  </Button>
+                )}
+                {canApproveDesign && (
+                  <GatedDecisionButton
+                    allowed={canDecide}
+                    color="success"
+                    icon={<CheckCircle2 size={14} />}
+                    label="Aprobar diseño"
+                    onPress={() =>
+                      setModalView({ kind: "design_approve", job: design })}
+                  />
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-sm text-default-400 italic">
@@ -197,6 +265,42 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
                 ))}
               </div>
             )}
+            {(canAnswerFeature || canMergeFeature || canRequeueFeature) && (
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                {canAnswerFeature && (
+                  <Button
+                    size="sm"
+                    color="primary"
+                    variant="flat"
+                    startContent={<MessageSquare size={14} />}
+                    onPress={() =>
+                      setModalView({ kind: "feature_answer", job: feature })}
+                  >
+                    Responder al executor
+                  </Button>
+                )}
+                {canRequeueFeature && (
+                  <GatedDecisionButton
+                    allowed={canDecide}
+                    color="warning"
+                    icon={<RotateCw size={14} />}
+                    label="Reintentar"
+                    onPress={() =>
+                      setModalView({ kind: "feature_requeue", job: feature })}
+                  />
+                )}
+                {canMergeFeature && (
+                  <GatedDecisionButton
+                    allowed={canDecide}
+                    color="success"
+                    icon={<GitMerge size={14} />}
+                    label="Aprobar merge"
+                    onPress={() =>
+                      setModalView({ kind: "feature_merge", job: feature })}
+                  />
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-sm text-default-400 italic">
@@ -233,6 +337,86 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
           </ul>
         </section>
       )}
+
+      {/* Modal de acciones — anidado sobre el PlanDetail. Los forms invalidan
+          sus propias queries (listas de jobs); acá invalidamos el flow para
+          que las chips/rondas de arriba se refresquen sin tener que cerrar
+          el PlanDetail. */}
+      <Modal
+        isOpen={modalView !== null}
+        onClose={closeModal}
+        size="3xl"
+        scrollBehavior="inside"
+      >
+        <ModalContent className="h-[85vh] flex flex-col overflow-hidden">
+          {modalView?.kind === "design_answer" && (
+            <DesignAnswerForm
+              job={modalView.job}
+              onSuccess={handleSuccess}
+              onCancel={closeModal}
+            />
+          )}
+          {modalView?.kind === "design_approve" && (
+            <DesignApproveForm
+              job={modalView.job}
+              onSuccess={handleSuccess}
+              onCancel={closeModal}
+            />
+          )}
+          {modalView?.kind === "feature_answer" && (
+            <FeatureAnswerForm
+              job={modalView.job}
+              onSuccess={handleSuccess}
+              onCancel={closeModal}
+            />
+          )}
+          {modalView?.kind === "feature_merge" && (
+            <FeatureApproveMergeForm
+              job={modalView.job}
+              onSuccess={handleSuccess}
+              onCancel={closeModal}
+            />
+          )}
+          {modalView?.kind === "feature_requeue" && (
+            <FeatureRequeueForm
+              job={modalView.job}
+              onSuccess={handleSuccess}
+              onCancel={closeModal}
+            />
+          )}
+        </ModalContent>
+      </Modal>
     </div>
+  );
+}
+
+/** Botón de decisión gateado por staff-signal — mismo patrón que
+ *  `FeatureJobDetail.GatedDecisionButton`. Cuando el usuario no está
+ *  autorizado se muestra disabled con tooltip (no se esconde: comunica que
+ *  la acción existe pero requiere permiso). */
+function GatedDecisionButton({
+  allowed, color, icon, label, onPress,
+}: {
+  allowed: boolean;
+  color: "success" | "warning";
+  icon: React.ReactNode;
+  label: string;
+  onPress: () => void;
+}) {
+  if (allowed) {
+    return (
+      <Button size="sm" color={color} startContent={icon} onPress={onPress}>
+        {label}
+      </Button>
+    );
+  }
+  return (
+    <Tooltip content="Requiere ser staff del backend del slug o admin.">
+      <span>
+        <Button size="sm" color={color} isDisabled startContent={icon}>
+          {label}
+        </Button>
+      </span>
+    </Tooltip>
   );
 }

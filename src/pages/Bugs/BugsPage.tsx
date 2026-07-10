@@ -7,6 +7,7 @@ import { mcp } from "../../api/managementClient";
 import type { PlanFull } from "../../api/types";
 import { PlansModal } from "../Plans/components/PlansModal";
 import type { PlansModalView } from "../Plans/types/modalView";
+import { PipelineView } from "../Sandbox/views/PipelineView";
 import { BugsAutoFixTab } from "./components/BugsAutoFixTab";
 import { BugsListTab } from "./components/BugsListTab";
 import { BugsTabsNav, type BugsTab } from "./components/BugsTabsNav";
@@ -27,6 +28,11 @@ export function BugsPage() {
 
   const openDetail = (planId: number) =>
     setKey("modalView", { kind: "detail", planId });
+
+  const openFlow = (planId: number) =>
+    setKey("modalView", {
+      kind: "detail", planId, initialTab: "featureflow",
+    });
 
   // Resuelve `PlanFull` (usando el cache de la tab si ya lo leyó) para abrir
   // el modal de re-encolado. El `staleTime` matchea el del PlanDetail para
@@ -73,13 +79,21 @@ export function BugsPage() {
               onChange={(t) => setKey("tab", t)}
             />
           </div>
-          <div className="flex-1 min-h-0 overflow-hidden">
-            {state.tab === "list" ? (
-              <BugsListTab onSelectBug={openDetail} />
-            ) : (
+          <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+            {state.tab === "list" && (
+              <BugsListTab onSelectBug={openDetail} onOpenBugFlow={openFlow} />
+            )}
+            {state.tab === "autofix" && (
               <BugsAutoFixTab
                 onOpenBug={openDetail}
                 onRequeueBug={openRequeue}
+              />
+            )}
+            {state.tab === "pipeline" && (
+              <PipelineView
+                variant="management"
+                useUrlState={false}
+                hideActivityTab
               />
             )}
           </div>

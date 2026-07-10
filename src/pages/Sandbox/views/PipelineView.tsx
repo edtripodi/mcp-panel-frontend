@@ -1,4 +1,4 @@
-import { Card, CardBody } from "@heroui/card";
+import { Tooltip } from "@heroui/tooltip";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -10,7 +10,12 @@ import { PipelineActivityTab } from "../../Pipeline/components/PipelineActivityT
 import { PipelineModal } from "../../Pipeline/components/PipelineModal";
 import type { PipelineTab } from "../../Pipeline/components/PipelineTabsNav";
 import type { PipelineModalView } from "../../Pipeline/types/modalView";
+import {
+  JOB_BUCKET_LABELS, JOB_BUCKET_ORDER, JOB_BUCKET_TOOLTIPS,
+  type JobBucket,
+} from "../../Pipeline/utils/jobBuckets";
 import type { PipelineJob } from "../components/CompactJobCard";
+import type { PipelineDetailVariant } from "../components/PipelineDetailPanel";
 import { PipelineDetailPanel } from "../components/PipelineDetailPanel";
 import { PipelineJobsSidebar } from "../components/PipelineJobsSidebar";
 import { JobFiltersBar, type StatusOption } from "../../Pipeline/components/JobFiltersBar";
@@ -28,65 +33,103 @@ const STATUS_OPTIONS_BY_TAB: Record<PipelineTab, StatusOption[]> = {
   activity: [],
 };
 
-/** Vista de bandejas del pipeline embebida en /sandbox?view=pipeline con
- *  layout master-detail (paridad con Services). Header con filtros
- *  compartidos (Service, Status, Recargar). Sidebar con sub-tabs y lista
- *  compacta filtrable. Panel derecho: detalle del job o timeline cuando
- *  el sub-tab es "Actividad".
+/** Shape del estado local del dashboard. Cuando `useUrlState=true`, este
+ *  shape se derriva de la querystring (`?tab=&service_slug=&status=&job=`).
+ *  Cuando `false`, vive en `useState` local — no toca la URL para no
+ *  chocar con el estado de la página contenedora (Bugs/FRs). */
+interface DashState {
+  tab: PipelineTab;
+  serviceSlug: string;
+  status: string;
+  selectedJobId: number | null;
+}
+
+const EMPTY_STATE: DashState = {
+  tab: "triage", serviceSlug: "", status: "", selectedJobId: null,
+};
+
+export interface PipelineViewProps {
+  /** `"management"` (default) muestra los botones de acción en el JobDetail
+   *  (answer / approve / requeue) — el usuario resuelve el gate humano
+   *  desde acá. `"audit"` los oculta — vista de auditoría (branch / commit
+   *  / worker), sin acciones. */
+  variant?: PipelineDetailVariant;
+  /** `true` (default) usa `?tab`/`?service_slug`/`?status`/`?job` en la URL
+   *  para el estado. Útil para deep-linking en `/sandbox?view=pipeline`.
+   *  `false` mantiene el estado en `useState` local — se usa cuando el
+   *  componente vive como tab dentro de otra página (`/bugs`,
+   *  `/feature-requests`) para no colisionar con la querystring del
+   *  contenedor. */
+  useUrlState?: boolean;
+  /** Oculta el sub-tab "Actividad" del sidebar. En `/sandbox` la actividad
+   *  es útil (audit cross-plan). En las tabs de `/bugs` y
+   *  `/feature-requests` es ruido — cada página ya tiene su sección de
+   *  actividad / eventos. */
+  hideActivityTab?: boolean;
+}
+
+/** Master-detail del pipeline (Triage → Diseño → Feature + Actividad).
+ *  Reusado por `/sandbox?view=pipeline` (variant="audit", URL state,
+ *  activity visible) y por las tabs "Pipeline" de `/bugs` y
+ *  `/feature-requests` (variant="management", state local, sin activity).
  *
- *  Estado en URL:
- *    ?tab=triage|design|feature|activity  (default triage sin escribir)
- *    ?service_slug=<slug>                 (default vacío)
- *    ?status=<estado>                     (default vacío; se resetea al
- *                                          cambiar de tab porque los enums
- *                                          difieren entre etapas)
- *    ?job=<id>                            (job seleccionado del tab actual)
- */
-export function PipelineView() {
-  const [sp, setSp] = useSearchParams();
+ *  Toggle "Con acción humana" filtra client-side las 3 bandejas a los jobs
+ *  con gate humano abierto — resuelve el pedido "separar los que requieren
+ *  humano del resto" sin cambio de contrato server-side. */
+export function PipelineView({
+  variant = "management",
+  useUrlState = true,
+  hideActivityTab = false,
+}: PipelineViewProps = {}) {
   const qc = useQueryClient();
+  const [sp, setSp] = useSearchParams();
 
-  const tab = useMemo(() => parseTab(sp.get("tab")), [sp]);
-  const serviceSlug = sp.get("service_slug") ?? "";
-  const status = sp.get("status") ?? "";
-  const selectedJobId = useMemo(() => {
+  // Estado local (fallback cuando `useUrlState=false`). Cuando la URL
+  // manda, no se toca — el efecto `useMemo` de abajo lo mantiene sincro.
+  const [localState, setLocalState] = useState<DashState>(EMPTY_STATE);
+
+  const dash: DashState = useMemo(() => {
+    if (!useUrlState) return localState;
     const raw = sp.get("job");
-    if (!raw) return null;
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : null;
-  }, [sp]);
+    const parsedJob = raw ? Number(raw) : null;
+    return {
+      tab: parseTab(sp.get("tab")),
+      serviceSlug: sp.get("service_slug") ?? "",
+      status: sp.get("status") ?? "",
+      selectedJobId: parsedJob != null && Number.isFinite(parsedJob) ? parsedJob : null,
+    };
+  }, [useUrlState, sp, localState]);
 
-  const patchUrl = useCallback((patch: {
-    tab?: PipelineTab;
-    serviceSlug?: string;
-    status?: string;
-    job?: number | null;
-  }) => {
-    const params = new URLSearchParams(sp);
-    if (patch.tab !== undefined) {
-      if (patch.tab === "triage") params.delete("tab");
-      else params.set("tab", patch.tab);
+  const patchState = useCallback((patch: Partial<DashState>) => {
+    if (useUrlState) {
+      const params = new URLSearchParams(sp);
+      if ("tab" in patch) {
+        if (patch.tab === "triage" || patch.tab === undefined) params.delete("tab");
+        else params.set("tab", patch.tab);
+      }
+      if ("serviceSlug" in patch) {
+        if (patch.serviceSlug) params.set("service_slug", patch.serviceSlug);
+        else params.delete("service_slug");
+      }
+      if ("status" in patch) {
+        if (patch.status) params.set("status", patch.status);
+        else params.delete("status");
+      }
+      if ("selectedJobId" in patch) {
+        if (patch.selectedJobId == null) params.delete("job");
+        else params.set("job", String(patch.selectedJobId));
+      }
+      setSp(params, { replace: true });
+    } else {
+      setLocalState((prev) => ({ ...prev, ...patch }));
     }
-    if (patch.serviceSlug !== undefined) {
-      if (patch.serviceSlug) params.set("service_slug", patch.serviceSlug);
-      else params.delete("service_slug");
-    }
-    if (patch.status !== undefined) {
-      if (patch.status) params.set("status", patch.status);
-      else params.delete("status");
-    }
-    if (patch.job !== undefined) {
-      if (patch.job == null) params.delete("job");
-      else params.set("job", String(patch.job));
-    }
-    setSp(params, { replace: true });
-  }, [sp, setSp]);
+  }, [useUrlState, sp, setSp]);
 
   const handleChangeTab = useCallback((next: PipelineTab) => {
-    // Cambiar de tab resetea `?status` (los enums difieren) y `?job` (el id
-    // pertenecía al tab anterior). `?service_slug` se preserva.
-    patchUrl({ tab: next, status: "", job: null });
-  }, [patchUrl]);
+    // Cambiar de tab resetea status (enums difieren) y job (id era del tab
+    // anterior). service_slug se preserva.
+    patchState({ tab: next, status: "", selectedJobId: null });
+  }, [patchState]);
 
   const handleReload = useCallback(() => {
     qc.invalidateQueries({ queryKey: ["getListarTriageJobs"] });
@@ -95,83 +138,104 @@ export function PipelineView() {
     qc.invalidateQueries({ queryKey: ["getListarPlanEvents"] });
   }, [qc]);
 
-  // Selección "materializada" del job actual — el sidebar la escribe al
-  // clickear, y también el auto-select del primer job del tab activo.
+  // Snapshot del job seleccionado. El sidebar lo escribe al clickear y el
+  // auto-select del primer job de cada tab también.
   const [selection, setSelection] = useState<PipelineJob | null>(null);
-
-  // Cuando el user clickea otro job, escribimos URL + snapshot local.
   const handleSelectJob = useCallback((entry: PipelineJob) => {
     setSelection(entry);
-    patchUrl({ job: entry.job.id });
-  }, [patchUrl]);
+    patchState({ selectedJobId: entry.job.id });
+  }, [patchState]);
 
-  // Sincronizamos si la URL cambia por afuera (back button, deep-link):
-  // limpiamos el snapshot cuando `?job=` desaparece o cuando cambia el tab.
+  // Sincroniza el snapshot si la URL cambia por afuera (back button, deep-
+  // link) o el usuario cambia de tab.
   useEffect(() => {
-    if (selectedJobId == null) {
+    if (dash.selectedJobId == null) {
       setSelection(null);
       return;
     }
-    if (selection != null && selection.job.id !== selectedJobId) {
-      // Si el snapshot no matchea (deep-link a un job distinto), lo dejamos
-      // en null hasta que el sidebar termine de cargar y auto-elija el que
-      // matchea (o el user haga click).
+    if (selection != null && selection.job.id !== dash.selectedJobId) {
       setSelection(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedJobId, tab]);
+  }, [dash.selectedJobId, dash.tab]);
 
   const [modalView, setModalView] = useState<PipelineModalView>(null);
   const closeModal = useCallback(() => setModalView(null), []);
 
-  const isActivity = tab === "activity";
+  // Bucket UX para separar los jobs por "qué necesita esto". Cinco
+  // opciones (Todas / En curso / Esperando respuesta / Necesita humano /
+  // Terminadas). Estado local — no viaja a URL: es un filtro de vista.
+  const [bucket, setBucket] = useState<JobBucket>("all");
+
+  const isActivity = dash.tab === "activity";
+  const showActivityTab = !hideActivityTab;
+
+  // Cuando el hidden-tab se prende y estabamos en activity, caemos a triage.
+  useEffect(() => {
+    if (!showActivityTab && dash.tab === "activity") {
+      patchState({ tab: "triage" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showActivityTab]);
 
   return (
-    <Card shadow="sm" className="flex-1 min-h-0">
-      <CardBody className="flex flex-col gap-3 h-full overflow-hidden !p-3">
-        {/* El header global (Service + Status + Recargar) filtra las 3 bandejas
-            de jobs (triage/design/feature). La sub-tab "Actividad" tiene su
-            propio panel de filtros (kind + scope_id) porque el modelo es
-            distinto (eventos cross-plan, no jobs) — evitamos duplicar el
-            "Recargar" acá cuando la actividad ya trae el suyo. */}
-        {!isActivity && (
-          <JobFiltersBar
-            serviceSlug={serviceSlug}
-            status={status}
-            statusOptions={STATUS_OPTIONS_BY_TAB[tab]}
-            onChangeService={(v) => patchUrl({ serviceSlug: v, job: null })}
-            onChangeStatus={(v) => patchUrl({ status: v, job: null })}
-            onReload={handleReload}
-            isFetching={false}
-            ariaPrefix="pipeline"
-          />
+    <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+      {/* Sin Card wrapper acá: cuando este componente vive como tab de otra
+          página (Bugs/FRs) el contenedor YA es Card+CardBody y anidar rompe
+          la propagación de altura al detail. En /sandbox el SandboxPage
+          agrega el Card afuera. */}
+      {!isActivity && (
+          <div className="flex flex-col gap-2">
+            <JobFiltersBar
+              serviceSlug={dash.serviceSlug}
+              status={dash.status}
+              statusOptions={STATUS_OPTIONS_BY_TAB[dash.tab]}
+              onChangeService={(v) => patchState({ serviceSlug: v, selectedJobId: null })}
+              onChangeStatus={(v) => patchState({ status: v, selectedJobId: null })}
+              onReload={handleReload}
+              isFetching={false}
+              ariaPrefix="pipeline"
+            />
+            <BucketBar
+              value={bucket}
+              onChange={(next) => {
+                setBucket(next);
+                // Al cambiar de bucket, el job seleccionado puede caer fuera
+                // — soltamos la selección para que el sidebar auto-elija el
+                // primero visible del bucket nuevo.
+                patchState({ selectedJobId: null });
+              }}
+            />
+          </div>
         )}
 
         <div className="flex-1 min-h-0 flex overflow-hidden">
           <aside
             className={
               "min-h-0 flex flex-col md:w-80 md:flex-none md:border-r md:border-divider px-2 "
-              + (selectedJobId != null || isActivity
+              + (dash.selectedJobId != null || isActivity
                 ? "hidden md:flex"
                 : "flex flex-1")
             }
             aria-label="Bandeja del pipeline"
           >
             <PipelineJobsSidebar
-              tab={tab}
+              tab={dash.tab}
               onChangeTab={handleChangeTab}
-              serviceSlug={serviceSlug}
-              status={status}
-              selectedJobId={selectedJobId}
+              serviceSlug={dash.serviceSlug}
+              status={dash.status}
+              selectedJobId={dash.selectedJobId}
               onSelectJob={handleSelectJob}
+              bucket={bucket}
+              showActivityTab={showActivityTab}
             />
           </aside>
 
           <div
-            key={`${tab}-${selectedJobId ?? "empty"}`}
+            key={`${dash.tab}-${dash.selectedJobId ?? "empty"}`}
             className={
               "flex-1 min-w-0 min-h-0 sandbox-detail-enter px-2 "
-              + (selectedJobId == null && !isActivity ? "hidden md:flex md:flex-col" : "flex flex-col")
+              + (dash.selectedJobId == null && !isActivity ? "hidden md:flex md:flex-col" : "flex flex-col")
             }
           >
             {isActivity ? (
@@ -179,19 +243,61 @@ export function PipelineView() {
             ) : (
               <PipelineDetailPanel
                 selection={selection}
-                onClose={() => patchUrl({ job: null })}
+                onClose={() => patchState({ selectedJobId: null })}
                 onOpenAction={(view) => setModalView(view)}
+                variant={variant}
               />
             )}
           </div>
         </div>
-      </CardBody>
 
       <PipelineModal
         view={modalView}
         onClose={closeModal}
         onSetView={(next) => setModalView(next)}
       />
-    </Card>
+    </div>
+  );
+}
+
+/** Segmented control de los 5 buckets. Wrap en flex — se degrada a dos
+ *  líneas en pantallas estrechas sin perder la selección visual. Estado
+ *  duro (5 opciones) que probablemente crezca lento; si en el futuro
+ *  aparecen más categorías pasamos a Select. */
+function BucketBar({
+  value, onChange,
+}: {
+  value: JobBucket;
+  onChange: (next: JobBucket) => void;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Bucket del pipeline por status"
+      className="flex flex-wrap items-center gap-1"
+    >
+      {JOB_BUCKET_ORDER.map((b) => {
+        const active = value === b;
+        return (
+          <Tooltip key={b} content={JOB_BUCKET_TOOLTIPS[b]}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(b)}
+              className={
+                "px-2.5 py-1 rounded-md text-xs transition " + (
+                  active
+                    ? "bg-primary/10 text-primary font-medium"
+                    : "text-default-500 hover:text-foreground hover:bg-default-100"
+                )
+              }
+            >
+              {JOB_BUCKET_LABELS[b]}
+            </button>
+          </Tooltip>
+        );
+      })}
+    </div>
   );
 }

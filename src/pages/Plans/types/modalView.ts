@@ -1,10 +1,11 @@
 import type { PlanFull, PostRequeueAutofixResponse } from "../../../api/types";
+import type { TabKey as PlanDetailTab } from "../components/PlanDetail";
 
 // Discriminated union de los modales que abre PlansPage. Un único `<Modal>`
 // renderiza el contenido correspondiente (CLAUDE.md regla 6).
 
 export type PlansModalView =
-  | { kind: "detail"; planId: number }
+  | { kind: "detail"; planId: number; initialTab?: PlanDetailTab }
   | { kind: "create" }
   | { kind: "create_feature_request" }
   | { kind: "report_bug" }

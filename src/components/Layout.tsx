@@ -164,19 +164,9 @@ function LayoutInner() {
       window.removeEventListener("keydown", onKey, { capture: true });
   }, []);
 
-  // ESC cierra el panel de chat lateral cuando está abierto. Fase bubble +
-  // check de `defaultPrevented` para respetar handlers internos (popovers,
-  // autocompletes dentro del thread) que ya consumieron la tecla.
-  useEffect(() => {
-    if (!isChatOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        setChatOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isChatOpen, setChatOpen]);
+  // ESC del panel de chat vive dentro de `ChatSidePanel` (context-aware:
+  // thread → volver al listado; list → cerrar el panel). Ver §Fase 3 del
+  // plan #1870.
 
   const shortcutHint =
     typeof navigator !== "undefined" &&

@@ -68,6 +68,7 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
         {view?.kind === "detail" && (
           <PlanDetail
             planId={view.planId}
+            initialTab={view.initialTab}
             onOpenSub={(subId) => onSetView({ kind: "detail", planId: subId })}
             footerSlot={(plan) => (
               <>

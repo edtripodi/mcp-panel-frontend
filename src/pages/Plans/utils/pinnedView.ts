@@ -8,7 +8,8 @@ import type { PlansView } from "../types/filters";
 const STORAGE_PREFIX = "mcp-panel:pinned-view:";
 
 const VALID_VIEWS: ReadonlySet<PlansView> = new Set<PlansView>([
-  "all", "active", "finalized", "mine_urgent", "mine_overdue",
+  "all", "active", "finalized", "awaiting_human",
+  "mine_urgent", "mine_overdue",
 ]);
 
 /** Lee la tab pinneada de una sección ("plans" | "bugs"). `null` si no hay

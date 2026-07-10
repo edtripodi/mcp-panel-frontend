@@ -7,6 +7,10 @@ import type {
  *    Default y primera tab.
  *  - `active`: REST `/plans`, excluye done/fixed/cancelled.
  *  - `finalized`: REST `/plans`, solo done/fixed/cancelled.
+ *  - `awaiting_human`: REST `/plans?awaiting_human=true` — solo bugs/FRs con
+ *    gate humano abierto en el pipeline (design/feature awaiting_answers/ready,
+ *    feature ready_review, need_human, failed). Aplica a `/feature-requests`,
+ *    `/plans` y `/bugs`.
  *  - `mine_urgent`: REST `/plans?mine_only=true`. Sobre el set FE aplica:
  *    status no finalizado, NO overdue, deadline futuro ≤7d Y priority
  *    high/critical. Sort: deadline asc → priority desc.
@@ -14,7 +18,8 @@ import type {
  *    finalizado Y overdue. Sort: deadline asc (más antiguo primero) →
  *    priority desc. */
 export type PlansView =
-  | "all" | "active" | "finalized" | "mine_urgent" | "mine_overdue";
+  | "all" | "active" | "finalized" | "awaiting_human"
+  | "mine_urgent" | "mine_overdue";
 
 /** Statuses que cuentan como "finalizado" para el segmented control.
  *  Alineado con el criterio del BE en `GET /plans/summary_by_scope`

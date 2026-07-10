@@ -10,6 +10,9 @@ import type {
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import type { PipelineTab } from "../../Pipeline/components/PipelineTabsNav";
+import {
+  JOB_BUCKET_LABELS, matchesBucket, type JobBucket,
+} from "../../Pipeline/utils/jobBuckets";
 import type { PipelineJob } from "./CompactJobCard";
 import { CompactJobCard } from "./CompactJobCard";
 
@@ -23,6 +26,14 @@ export interface PipelineJobsSidebarProps {
   status: string;
   selectedJobId: number | null;
   onSelectJob: (job: PipelineJob) => void;
+  /** Bucket UX activo. Se aplica client-side sobre `job.status` (el enum
+   *  varía por etapa y no hay filtro multi-status server-side). `all` = sin
+   *  filtro. Ver `jobBuckets.ts` para la clasificación. */
+  bucket?: JobBucket;
+  /** Cuando false, se oculta el sub-tab "Actividad". Default `true`.
+   *  En sandbox la actividad cross-plan es útil; en las tabs "Pipeline" de
+   *  Bugs/FRs no aporta (cada página ya tiene su feed de eventos). */
+  showActivityTab?: boolean;
 }
 
 /** Sidebar de /sandbox?view=pipeline: sub-tabs (Triage/Diseño/Feature/
@@ -33,12 +44,17 @@ export interface PipelineJobsSidebarProps {
 export function PipelineJobsSidebar(
   {
     tab, onChangeTab, serviceSlug, status,
-    selectedJobId, onSelectJob,
+    selectedJobId, onSelectJob, bucket = "all",
+    showActivityTab = true,
   }: PipelineJobsSidebarProps,
 ) {
   return (
     <div className="flex flex-col h-full min-h-0">
-      <PipelineSubTabs value={tab} onChange={onChangeTab} />
+      <PipelineSubTabs
+        value={tab}
+        onChange={onChangeTab}
+        showActivityTab={showActivityTab}
+      />
 
       <div className="flex-1 min-h-0 overflow-y-auto">
         {tab === "triage" && (
@@ -47,6 +63,7 @@ export function PipelineJobsSidebar(
             status={status}
             selectedJobId={selectedJobId}
             onSelectJob={onSelectJob}
+            bucket={bucket}
           />
         )}
         {tab === "design" && (
@@ -55,6 +72,7 @@ export function PipelineJobsSidebar(
             status={status}
             selectedJobId={selectedJobId}
             onSelectJob={onSelectJob}
+            bucket={bucket}
           />
         )}
         {tab === "feature" && (
@@ -63,6 +81,7 @@ export function PipelineJobsSidebar(
             status={status}
             selectedJobId={selectedJobId}
             onSelectJob={onSelectJob}
+            bucket={bucket}
           />
         )}
         {tab === "activity" && (
@@ -78,9 +97,10 @@ export function PipelineJobsSidebar(
 interface SubTabsProps {
   value: PipelineTab;
   onChange: (next: PipelineTab) => void;
+  showActivityTab: boolean;
 }
 
-function PipelineSubTabs({ value, onChange }: SubTabsProps) {
+function PipelineSubTabs({ value, onChange, showActivityTab }: SubTabsProps) {
   return (
     <nav
       role="tablist"
@@ -108,13 +128,15 @@ function PipelineSubTabs({ value, onChange }: SubTabsProps) {
       >
         Feature
       </SubTabBtn>
-      <SubTabBtn
-        active={value === "activity"}
-        onClick={() => onChange("activity")}
-        icon={<Activity size={13} />}
-      >
-        Actividad
-      </SubTabBtn>
+      {showActivityTab && (
+        <SubTabBtn
+          active={value === "activity"}
+          onClick={() => onChange("activity")}
+          icon={<Activity size={13} />}
+        >
+          Actividad
+        </SubTabBtn>
+      )}
     </nav>
   );
 }
@@ -152,9 +174,19 @@ interface ListProps {
   status: string;
   selectedJobId: number | null;
   onSelectJob: (job: PipelineJob) => void;
+  bucket: JobBucket;
 }
 
-function TriageList({ serviceSlug, status, selectedJobId, onSelectJob }: ListProps) {
+function emptyMessage(bucket: JobBucket, stage: "triage" | "design" | "feature"): string {
+  if (bucket === "all") {
+    return `Sin corridas de ${stage === "triage" ? "triage" : stage === "design" ? "diseño" : "feature"} con los filtros actuales.`;
+  }
+  return `Sin corridas de ${stage === "triage" ? "triage" : stage === "design" ? "diseño" : "feature"} en el bucket "${JOB_BUCKET_LABELS[bucket]}".`;
+}
+
+function TriageList({
+  serviceSlug, status, selectedJobId, onSelectJob, bucket,
+}: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
       "getListarTriageJobs", serviceSlug || "any", status || "any", LIMIT,
@@ -174,8 +206,11 @@ function TriageList({ serviceSlug, status, selectedJobId, onSelectJob }: ListPro
   });
 
   const jobs = useMemo(
-    () => (data?.triage_jobs ?? []).filter(Boolean),
-    [data],
+    () => {
+      const arr = (data?.triage_jobs ?? []).filter(Boolean);
+      return arr.filter((j) => matchesBucket(j, bucket));
+    },
+    [data, bucket],
   );
 
   // Auto-select del primer job cuando no hay selectedJobId, o cuando el
@@ -196,7 +231,7 @@ function TriageList({ serviceSlug, status, selectedJobId, onSelectJob }: ListPro
   if (jobs.length === 0) {
     return (
       <p className="text-xs text-default-500 p-3">
-        Sin corridas de triage con los filtros actuales.
+        {emptyMessage(bucket, "triage")}
       </p>
     );
   }
@@ -221,7 +256,9 @@ function TriageList({ serviceSlug, status, selectedJobId, onSelectJob }: ListPro
   );
 }
 
-function DesignList({ serviceSlug, status, selectedJobId, onSelectJob }: ListProps) {
+function DesignList({
+  serviceSlug, status, selectedJobId, onSelectJob, bucket,
+}: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
       "getListarDesignJobs", serviceSlug || "any", status || "any", LIMIT,
@@ -241,8 +278,11 @@ function DesignList({ serviceSlug, status, selectedJobId, onSelectJob }: ListPro
   });
 
   const jobs = useMemo(
-    () => (data?.design_jobs ?? []).filter(Boolean),
-    [data],
+    () => {
+      const arr = (data?.design_jobs ?? []).filter(Boolean);
+      return arr.filter((j) => matchesBucket(j, bucket));
+    },
+    [data, bucket],
   );
 
   useEffect(() => {
@@ -258,7 +298,7 @@ function DesignList({ serviceSlug, status, selectedJobId, onSelectJob }: ListPro
   if (jobs.length === 0) {
     return (
       <p className="text-xs text-default-500 p-3">
-        Sin corridas de diseño con los filtros actuales.
+        {emptyMessage(bucket, "design")}
       </p>
     );
   }
@@ -283,7 +323,9 @@ function DesignList({ serviceSlug, status, selectedJobId, onSelectJob }: ListPro
   );
 }
 
-function FeatureList({ serviceSlug, status, selectedJobId, onSelectJob }: ListProps) {
+function FeatureList({
+  serviceSlug, status, selectedJobId, onSelectJob, bucket,
+}: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
       "getListarFeatureJobs", serviceSlug || "any", status || "any", LIMIT,
@@ -303,8 +345,11 @@ function FeatureList({ serviceSlug, status, selectedJobId, onSelectJob }: ListPr
   });
 
   const jobs = useMemo(
-    () => (data?.feature_jobs ?? []).filter(Boolean),
-    [data],
+    () => {
+      const arr = (data?.feature_jobs ?? []).filter(Boolean);
+      return arr.filter((j) => matchesBucket(j, bucket));
+    },
+    [data, bucket],
   );
 
   useEffect(() => {
@@ -320,7 +365,7 @@ function FeatureList({ serviceSlug, status, selectedJobId, onSelectJob }: ListPr
   if (jobs.length === 0) {
     return (
       <p className="text-xs text-default-500 p-3">
-        Sin corridas de feature con los filtros actuales.
+        {emptyMessage(bucket, "feature")}
       </p>
     );
   }

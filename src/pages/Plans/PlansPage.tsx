@@ -10,6 +10,10 @@ import { PlansSummaryTable } from "./components/PlansSummaryTable";
 import { PlansTable } from "./components/PlansTable";
 import { PlansViewTabs } from "./components/PlansViewTabs";
 import {
+  PlansPageTabsNav, type PlansPageTab,
+} from "./components/PlansPageTabsNav";
+import { usePlansTabCounters } from "./hooks/usePlansTabCounters";
+import {
   EMPTY_FILTERS, type PlansFilters as Filters, type PlansView,
 } from "./types/filters";
 import type { PlansModalView } from "./types/modalView";
@@ -17,9 +21,18 @@ import { readPinnedView, writePinnedView } from "./utils/pinnedView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "./utils/serializeFilters";
+import { PipelineView } from "../Sandbox/views/PipelineView";
 
 /** Sección para namespacing del pin de vista por defecto en localStorage. */
 const PIN_SECTION = "plans";
+
+const VALID_PAGE_TABS = new Set<PlansPageTab>(["list", "pipeline"]);
+
+function parsePageTab(raw: string | null): PlansPageTab {
+  return raw && VALID_PAGE_TABS.has(raw as PlansPageTab)
+    ? (raw as PlansPageTab)
+    : "list";
+}
 
 /** Kinds que viven en /plans. Bugs, feature_requests y directivas tienen su
  *  propia sección dedicada — esta página queda restringida a plan + task. */
@@ -88,6 +101,17 @@ export function PlansPage() {
   }, [setSp]);
 
   const kindsOverride = useMemo(() => computeKindsOverride(filters), [filters]);
+  const { counts: tabCounts } = usePlansTabCounters(
+    filters, kindsOverride, "plans",
+  );
+
+  const tab = useMemo<PlansPageTab>(() => parsePageTab(sp.get("tab")), [sp]);
+  const handleChangePageTab = useCallback((next: PlansPageTab) => {
+    const nextSp = new URLSearchParams(sp);
+    if (next === "list") nextSp.delete("tab");
+    else nextSp.set("tab", next);
+    setSp(nextSp, { replace: true });
+  }, [sp, setSp]);
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
@@ -115,35 +139,58 @@ export function PlansPage() {
 
       <Card shadow="sm" className="flex-1 min-h-0">
         <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
-          <div className="flex flex-col gap-4 flex-shrink-0">
-            <PlansFilters
-              filters={filters}
-              onPatch={handlePatchFilters}
-              onReset={handleResetFilters}
-            />
-            <PlansSummaryTable
-              filters={filters}
-              kinds={kindsOverride}
-              unitLabel="Plans"
-              cacheNamespace="plans"
-            />
-          </div>
           <div className="flex-shrink-0">
-            <PlansViewTabs
-              value={filters.view}
-              onChange={(v) => handlePatchFilters({ view: v })}
-              pinnedView={pinnedView}
-              onTogglePin={handleTogglePin}
-            />
+            <PlansPageTabsNav value={tab} onChange={handleChangePageTab} />
           </div>
-          <div className="flex-1 min-h-0">
-            <PlansTable
-              filters={filters}
-              kindsOverride={kindsOverride}
-              onSelectPlan={(id) =>
-                setKey("modalView", { kind: "detail", planId: id })}
-            />
-          </div>
+
+          {tab === "list" && (
+            <>
+              <div className="flex flex-col gap-4 flex-shrink-0">
+                <PlansFilters
+                  filters={filters}
+                  onPatch={handlePatchFilters}
+                  onReset={handleResetFilters}
+                />
+                <PlansSummaryTable
+                  filters={filters}
+                  kinds={kindsOverride}
+                  unitLabel="Plans"
+                  cacheNamespace="plans"
+                />
+              </div>
+              <div className="flex-shrink-0">
+                <PlansViewTabs
+                  value={filters.view}
+                  onChange={(v) => handlePatchFilters({ view: v })}
+                  pinnedView={pinnedView}
+                  onTogglePin={handleTogglePin}
+                  counts={tabCounts}
+                />
+              </div>
+              <div className="flex-1 min-h-0">
+                <PlansTable
+                  filters={filters}
+                  kindsOverride={kindsOverride}
+                  onSelectPlan={(id) =>
+                    setKey("modalView", { kind: "detail", planId: id })}
+                  onOpenFlow={(id) =>
+                    setKey("modalView", {
+                      kind: "detail", planId: id, initialTab: "featureflow",
+                    })}
+                />
+              </div>
+            </>
+          )}
+
+          {tab === "pipeline" && (
+            <div className="flex-1 min-h-0 flex flex-col">
+              <PipelineView
+                variant="management"
+                useUrlState={false}
+                hideActivityTab
+              />
+            </div>
+          )}
         </CardBody>
       </Card>
 

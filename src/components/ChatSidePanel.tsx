@@ -1,7 +1,7 @@
 import { Button } from "@heroui/button";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, X } from "lucide-react";
+import { ChevronLeft, ExternalLink, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getListarConversaciones } from "../api/chatClient";
@@ -14,16 +14,20 @@ export interface ChatSidePanelProps {
   onClose: () => void;
 }
 
+type PanelView = "list" | "thread";
+
 /** Panel dockeado a la derecha del body, coexistiendo con el contenido de la
- *  página (no es un Drawer con backdrop). Mismo comportamiento del ex-`ChatDrawer`:
- *  al montarse, si no hay `cid` local resuelve la última conversación activa
- *  del backend; el picker es opt-in vía "Cambiar conversación". No comparte
+ *  página (no es un Drawer con backdrop). Modelo de navegación **master → detail**:
+ *  la vista por default es `"thread"` (auto-resuelve la última conversación
+ *  activa del backend); el user vuelve al listado con el back arrow del header
+ *  y desde ahí elige otra conversación. Si el auto-resolve no encuentra
+ *  ninguna activa, arranca en `"list"` para que el user cree una. No comparte
  *  estado con la página `/chat` — su `cid` es local al panel. */
 export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
   const [cid, setCid] = useState<number | null>(null);
-  const [showPicker, setShowPicker] = useState(false);
+  const [view, setView] = useState<PanelView>("thread");
   const [includeObfuscated, setIncludeObfuscated] = useState(true);
-  const { activeJobContext, clearJobContext } = useChatPrefill();
+  const { activeJobContext, clearJobContext, pendingPrefill } = useChatPrefill();
 
   const latestActiveQuery = useQuery({
     queryKey: [
@@ -42,22 +46,59 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
     if (items.length > 0) {
       setCid(items[0].id);
     } else {
-      setShowPicker(true);
+      setView("list");
     }
   }, [cid, latestActiveQuery.isSuccess, latestActiveQuery.data]);
+
+  // Guard del prefill: si aparece un `pendingPrefill` estando en list view,
+  // el `ThreadInput` no está montado y el prefill quedaría huérfano (nunca
+  // se inyecta). Forzamos el pivot a thread — el auto-resolve del `cid` o
+  // el que ya haya elegido el user resuelve la conversación destino.
+  useEffect(() => {
+    if (pendingPrefill && view === "list") {
+      setView("thread");
+    }
+  }, [pendingPrefill, view]);
+
+  // ESC context-aware: dentro de un thread vuelve al listado; en el listado
+  // cierra el panel entero. Fase bubble + `!e.defaultPrevented` para respetar
+  // handlers internos (popovers/autocompletes del thread) que ya consumieron
+  // la tecla antes de que llegue acá.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (view === "thread") {
+        setView("list");
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, onClose]);
 
   return (
     <div className="h-full flex flex-col bg-content1">
       <div className="flex items-center justify-between gap-2 border-b border-divider px-3 py-2">
-        <span className="text-base font-semibold">Chat IA</span>
+        <div className="flex items-center gap-1 min-w-0">
+          {view === "thread" && (
+            <Tooltip content="Volver al listado" placement="bottom">
+              <Button
+                isIconOnly
+                size="sm"
+                variant="light"
+                onPress={() => setView("list")}
+                aria-label="Volver al listado de conversaciones"
+              >
+                <ChevronLeft size={16} />
+              </Button>
+            </Tooltip>
+          )}
+          <span className="text-base font-semibold truncate">
+            {view === "list" ? "Conversaciones" : "Chat IA"}
+          </span>
+        </div>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setShowPicker((v) => !v)}
-            className="text-xs text-primary hover:underline px-2"
-          >
-            {showPicker ? "Ocultar listado" : "Cambiar conversación"}
-          </button>
           <Tooltip content="Abrir pantalla completa" placement="bottom">
             <Link
               to={cid != null ? `/chat?cid=${cid}` : "/chat"}
@@ -81,20 +122,20 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
           </Tooltip>
         </div>
       </div>
-      {activeJobContext && !showPicker && (
+      {activeJobContext && view === "thread" && (
         <ChatJobContextCard
           context={activeJobContext}
           onDismiss={clearJobContext}
         />
       )}
       <div className="flex-1 min-h-0 overflow-hidden">
-        {showPicker ? (
+        {view === "list" ? (
           <div className="p-3 h-full">
             <ConversationsList
               activeCid={cid}
               onSelect={(next) => {
                 setCid(next);
-                setShowPicker(false);
+                setView("thread");
               }}
               includeObfuscated={includeObfuscated}
               onChangeIncludeObfuscated={setIncludeObfuscated}

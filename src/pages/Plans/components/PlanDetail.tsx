@@ -16,7 +16,7 @@ import { PlanTimeTab } from "./tabs/PlanTimeTab";
 // Regla 18: componente agnóstico al contenedor. Header + tabs + footer slot;
 // el consumidor decide el envoltorio (Modal, Drawer, página, etc.).
 
-type TabKey =
+export type TabKey =
   | "body"
   | "resolucion"
   | "featureflow"
@@ -70,9 +70,15 @@ export interface PlanDetailProps {
   /** Si está presente, las filas de sub-plans muestran un botón para
    *  navegar al sub-plan dentro del mismo contenedor. */
   onOpenSub?: (subPlanId: number) => void;
+  /** Tab con la que arranca el modal. Default `"body"`. Si la tab no aplica
+   *  al plan (ej. `featureflow` sobre un bug), el efecto de "fallback a body"
+   *  se encarga. */
+  initialTab?: TabKey;
 }
 
-export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
+export function PlanDetail({
+  planId, footerSlot, onOpenSub, initialTab,
+}: PlanDetailProps) {
   const { data: plan, isLoading, error } = useQuery({
     queryKey: ["getPlan", planId],
     queryFn: async () => (
@@ -81,7 +87,7 @@ export function PlanDetail({ planId, footerSlot, onOpenSub }: PlanDetailProps) {
   });
 
   // Regla 6: estado único — un useState para la tab activa.
-  const [activeTab, setActiveTab] = useState<TabKey>("body");
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab ?? "body");
 
   if (isLoading) {
     return (

@@ -14,7 +14,7 @@ import {
   PLAN_STATUS_LABELS, SCOPE_TYPE_LABELS,
 } from "../../../api/labels";
 import type {
-  LocalDev, PlanKind, PlanLite, PlanPriority, SprintLite, Team,
+  LocalDev, PlanKind, PlanLite, SprintLite, Team,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { Pagination } from "../../../components/Pagination";
@@ -27,6 +27,9 @@ import { FINALIZED_STATUSES, type PlansFilters } from "../types/filters";
 import { assigneeLabel } from "../utils/assigneeLabel";
 import { formatDateTime } from "../utils/formatDateTime";
 import { formatDeadline } from "../utils/formatDeadline";
+import {
+  MINE_LIMIT, annotateOverdue, filterOverdueMine, filterUrgent,
+} from "../utils/mineFilters";
 import { normalizePlansResponse } from "../utils/normalizePlansResponse";
 import {
   KIND_COLOR, PRIORITY_COLOR, statusChipProps,
@@ -40,68 +43,6 @@ import { PLANS_TABLE_CLASS_NAMES } from "../utils/tableClassNames";
 const HIDE_ON_SM = "hidden md:table-cell";
 const HIDE_ON_MD = "hidden lg:table-cell";
 const PAGE_SIZE = 25;
-// 200 = clamp del endpoint. Pedimos completo porque el sort REST es id-desc
-// y los views "mis-*" filtran client-side; con menos podríamos perder items
-// urgentes detrás de un bloque grande de plans finalizados.
-const MINE_LIMIT = 200;
-// Ventana de "próximo a vencer" para mine_urgent.
-const URGENCY_DEADLINE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-
-const URGENT_PRIORITY_RANK: Record<PlanPriority, number> = {
-  critical: 3, high: 2, med: 1, low: 0,
-};
-const URGENT_PRIORITIES: ReadonlySet<PlanPriority> = new Set<PlanPriority>([
-  "high", "critical",
-]);
-
-/** Anota `overdue` para todo plan no finalizado con deadline pasado. No
- *  filtra ni ordena — la criba por urgente / vencido va en cada view. */
-function annotateOverdue(items: PlanLite[]): PlanLite[] {
-  const now = Date.now();
-  return items.map((p) => ({
-    ...p,
-    overdue: p.overdue ?? (
-      p.deadline_at != null
-      && !FINALIZED_STATUSES.has(p.status)
-      && new Date(p.deadline_at).getTime() < now
-    ),
-  }));
-}
-
-/** Comparator común para los views "mis-*": deadline asc (más cerca primero),
- *  empate por priority desc. Items sin deadline van al final. */
-function deadlineThenPriorityCmp(a: PlanLite, b: PlanLite): number {
-  const da = a.deadline_at ? new Date(a.deadline_at).getTime() : Infinity;
-  const db = b.deadline_at ? new Date(b.deadline_at).getTime() : Infinity;
-  if (da !== db) return da - db;
-  const ra = a.priority ? URGENT_PRIORITY_RANK[a.priority] : -1;
-  const rb = b.priority ? URGENT_PRIORITY_RANK[b.priority] : -1;
-  return rb - ra;
-}
-
-/** Mis urgentes: no finalizado, NO vencido todavía, deadline en ≤7d Y
- *  priority high/critical. */
-function filterUrgent(items: PlanLite[]): PlanLite[] {
-  const now = Date.now();
-  const cutoff = now + URGENCY_DEADLINE_WINDOW_MS;
-  return items
-    .filter((p) => {
-      if (FINALIZED_STATUSES.has(p.status)) return false;
-      if (p.overdue) return false;
-      if (!p.deadline_at) return false;
-      if (!p.priority || !URGENT_PRIORITIES.has(p.priority)) return false;
-      const dl = new Date(p.deadline_at).getTime();
-      return dl >= now && dl <= cutoff;
-    })
-    .sort(deadlineThenPriorityCmp);
-}
-
-/** Mis vencidos: no finalizado y deadline ya pasó. */
-function filterOverdueMine(items: PlanLite[]): PlanLite[] {
-  return items
-    .filter((p) => !FINALIZED_STATUSES.has(p.status) && Boolean(p.overdue))
-    .sort(deadlineThenPriorityCmp);
-}
 
 /** Sentinel keys de los buckets "sin valor" en grouping. Se pintan al final,
  *  con label contextual (CLAUDE.md regla 14). */
@@ -305,6 +246,12 @@ export interface PlansTableProps {
    *  Solo aplica al branch REST (all/active/finalized); los views mine_*
    *  ignoran groupBy (subset ya acotado, no aporta). */
   groupBy?: PlansTableGroupBy;
+  /** Callback opcional: click en el Chip de la columna Pipeline con estado
+   *  humano abierto (`pl.awaiting` no null). El consumer decide qué hacer;
+   *  las páginas Bugs/FR abren el modal detail arrancando en la tab
+   *  Feature-flow (para resolver la acción sin drillear).
+   *  Si no se provee, el Chip queda "read-only" (misma UX que hoy). */
+  onOpenFlow?: (planId: number) => void;
 }
 
 export function PlansTable({
@@ -312,6 +259,7 @@ export function PlansTable({
   tableId = "plans-table",
   columnDefaultOverrides,
   groupBy,
+  onOpenFlow,
 }: PlansTableProps) {
   const columns = useMemo(
     () => resolveColumns(columnDefaultOverrides),
@@ -607,6 +555,7 @@ export function PlansTable({
                     showStatusInline: isCol("status"),
                     showPriorityInline: isCol("priority"),
                   },
+                  onOpenFlow,
                 )}
               </TableCell>
             )}
@@ -701,6 +650,7 @@ function renderCellContent(
   columnKey: PlansTableColumnKey,
   devsById: Map<number, LocalDev>,
   inlineChips: { showStatusInline: boolean; showPriorityInline: boolean },
+  onOpenFlow?: (planId: number) => void,
 ): React.ReactNode {
   switch (columnKey) {
     case "id":
@@ -819,22 +769,43 @@ function renderCellContent(
         return <span className="text-default-400 text-xs">—</span>;
       }
       if (pl.awaiting && pl.pending_kind) {
-        return (
-          <Tooltip
-            content={
-              `Job #${pl.job_id} · ${pl.job_status}`
-              + (pl.stage ? ` · stage ${pl.stage}` : "")
-            }
+        const chip = (
+          <Chip
+            size="sm"
+            variant="flat"
+            color={PLAN_PENDING_KIND_COLOR[pl.pending_kind]}
           >
-            <Chip
-              size="sm"
-              variant="flat"
-              color={PLAN_PENDING_KIND_COLOR[pl.pending_kind]}
-            >
-              {PLAN_PIPELINE_AWAITING_LABELS[pl.awaiting]}
-            </Chip>
-          </Tooltip>
+            {PLAN_PIPELINE_AWAITING_LABELS[pl.awaiting]}
+          </Chip>
         );
+        const tooltipContent =
+          `Job #${pl.job_id} · ${pl.job_status}`
+          + (pl.stage ? ` · stage ${pl.stage}` : "")
+          + (onOpenFlow ? " · click para resolver" : "");
+        // Cuando el consumer proveyó `onOpenFlow`, el chip pasa a ser un
+        // atajo accionable al detail del plan pre-abierto en la tab
+        // Feature-flow. `stopPropagation` evita que el click también
+        // dispare el `onRowAction` del row (que abre body-tab).
+        if (onOpenFlow) {
+          return (
+            <Tooltip content={tooltipContent}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenFlow(p.id);
+                }}
+                aria-label={
+                  `Resolver ${PLAN_PIPELINE_AWAITING_LABELS[pl.awaiting]} de #${p.id}`
+                }
+                className="cursor-pointer"
+              >
+                {chip}
+              </button>
+            </Tooltip>
+          );
+        }
+        return <Tooltip content={tooltipContent}>{chip}</Tooltip>;
       }
       // Pipeline abierto sin bloqueo humano: mostramos ese estado
       // "silencioso" — información útil aunque no accionable.

@@ -1,15 +1,15 @@
-import { Bug, Wrench } from "lucide-react";
+import { Bug, GitBranch, Wrench } from "lucide-react";
 
-export type BugsTab = "list" | "autofix";
+export type BugsTab = "list" | "autofix" | "pipeline";
 
 export interface BugsTabsNavProps {
   value: BugsTab;
   onChange: (next: BugsTab) => void;
 }
 
-/** Segmented control de la página /bugs: listado vs panel de auto-fix.
- *  Mismo estilo visual que PlansViewTabs (border-b underline) para
- *  mantener consistencia con el resto de la app. */
+/** Segmented control de la página /bugs: listado, panel del bot de auto-fix
+ *  (FixJob, para bugs simples) y pipeline (triage/design/feature, para bugs
+ *  complex). Mismo estilo visual que PlansViewTabs (border-b underline). */
 export function BugsTabsNav({ value, onChange }: BugsTabsNavProps) {
   return (
     <nav
@@ -30,6 +30,13 @@ export function BugsTabsNav({ value, onChange }: BugsTabsNavProps) {
         icon={<Wrench size={14} />}
       >
         Auto-fix
+      </TabBtn>
+      <TabBtn
+        active={value === "pipeline"}
+        onClick={() => onChange("pipeline")}
+        icon={<GitBranch size={14} />}
+      >
+        Pipeline
       </TabBtn>
     </nav>
   );

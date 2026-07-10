@@ -7,6 +7,7 @@ import { PlansModal } from "../Plans/components/PlansModal";
 import { PlansSummaryTable } from "../Plans/components/PlansSummaryTable";
 import { PlansTable } from "../Plans/components/PlansTable";
 import { PlansViewTabs } from "../Plans/components/PlansViewTabs";
+import { usePlansTabCounters } from "../Plans/hooks/usePlansTabCounters";
 import {
   EMPTY_FILTERS, type PlansFilters as Filters, type PlansView,
 } from "../Plans/types/filters";
@@ -15,12 +16,24 @@ import { readPinnedView, writePinnedView } from "../Plans/utils/pinnedView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
+import { PipelineView } from "../Sandbox/views/PipelineView";
+import {
+  DirectivesTabsNav, type DirectivesTab,
+} from "./components/DirectivesTabsNav";
 
 const DIRECTIVE_ONLY: PlanKind[] = ["directive"];
 
 /** Sección de pin de vista por defecto (localStorage). Independiente de
  *  /plans, /bugs y /feature-requests para que cada sección recuerde su tab. */
 const PIN_SECTION = "directives";
+
+const VALID_PAGE_TABS = new Set<DirectivesTab>(["list", "pipeline"]);
+
+function parsePageTab(raw: string | null): DirectivesTab {
+  return raw && VALID_PAGE_TABS.has(raw as DirectivesTab)
+    ? (raw as DirectivesTab)
+    : "list";
+}
 
 interface PageState {
   modalView: PlansModalView;
@@ -72,6 +85,18 @@ export function DirectivesPage() {
     setSp(filtersToUrl(EMPTY_FILTERS), { replace: true });
   }, [setSp]);
 
+  const { counts: tabCounts } = usePlansTabCounters(
+    filters, DIRECTIVE_ONLY, "directives",
+  );
+
+  const tab = useMemo<DirectivesTab>(() => parsePageTab(sp.get("tab")), [sp]);
+  const handleChangePageTab = useCallback((next: DirectivesTab) => {
+    const nextSp = new URLSearchParams(sp);
+    if (next === "list") nextSp.delete("tab");
+    else nextSp.set("tab", next);
+    setSp(nextSp, { replace: true });
+  }, [sp, setSp]);
+
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
@@ -88,38 +113,57 @@ export function DirectivesPage() {
 
       <Card shadow="sm" className="flex-1 min-h-0">
         <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
-          <div className="flex flex-col gap-4 flex-shrink-0">
-            <PlansFilters
-              filters={filters}
-              onPatch={handlePatchFilters}
-              onReset={handleResetFilters}
-              showKindFilter={false}
-            />
-            <PlansSummaryTable
-              filters={filters}
-              kinds={DIRECTIVE_ONLY}
-              unitLabel="Directivas"
-              cacheNamespace="directives"
-            />
-          </div>
           <div className="flex-shrink-0">
-            <PlansViewTabs
-              value={filters.view}
-              onChange={(v) => handlePatchFilters({ view: v })}
-              pinnedView={pinnedView}
-              onTogglePin={handleTogglePin}
-            />
+            <DirectivesTabsNav value={tab} onChange={handleChangePageTab} />
           </div>
-          <div className="flex-1 min-h-0">
-            <PlansTable
-              filters={filters}
-              kindsOverride={DIRECTIVE_ONLY}
-              onSelectPlan={(id) =>
-                setKey("modalView", { kind: "detail", planId: id })}
-              tableId="directives-table"
-              columnDefaultOverrides={{ created_at: true }}
-            />
-          </div>
+
+          {tab === "list" && (
+            <>
+              <div className="flex flex-col gap-4 flex-shrink-0">
+                <PlansFilters
+                  filters={filters}
+                  onPatch={handlePatchFilters}
+                  onReset={handleResetFilters}
+                  showKindFilter={false}
+                />
+                <PlansSummaryTable
+                  filters={filters}
+                  kinds={DIRECTIVE_ONLY}
+                  unitLabel="Directivas"
+                  cacheNamespace="directives"
+                />
+              </div>
+              <div className="flex-shrink-0">
+                <PlansViewTabs
+                  value={filters.view}
+                  onChange={(v) => handlePatchFilters({ view: v })}
+                  pinnedView={pinnedView}
+                  onTogglePin={handleTogglePin}
+                  counts={tabCounts}
+                />
+              </div>
+              <div className="flex-1 min-h-0">
+                <PlansTable
+                  filters={filters}
+                  kindsOverride={DIRECTIVE_ONLY}
+                  onSelectPlan={(id) =>
+                    setKey("modalView", { kind: "detail", planId: id })}
+                  tableId="directives-table"
+                  columnDefaultOverrides={{ created_at: true }}
+                />
+              </div>
+            </>
+          )}
+
+          {tab === "pipeline" && (
+            <div className="flex-1 min-h-0 flex flex-col">
+              <PipelineView
+                variant="management"
+                useUrlState={false}
+                hideActivityTab
+              />
+            </div>
+          )}
         </CardBody>
       </Card>
 

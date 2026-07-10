@@ -13,18 +13,27 @@ export type PipelineDetailSelection =
   | { kind: "feature"; job: FeatureJob }
   | null;
 
+/** Modo de operación del panel — controla la superficie accionable de los
+ *  JobDetail. `"management"` muestra los botones de acción del footer
+ *  (answer / approve / requeue) — se usa desde `/bugs > Pipeline` y
+ *  `/feature-requests > Pipeline`. `"audit"` los oculta — se usa desde
+ *  `/sandbox?view=pipeline`, que es la vista de auditoría del pipeline
+ *  (infra/workers/branches). */
+export type PipelineDetailVariant = "management" | "audit";
+
 export interface PipelineDetailPanelProps {
   selection: PipelineDetailSelection;
   onClose: () => void;
   onOpenAction: (view: PipelineModalView) => void;
+  variant?: PipelineDetailVariant;
 }
 
-/** Panel derecho del layout master-detail de /sandbox?view=pipeline.
- *  Renderiza el detail component correspondiente al `kind` seleccionado
- *  (delegando a los tres detail existentes en `pages/Pipeline/`), o un
- *  placeholder cuando el user no eligió job. */
+/** Panel derecho del layout master-detail. Renderiza el detail component
+ *  correspondiente al `kind` seleccionado (delegando a los tres detail
+ *  existentes en `pages/Pipeline/`), o un placeholder cuando el user no
+ *  eligió job. `variant` propaga a los detail cuáles botones renderizar. */
 export function PipelineDetailPanel(
-  { selection, onClose, onOpenAction }: PipelineDetailPanelProps,
+  { selection, onClose, onOpenAction, variant = "management" }: PipelineDetailPanelProps,
 ) {
   if (selection == null) {
     return <EmptyState />;
@@ -40,6 +49,7 @@ export function PipelineDetailPanel(
         lite={selection.job}
         onClose={onClose}
         onOpenAction={onOpenAction}
+        variant={variant}
       />
     );
   }
@@ -48,6 +58,7 @@ export function PipelineDetailPanel(
       lite={selection.job}
       onClose={onClose}
       onOpenAction={onOpenAction}
+      variant={variant}
     />
   );
 }
