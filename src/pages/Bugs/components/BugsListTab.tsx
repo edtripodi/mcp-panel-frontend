@@ -70,6 +70,7 @@ export function BugsListTab({ onSelectBug }: BugsListTabProps) {
           onPatch={handlePatchFilters}
           onReset={handleResetFilters}
           showKindFilter={false}
+          awaitingConfig={{ kinds: BUG_ONLY, cacheNamespace: "bugs" }}
         />
         <PlansSummaryTable
           filters={filters}
@@ -92,7 +93,9 @@ export function BugsListTab({ onSelectBug }: BugsListTabProps) {
           kindsOverride={BUG_ONLY}
           onSelectPlan={onSelectBug}
           tableId="bugs-table"
-          columnDefaultOverrides={{ created_at: true, closed_at: true }}
+          columnDefaultOverrides={{
+            created_at: true, closed_at: true, pipeline: true,
+          }}
         />
       </div>
     </div>

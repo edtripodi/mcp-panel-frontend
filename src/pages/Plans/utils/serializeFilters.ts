@@ -1,8 +1,9 @@
 import type {
-  PlanKind, PlanPriority, PlanStatus, ScopeType,
+  PlanKind, PlanPendingKind, PlanPriority, PlanStatus, ScopeType,
 } from "../../../api/types";
 import {
-  PLAN_KIND_VALUES, PLAN_PRIORITY_VALUES, PLAN_STATUS_VALUES,
+  PLAN_KIND_VALUES, PLAN_PENDING_KIND_VALUES,
+  PLAN_PRIORITY_VALUES, PLAN_STATUS_VALUES,
 } from "../../../api/types";
 import {
   EMPTY_FILTERS, type PlansFilters, type PlansView,
@@ -41,6 +42,7 @@ export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
   const rawPriority = sp.get("priority") ?? "";
   const view: PlansView = VALID_VIEWS.has(rawView as PlansView)
     ? (rawView as PlansView) : "all";
+  const rawPending = sp.get("pending") ?? "";
 
   return {
     view,
@@ -65,6 +67,9 @@ export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
     deadline_since: readIsoUtc(sp.get("deadline_since")),
     deadline_until: readIsoUtc(sp.get("deadline_until")),
     q: sp.get("q") ?? "",
+    awaiting_human: sp.get("awaiting") === "1",
+    pending_action: PLAN_PENDING_KIND_VALUES.includes(rawPending as PlanPendingKind)
+      ? (rawPending as PlanPendingKind) : "",
   };
 }
 
@@ -92,6 +97,8 @@ export function filtersToUrl(f: PlansFilters): URLSearchParams {
   if (f.deadline_since) sp.set("deadline_since", f.deadline_since);
   if (f.deadline_until) sp.set("deadline_until", f.deadline_until);
   if (f.q) sp.set("q", f.q);
+  if (f.awaiting_human) sp.set("awaiting", "1");
+  if (f.pending_action) sp.set("pending", f.pending_action);
   return sp;
 }
 
@@ -145,6 +152,8 @@ export function filtersToServerParams(
   if (f.created_until) params.created_until = f.created_until;
   if (f.deadline_since) params.deadline_since = f.deadline_since;
   if (f.deadline_until) params.deadline_until = f.deadline_until;
+  if (f.awaiting_human) params.awaiting_human = true;
+  if (f.pending_action) params.pending_action = f.pending_action;
   return params;
 }
 
@@ -175,6 +184,8 @@ export function filtersToSummaryParams(
   if (f.created_until) params.created_until = f.created_until;
   if (f.deadline_since) params.deadline_since = f.deadline_since;
   if (f.deadline_until) params.deadline_until = f.deadline_until;
+  if (f.awaiting_human) params.awaiting_human = true;
+  if (f.pending_action) params.pending_action = f.pending_action;
   return params;
 }
 

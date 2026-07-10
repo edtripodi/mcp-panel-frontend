@@ -6,7 +6,8 @@
 import type {
   AuditAction, DesignJobStatus, FeatureJobStatus, FeatureVerdict,
   FixJobLastError, MountEventKind, MountPrioritySlug,
-  NoteStatus, PlanKind, PlanPriority, PlanStatus, ScopeType,
+  NoteStatus, PlanKind, PlanPendingKind, PlanPipelineAwaiting,
+  PlanPriority, PlanStatus, ScopeType,
   TriageClassification, TriageJobStatus,
 } from "./types";
 
@@ -88,6 +89,40 @@ export function planPriorityLabel(slug: string | null | undefined): string {
   if (!slug) return "Sin prioridad";
   return (PLAN_PRIORITY_LABELS as Record<string, string>)[slug] ?? slug;
 }
+
+// ---- Pipeline autofix / feature: awaiting + pending_kind -------------
+//
+// Labels y colores para el badge del listado (columna Pipeline) y para
+// la tira de chips-toggle "Pendientes" en PlansFilters. Mapean los enums
+// que el BE devuelve por item (`pipeline.awaiting`) y por summary
+// (`awaiting_by_kind`).
+
+export const PLAN_PIPELINE_AWAITING_LABELS: Record<PlanPipelineAwaiting, string> = {
+  answer_design: "Contestar diseño",
+  approve_design: "Aprobar diseño",
+  answer_feature: "Contestar preguntas",
+  approve_merge: "Aprobar merge",
+  merge: "Mergear",
+  attention: "Requiere atención",
+};
+
+export const PLAN_PENDING_KIND_LABELS: Record<PlanPendingKind, string> = {
+  question: "Preguntas",
+  approval: "Aprobaciones",
+  attention: "Atención",
+};
+
+/** Color token HeroUI por categoría UX. Alinea la barra de filtros con
+ *  la columna Pipeline: contestar=primary (info), aprobar=warning
+ *  (bloqueo suave), atención=danger (need_human/failed). */
+export const PLAN_PENDING_KIND_COLOR: Record<
+  PlanPendingKind,
+  "primary" | "warning" | "danger"
+> = {
+  question: "primary",
+  approval: "warning",
+  attention: "danger",
+};
 
 // ---- Plan events: kind labels ----------------------------------------
 //

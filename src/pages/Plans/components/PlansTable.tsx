@@ -9,8 +9,9 @@ import { AlertTriangle } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import {
-  PLAN_KIND_LABELS, PLAN_PRIORITY_LABELS, PLAN_STATUS_LABELS,
-  SCOPE_TYPE_LABELS,
+  PLAN_KIND_LABELS, PLAN_PENDING_KIND_COLOR,
+  PLAN_PIPELINE_AWAITING_LABELS, PLAN_PRIORITY_LABELS,
+  PLAN_STATUS_LABELS, SCOPE_TYPE_LABELS,
 } from "../../../api/labels";
 import type {
   LocalDev, PlanKind, PlanLite, PlanPriority, SprintLite, Team,
@@ -229,7 +230,8 @@ export type PlansTableColumnKey =
   | "assignee"
   | "deadline"
   | "created_at"
-  | "closed_at";
+  | "closed_at"
+  | "pipeline";
 
 const BASE_COLUMNS: ReadonlyArray<TableColumnSpec<PlansTableColumnKey>> = [
   { key: "id", label: "#", alwaysVisible: true },
@@ -242,6 +244,9 @@ const BASE_COLUMNS: ReadonlyArray<TableColumnSpec<PlansTableColumnKey>> = [
   { key: "deadline", label: "Deadline" },
   { key: "created_at", label: "Creado", defaultVisible: false },
   { key: "closed_at", label: "Cerrado", defaultVisible: false },
+  // OFF por default: sólo aplica a bug/feature_request. Cada página lo
+  // prende via columnDefaultOverrides (/bugs, /feature-requests).
+  { key: "pipeline", label: "Pipeline", defaultVisible: false },
 ];
 
 // Anchos absolutos por columna. Se pasan a cada `<TableColumn>` para que el
@@ -261,6 +266,7 @@ const COLUMN_WIDTHS: Record<PlansTableColumnKey, number> = {
   deadline: 140,
   created_at: 150,
   closed_at: 150,
+  pipeline: 180,
 };
 
 function resolveColumns(
@@ -552,6 +558,7 @@ export function PlansTable({
       case "deadline":
       case "created_at":
       case "closed_at":
+      case "pipeline":
         return HIDE_ON_MD;
       default:
         return "";
@@ -804,6 +811,44 @@ function renderCellContent(
       ) : (
         <span className="text-default-400 text-xs">Aún abierto</span>
       );
+    case "pipeline": {
+      // Sólo aplica a bug/feature_request. Backend viejo o kind sin
+      // pipeline caen a "—" (nada roto).
+      const pl = p.pipeline;
+      if (!pl) {
+        return <span className="text-default-400 text-xs">—</span>;
+      }
+      if (pl.awaiting && pl.pending_kind) {
+        return (
+          <Tooltip
+            content={
+              `Job #${pl.job_id} · ${pl.job_status}`
+              + (pl.stage ? ` · stage ${pl.stage}` : "")
+            }
+          >
+            <Chip
+              size="sm"
+              variant="flat"
+              color={PLAN_PENDING_KIND_COLOR[pl.pending_kind]}
+            >
+              {PLAN_PIPELINE_AWAITING_LABELS[pl.awaiting]}
+            </Chip>
+          </Tooltip>
+        );
+      }
+      // Pipeline abierto sin bloqueo humano: mostramos ese estado
+      // "silencioso" — información útil aunque no accionable.
+      return (
+        <Tooltip
+          content={
+            `Job #${pl.job_id} · ${pl.job_status}`
+            + (pl.stage ? ` · stage ${pl.stage}` : "")
+          }
+        >
+          <span className="text-default-400 text-xs">Pipeline corriendo</span>
+        </Tooltip>
+      );
+    }
   }
 }
 

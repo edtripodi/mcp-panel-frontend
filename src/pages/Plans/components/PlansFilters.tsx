@@ -20,11 +20,20 @@ import { SelectState } from "../../../components/SelectState";
 import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
 import SelectorRangoFechas from "../../../components/SelectorRangoFechas/SelectorRangoFechas";
 import { mcp } from "../../../api/managementClient";
-import type { FrontendProjectLite, ServiceLite, Team } from "../../../api/types";
+import {
+  PLAN_PENDING_KIND_COLOR, PLAN_PENDING_KIND_LABELS,
+} from "../../../api/labels";
+import type {
+  FrontendProjectLite, PlanKind, PlanPendingKind,
+  PlanScopeSummaryResponse, ServiceLite, Team,
+} from "../../../api/types";
+import { PLAN_PENDING_KIND_VALUES } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { hasActiveFilters, type PlansFilters } from "../types/filters";
-import { filtersToServerParams } from "../utils/serializeFilters";
+import {
+  filtersToServerParams, filtersToSummaryParams,
+} from "../utils/serializeFilters";
 
 const SEARCH_MODES: readonly SearchMode[] = ["id", "q", "slug"];
 const SEARCH_MODE_LABELS: Partial<Record<SearchMode, string>> = {
@@ -73,6 +82,16 @@ export interface PlansFiltersProps {
    *  secciones que no necesitan export dedicado (ej. /feature-requests, donde
    *  el resumen por scope reemplaza al dump XLSX como resumen operativo). */
   showXlsxExport?: boolean;
+  /** Habilita la tira de chips-toggle "Pendientes" (server-side por
+   *  `awaiting_human` / `pending_action`). Sólo tiene sentido en secciones
+   *  cuyo kind trae pipeline: `bug` y `feature_request`. Cuando `undefined`,
+   *  ni la tira ni la categoría en el popover se muestran.
+   *  - `kinds`: kinds a acotar en el summary del hook (matchea el
+   *    `kindsOverride` de la tabla).
+   *  - `cacheNamespace`: string que la página también le pasa a
+   *    `PlansSummaryTable` (bugs / feature_requests / …). Sirve para
+   *    aislar caches de TanStack Query por sección. */
+  awaitingConfig?: { kinds: PlanKind[]; cacheNamespace: string };
 }
 
 /** Cantidad de filtros "avanzados" activos — para badge del popover. Los
@@ -88,7 +107,99 @@ function countAdvancedActive(f: PlansFilters, includeKind: boolean): number {
   if (f.assignee_email) n++;
   if (f.sprint_id) n++;
   if (f.parent_plan_id) n++;
+  if (f.pending_action) n++;
   return n;
+}
+
+// ---- Awaiting counts ------------------------------------------------
+//
+// Trae `awaiting_human` (total) + `awaiting_by_kind` (breakdown) desde
+// `/plans/summary_by_scope`, agregado sobre todos los scopes visibles.
+// Los counts se calculan sobre el pool "sin filtro de awaiting" — así
+// togglear un chip no altera los otros conteos (matchea la UX de
+// BugsAutoFixTab: el chip que clickeás filtra al server, los conteos
+// siguen mostrando el pool total).
+//
+// Se ejecuta como un useQuery aparte del PlansSummaryTable (queryKey
+// distinta por el filtro neutralizado). Es una request extra, pero
+// staleTime 60s la mantiene barata.
+
+interface AwaitingCounts {
+  total: number;
+  byKind: Record<PlanPendingKind, number>;
+}
+
+function useAwaitingCounts(
+  filters: PlansFilters,
+  kinds: PlanKind[],
+  cacheNamespace: string,
+  enabled: boolean,
+): { data: AwaitingCounts | undefined; isLoading: boolean } {
+  // Neutralizamos los 2 campos que estos chips controlan — así los counts
+  // reflejan el pool completo y no varían al togglear una categoría.
+  const baseFilters: PlansFilters = {
+    ...filters,
+    awaiting_human: false,
+    pending_action: "",
+  };
+  const kindsKey = kinds.join(",");
+  const query = useQuery({
+    queryKey: [
+      "getPlansAwaitingCounts",
+      cacheNamespace,
+      kindsKey,
+      JSON.stringify({
+        status: baseFilters.status,
+        priority: baseFilters.priority,
+        scope_type: baseFilters.scope_type,
+        scope_id: baseFilters.scope_id,
+        team_role_slug: baseFilters.team_role_slug,
+        assignee_email: baseFilters.assignee_email,
+        mine_only: baseFilters.mine_only,
+        only_top_level: baseFilters.only_top_level,
+        sprint_id: baseFilters.sprint_id,
+        parent_plan_id: baseFilters.parent_plan_id,
+        include_subplans: baseFilters.include_subplans,
+        created_since: baseFilters.created_since,
+        created_until: baseFilters.created_until,
+        deadline_since: baseFilters.deadline_since,
+        deadline_until: baseFilters.deadline_until,
+      }),
+    ],
+    queryFn: async () => {
+      const params = filtersToSummaryParams(baseFilters, {
+        kindsOverride: kinds,
+      });
+      const { data } = await mcp.get<PlanScopeSummaryResponse>(
+        "/api/management/plans/summary_by_scope",
+        { params },
+      );
+      return data;
+    },
+    staleTime: 60_000,
+    enabled,
+  });
+
+  const data = query.data;
+  const counts = useMemo<AwaitingCounts | undefined>(() => {
+    if (!data) return undefined;
+    let total = 0;
+    const byKind: Record<PlanPendingKind, number> = {
+      question: 0, approval: 0, attention: 0,
+    };
+    for (const row of data.results) {
+      total += row.awaiting_human ?? 0;
+      const bk = row.awaiting_by_kind;
+      if (bk) {
+        byKind.question += bk.question ?? 0;
+        byKind.approval += bk.approval ?? 0;
+        byKind.attention += bk.attention ?? 0;
+      }
+    }
+    return { total, byKind };
+  }, [data]);
+
+  return { data: counts, isLoading: query.isLoading };
 }
 
 const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican";
@@ -99,6 +210,7 @@ const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican"
 export function PlansFilters({
   filters, onPatch, onReset, showKindFilter = true,
   showXlsxExport = true,
+  awaitingConfig,
 }: PlansFiltersProps) {
   const { has } = useWorkspace();
   const advancedCount = countAdvancedActive(filters, showKindFilter);
@@ -107,6 +219,13 @@ export function PlansFilters({
   // El endpoint de export gatea por is_admin O manage_devs global (403 si no).
   // `has` devuelve true para admin (sentinel), así que cubre ambos casos.
   const canExport = has("manage_devs");
+  const awaitingEnabled = Boolean(awaitingConfig) && !idLocked;
+  const awaiting = useAwaitingCounts(
+    filters,
+    awaitingConfig?.kinds ?? [],
+    awaitingConfig?.cacheNamespace ?? "",
+    awaitingEnabled,
+  );
 
   // Modo del input combinado: ID (salto directo, numérico), Título (búsqueda
   // por texto) o Slug (selección exacta de una lista del catálogo — services
@@ -374,6 +493,121 @@ export function PlansFilters({
           </Button>
         )}
       </div>
+
+      {/* Chips server-side "Pendientes" — sólo en secciones con pipeline
+          (bug / feature_request). Comparten conteos con PlansSummaryTable
+          via /plans/summary_by_scope (query aparte con filtros neutralizados
+          en awaiting_* para que los counts no muten al togglear). */}
+      {awaitingConfig && (
+        <AwaitingChipsRow
+          filters={filters}
+          onPatch={onPatch}
+          counts={awaiting.data}
+          isLoading={awaiting.isLoading}
+          idLocked={idLocked}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---- Chips-toggle server-side "Pendientes" --------------------------
+
+function AwaitingChipsRow({
+  filters, onPatch, counts, isLoading, idLocked,
+}: {
+  filters: PlansFilters;
+  onPatch: (patch: Partial<PlansFilters>) => void;
+  counts: AwaitingCounts | undefined;
+  isLoading: boolean;
+  idLocked: boolean;
+}) {
+  const total = counts?.total ?? 0;
+  const hasFilterActive = filters.awaiting_human || filters.pending_action !== "";
+  // Ocultamos la tira cuando no hay nada pendiente Y no hay filtro activo
+  // (evita ruido visual en scopes limpios). Si estamos cargando, mostramos
+  // el skeleton al menos una vez.
+  if (!isLoading && total === 0 && !hasFilterActive) {
+    return null;
+  }
+  const toggleAll = () => {
+    if (filters.awaiting_human && !filters.pending_action) {
+      onPatch({ awaiting_human: false, pending_action: "" });
+    } else {
+      onPatch({ awaiting_human: true, pending_action: "" });
+    }
+  };
+  const toggleKind = (kind: PlanPendingKind) => {
+    if (filters.pending_action === kind) {
+      onPatch({ awaiting_human: false, pending_action: "" });
+    } else {
+      onPatch({ awaiting_human: true, pending_action: kind });
+    }
+  };
+  const allActive = filters.awaiting_human && !filters.pending_action;
+  return (
+    <div
+      className={
+        "col-span-4 md:col-span-8 xl:col-span-12 flex flex-wrap items-center "
+        + "gap-2 pt-2 mt-1 border-t border-divider"
+      }
+    >
+      <span className="text-[10px] uppercase tracking-wide text-default-500 font-semibold">
+        Pendientes
+      </span>
+      {isLoading && !counts ? (
+        <span className="text-xs text-default-400">Contando…</span>
+      ) : (
+        <>
+          <Tooltip
+            content={idLocked ? LOCK_TOOLTIP
+              : allActive ? "Filtro activo. Click para quitarlo."
+              : "Todo con acción humana pendiente"}
+          >
+            <button
+              type="button"
+              aria-pressed={allActive}
+              disabled={idLocked}
+              onClick={toggleAll}
+            >
+              <Chip
+                size="sm"
+                variant={allActive ? "solid" : "flat"}
+                color="primary"
+              >
+                Todos {total}
+              </Chip>
+            </button>
+          </Tooltip>
+          {PLAN_PENDING_KIND_VALUES.map((kind) => {
+            const active = filters.pending_action === kind;
+            const count = counts?.byKind[kind] ?? 0;
+            return (
+              <Tooltip
+                key={kind}
+                content={idLocked ? LOCK_TOOLTIP
+                  : active ? "Filtro activo. Click para quitarlo."
+                  : `${PLAN_PENDING_KIND_LABELS[kind]}: ${count}`}
+              >
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  disabled={idLocked}
+                  onClick={() => toggleKind(kind)}
+                >
+                  <Chip
+                    size="sm"
+                    variant={active ? "solid" : "flat"}
+                    color={PLAN_PENDING_KIND_COLOR[kind]}
+                  >
+                    {PLAN_PENDING_KIND_LABELS[kind]} {count}
+                  </Chip>
+                </button>
+              </Tooltip>
+            );
+          })}
+        </>
+      )}
     </div>
   );
 }
@@ -572,6 +806,31 @@ function AdvancedFiltersPanel({
         noneLabel="Todas"
         ariaLabel="Filtrar por prioridad"
       />
+
+      <Select
+        size="sm"
+        variant="bordered"
+        label="Categoría pendiente"
+        description="Sólo aplica a bug/feature_request. Setear implica awaiting_human=true."
+        selectedKeys={filters.pending_action
+          ? new Set([filters.pending_action]) : new Set()}
+        onSelectionChange={(keys) => {
+          const k = Array.from(keys)[0] as PlanPendingKind | undefined;
+          if (k) {
+            onPatch({ awaiting_human: true, pending_action: k });
+          } else {
+            onPatch({ pending_action: "" });
+          }
+        }}
+        aria-label="Filtrar por categoría de acción pendiente"
+      >
+        <>
+          <SelectItem key="">Todas</SelectItem>
+          <SelectItem key="question">Preguntas</SelectItem>
+          <SelectItem key="approval">Aprobaciones</SelectItem>
+          <SelectItem key="attention">Atención</SelectItem>
+        </>
+      </Select>
 
       <TeamRoleFilter
         value={filters.team_role_slug}

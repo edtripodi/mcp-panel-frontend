@@ -278,6 +278,43 @@ export interface PlanActor {
   is_self: boolean;
 }
 
+// ---- Pipeline autofix / feature (progress mcp #5593 + #5595) ---------
+//
+// Enriquecimiento por-item del listado unificado (`GET /plans`) para
+// items de `kind ∈ {feature_request, bug}`. Expone el estado del pipeline
+// (triage → design → feature → fix) y, cuando corresponde, el paso humano
+// pendiente (`awaiting`) y su categoría UX (`pending_kind`). Los kinds
+// plan/task/directive traen `pipeline: null`.
+
+export type PlanPipelineStage = "design" | "feature" | "triage" | "fix";
+
+/** Paso humano concreto del pipeline. `null` si el pipeline corre solo
+ *  (running/queued sin bloqueo) o ya terminó. Mapea 1:1 al gate BE del
+ *  workflow feature/autofix (answer_design→answer_design, etc.). */
+export type PlanPipelineAwaiting =
+  | "answer_design" | "approve_design"
+  | "answer_feature" | "approve_merge"
+  | "merge" | "attention";
+
+/** Categoría UX del paso pendiente. Agrupa los 6 `awaiting` en 3 buckets
+ *  para chips-toggle y counts agregados. question=contestar preguntas
+ *  del designer/executor; approval=aprobar diseño/merge; attention=
+ *  need_human/failed. */
+export type PlanPendingKind = "question" | "approval" | "attention";
+
+export interface PlanPipelineState {
+  stage: PlanPipelineStage | null;
+  job_id: number;
+  job_status: string;
+  awaiting: PlanPipelineAwaiting | null;
+  pending_kind: PlanPendingKind | null;
+  updated_at: string;
+}
+
+export const PLAN_PENDING_KIND_VALUES: PlanPendingKind[] = [
+  "question", "approval", "attention",
+];
+
 /** Shape lite — devuelto por `GET /api/management/plans` y como items
  *  de `children` en el get_plan. `priority` puede ser null (verificado en
  *  runtime para plans/bugs sin priority asignada). */
@@ -309,6 +346,11 @@ export interface PlanLite {
   /** Devuelto por la tool `my_assignments`. Score numérico derivado de
    *  priority + deadline. La tool ya devuelve la lista ordenada desc. */
   urgency_score?: number;
+  /** Estado del pipeline autofix/feature para items de `kind ∈ {bug,
+   *  feature_request}`. `null` para plan/task/directive o cuando no hay
+   *  pipeline abierto. Aditivo: backends viejos no lo devuelven y el FE
+   *  degrada limpio (celda "—"). */
+  pipeline?: PlanPipelineState | null;
 }
 
 /** Shape full — devuelto por `GET /api/management/plans/{id}`.
@@ -418,6 +460,13 @@ export interface PlanScopeSummaryRow {
   no_priority: number;
   open: number;
   finalized: number;
+  /** Cantidad de plans con acción humana pendiente en el pipeline
+   *  (equivalente a `?awaiting_human=true` en `/plans`). Opcional:
+   *  el BE lo publica desde progress mcp #5595; si un deploy viejo no
+   *  lo trae, el FE degrada limpio (no renderiza dots). */
+  awaiting_human?: number;
+  /** Breakdown de `awaiting_human` por categoría UX. */
+  awaiting_by_kind?: Record<PlanPendingKind, number>;
 }
 
 export interface PlanScopeSummaryResponse {
@@ -658,9 +707,20 @@ export interface TriageJob {
   finished_at?: string | null;
 }
 
+/** Envelope canónico offset-based (FR #1636, extendido al pipeline el
+ *  2026-07-10 vía directiva #1835). Los campos legacy `triage_jobs` +
+ *  `count` siguen presentes para no romper consumers viejos
+ *  (ej. `PipelineJobsSidebar`, que no pagina). Los listados nuevos leen
+ *  `items`/`page`/`total`/... vía `normalizePaged<TriageJob>()`. */
 export interface TriageJobsListResponse {
   triage_jobs: TriageJob[];
   count: number;
+  items?: TriageJob[];
+  page?: number;
+  page_size?: number;
+  total?: number;
+  total_pages?: number;
+  has_more?: boolean;
 }
 
 // -- Design (Fase B — ping-pong con el designer) --
@@ -691,9 +751,16 @@ export interface DesignJob {
   finished_at?: string | null;
 }
 
+/** Envelope canónico offset — ver nota en `TriageJobsListResponse`. */
 export interface DesignJobsListResponse {
   design_jobs: DesignJob[];
   count: number;
+  items?: DesignJob[];
+  page?: number;
+  page_size?: number;
+  total?: number;
+  total_pages?: number;
+  has_more?: boolean;
 }
 
 /** Respuesta de `POST /design_jobs/{id}/answer`. Re-encola y retoma la
@@ -772,9 +839,16 @@ export interface FeatureJob {
   verdicts?: FeatureVerdictEntry[] | null;
 }
 
+/** Envelope canónico offset — ver nota en `TriageJobsListResponse`. */
 export interface FeatureJobsListResponse {
   feature_jobs: FeatureJob[];
   count: number;
+  items?: FeatureJob[];
+  page?: number;
+  page_size?: number;
+  total?: number;
+  total_pages?: number;
+  has_more?: boolean;
 }
 
 /** Respuesta de `POST /feature_jobs/{id}/answer`. */
@@ -821,9 +895,16 @@ export interface PipelinePlanEvent {
   created_at: string;
 }
 
+/** Envelope canónico offset — ver nota en `TriageJobsListResponse`. */
 export interface PlanEventsListResponse {
   events: PipelinePlanEvent[];
   count: number;
+  items?: PipelinePlanEvent[];
+  page?: number;
+  page_size?: number;
+  total?: number;
+  total_pages?: number;
+  has_more?: boolean;
 }
 
 /** Veredicto de factibilidad (feasibility) que abre el flow de un feature. */
@@ -1392,4 +1473,71 @@ export interface RegistryTokenMintResponse {
   /** Id del row nuevo, si el BE lo emite (necesario para poder revocarlo
    *  después). Opcional porque hoy la doc del endpoint no lo lista. */
   id?: number;
+}
+
+// ---- Mi actividad reciente (feed cross-scope) -----------------------
+//
+// Endpoint `GET /api/management/me/activity` (directiva #1837 → BE #1795).
+// Merge cronológico DESC de `progress_entry` (author=self) + `plan_event`
+// (actor=self) del caller, cross-scope. Self-only: la autorización es
+// "author/actor == caller", no se re-filtra por scope. Paginación offset
+// (`page`/`page_size`) con envelope canónico + `next_cursor` (=`created_at`
+// del último item cuando `has_more`) para infinite scroll opcional.
+
+export const ME_ACTIVITY_KIND_VALUES = ["progress", "plan_event"] as const;
+export type MeActivityKind = (typeof ME_ACTIVITY_KIND_VALUES)[number];
+
+/** Fila `kind='progress'`: un `progress_entry` que el caller creó como
+ *  autor. Reusa el shape de `ProgressEntry` (visibility/git_*) + el scope
+ *  y título del plan al que pertenece. Body sin trimear (el card lo
+ *  colapsa client-side). */
+export interface MeActivityProgressItem {
+  kind: "progress";
+  id: number;
+  plan_id: number;
+  plan_title: string;
+  scope_type: string;
+  scope_id: string;
+  body_md: string;
+  visibility: "public" | "internal";
+  git_branch: string | null;
+  git_head_sha: string | null;
+  created_at: string;
+}
+
+/** Fila `kind='plan_event'`: una entrada del audit log donde el caller es
+ *  el actor. `event_kind` matchea los slugs de `PLAN_EVENT_KIND_LABELS`
+ *  (assigned, started_work, status_changed, etc). `payload_json` es
+ *  arbitrario por kind — el card renderiza un resumen best-effort. */
+export interface MeActivityPlanEventItem {
+  kind: "plan_event";
+  id: number;
+  plan_id: number;
+  plan_title: string;
+  scope_type: string;
+  scope_id: string;
+  event_kind: string;
+  payload_json: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export type MeActivityItem =
+  | MeActivityProgressItem
+  | MeActivityPlanEventItem;
+
+/** Envelope de `GET /api/management/me/activity`. Combina el envelope
+ *  canónico de paginación offset (`items/page/page_size/total/total_pages/
+ *  has_more`) con extras: `count` (== total, alias legacy) y `next_cursor`
+ *  (== `created_at` del último ítem cuando `has_more`, null en la última
+ *  página). El cursor deja la puerta abierta a paginar por `?since=` si
+ *  la lista crece; hoy avanzamos por `page`. */
+export interface MeActivityListResponse {
+  items: MeActivityItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+  has_more: boolean;
+  count: number;
+  next_cursor: string | null;
 }

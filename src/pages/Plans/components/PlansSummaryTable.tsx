@@ -7,10 +7,14 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { mcp } from "../../../api/managementClient";
-import { PLAN_PRIORITY_LABELS } from "../../../api/labels";
+import {
+  PLAN_PENDING_KIND_LABELS, PLAN_PRIORITY_LABELS,
+} from "../../../api/labels";
 import type {
-  PlanKind, PlanPriority, PlanScopeSummaryResponse, ScopeType,
+  PlanKind, PlanPendingKind, PlanPriority,
+  PlanScopeSummaryResponse, ScopeType,
 } from "../../../api/types";
+import { PLAN_PENDING_KIND_VALUES } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import type { PlansFilters } from "../types/filters";
 import { filtersToSummaryParams } from "../utils/serializeFilters";
@@ -46,6 +50,15 @@ const PRIORITY_DOT_CLASS: Record<PlanPriority | "none", string> = {
   none: "bg-default-300",
 };
 
+// Colores por categoría UX del paso pendiente. Alineado con
+// `PLAN_PENDING_KIND_COLOR` de labels.ts pero acá van como clases Tailwind
+// para el mismo tratamiento visual que PRIORITY_DOT_CLASS.
+const PENDING_KIND_DOT_CLASS: Record<PlanPendingKind, string> = {
+  question: "bg-primary",
+  approval: "bg-warning",
+  attention: "bg-danger",
+};
+
 interface ScopeGroup {
   type: string;
   items: ScopeAggregate[];
@@ -60,6 +73,11 @@ interface ScopeAggregate {
   noPriorityCount: number;
   openCount: number;
   finalizedCount: number;
+  /** Opcional: BE nuevo publica `awaiting_human` + `awaiting_by_kind`.
+   *  Backends viejos no traen los campos y estos quedan undefined
+   *  (celda "Pend." vacía sin crash). */
+  awaitingHuman?: number;
+  awaitingByKind?: Record<PlanPendingKind, number>;
 }
 
 function scopeTypeShort(scopeType: string): string {
@@ -78,6 +96,8 @@ function mapRowsToAggregates(
     noPriorityCount: r.no_priority,
     openCount: r.open,
     finalizedCount: r.finalized,
+    awaitingHuman: r.awaiting_human,
+    awaitingByKind: r.awaiting_by_kind,
   }));
   // Más items primero — así los scopes con más carga quedan arriba. El
   // endpoint no garantiza orden; se ordena client-side sobre `results`.
@@ -232,10 +252,11 @@ export function PlansSummaryTable({
         <div>
           <table className="w-full table-fixed text-xs">
             <colgroup>
+              <col className="w-1/5" />
+              <col className="w-[15%]" />
               <col className="w-1/4" />
-              <col className="w-1/4" />
-              <col className="w-1/4" />
-              <col className="w-1/4" />
+              <col className="w-1/5" />
+              <col className="w-1/5" />
             </colgroup>
             <thead>
               <tr className="text-[10px] uppercase tracking-wide text-default-400">
@@ -245,6 +266,14 @@ export function PlansSummaryTable({
                 <th className="text-right font-medium py-1 pl-2 pr-1">
                   <Tooltip content="Abiertos / Finalizados" size="sm">
                     <span>Abr / Fin</span>
+                  </Tooltip>
+                </th>
+                <th className="text-left font-medium py-1 pl-3 pr-1">
+                  <Tooltip
+                    content="Acciones humanas pendientes por categoría"
+                    size="sm"
+                  >
+                    <span>Pend.</span>
                   </Tooltip>
                 </th>
               </tr>
@@ -258,7 +287,7 @@ export function PlansSummaryTable({
                   carousel ni entre tabs con distinta cantidad de scopes. */}
               {Array.from({ length: PAGE_SIZE - pageItems.length }).map((_, i) => (
                 <tr key={`empty-${i}`} className="h-7" aria-hidden>
-                  <td colSpan={4} />
+                  <td colSpan={5} />
                 </tr>
               ))}
             </tbody>
@@ -339,6 +368,7 @@ export function PlansSummaryTable({
 
 function ScopeRow({ agg }: { agg: ScopeAggregate }) {
   const scopeLabel = agg.scopeType === "global" ? "*" : agg.scopeId;
+  const hasAwaiting = (agg.awaitingHuman ?? 0) > 0;
   return (
     <tr className="h-7 hover:bg-default-50 transition-colors">
       <td className="py-0.5 pl-1 pr-2 min-w-0">
@@ -386,6 +416,24 @@ function ScopeRow({ agg }: { agg: ScopeAggregate }) {
         <span className="text-default-300 mx-1">/</span>
         <span className="text-success-600">{agg.finalizedCount}</span>
       </td>
+      <td className="py-0.5 pl-3 pr-1">
+        {hasAwaiting ? (
+          <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden">
+            {PLAN_PENDING_KIND_VALUES.map((k) => {
+              const count = agg.awaitingByKind?.[k] ?? 0;
+              if (count === 0) return null;
+              return (
+                <KindDot
+                  key={k}
+                  kind={k}
+                  count={count}
+                  label={PLAN_PENDING_KIND_LABELS[k]}
+                />
+              );
+            })}
+          </div>
+        ) : null}
+      </td>
     </tr>
   );
 }
@@ -400,6 +448,24 @@ function PriorityDot({
           className={
             "inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 "
             + PRIORITY_DOT_CLASS[priority]
+          }
+        />
+        <span className="text-xs tabular-nums text-default-600">{count}</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+function KindDot({
+  kind, count, label,
+}: { kind: PlanPendingKind; count: number; label: string }) {
+  return (
+    <Tooltip content={`${label}: ${count}`} size="sm">
+      <span className="inline-flex items-center gap-1">
+        <span
+          className={
+            "inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 "
+            + PENDING_KIND_DOT_CLASS[kind]
           }
         />
         <span className="text-xs tabular-nums text-default-600">{count}</span>

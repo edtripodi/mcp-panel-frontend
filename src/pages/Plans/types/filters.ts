@@ -1,5 +1,5 @@
 import type {
-  PlanKind, PlanPriority, PlanStatus, ScopeType,
+  PlanKind, PlanPendingKind, PlanPriority, PlanStatus, ScopeType,
 } from "../../../api/types";
 
 /** Vista activa de la tabla.
@@ -65,6 +65,14 @@ export interface PlansFilters {
   deadline_until: string;
   /** Búsqueda por título — CLIENT-SIDE (el backend no expone full-text). */
   q: string;
+  /** Server-side (`?awaiting_human=true`): solo plans con acción humana
+   *  pendiente en el pipeline (bugs / feature_requests). Combinable con
+   *  scope/kind/etc. */
+  awaiting_human: boolean;
+  /** Server-side (`?pending_action=<kind>`): categoría UX del paso
+   *  pendiente. "" = sin filtro. Cuando está seteado, implica
+   *  `awaiting_human=true` en el server. */
+  pending_action: PlanPendingKind | "";
 }
 
 export const EMPTY_FILTERS: PlansFilters = {
@@ -87,6 +95,8 @@ export const EMPTY_FILTERS: PlansFilters = {
   deadline_since: "",
   deadline_until: "",
   q: "",
+  awaiting_human: false,
+  pending_action: "",
 };
 
 /** True si al menos un filtro está aplicado. Útil para mostrar botón "limpiar". */
@@ -109,6 +119,8 @@ export function hasActiveFilters(f: PlansFilters): boolean {
     f.created_until !== "" ||
     f.deadline_since !== "" ||
     f.deadline_until !== "" ||
-    f.q !== ""
+    f.q !== "" ||
+    f.awaiting_human ||
+    f.pending_action !== ""
   );
 }

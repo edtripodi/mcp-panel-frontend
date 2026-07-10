@@ -152,6 +152,10 @@ export function FeatureRequestsPage() {
               onReset={handleResetFilters}
               showKindFilter={false}
               showXlsxExport={false}
+              awaitingConfig={{
+                kinds: FEATURE_REQUEST_ONLY,
+                cacheNamespace: "feature_requests",
+              }}
             />
             <PlansSummaryTable
               filters={filters}
@@ -181,7 +185,7 @@ export function FeatureRequestsPage() {
               onSelectPlan={(id) =>
                 setKey("modalView", { kind: "detail", planId: id })}
               tableId="feature-requests-table"
-              columnDefaultOverrides={{ created_at: true }}
+              columnDefaultOverrides={{ created_at: true, pipeline: true }}
               groupBy={groupBy === "none" ? undefined : groupBy}
             />
           </div>
