@@ -119,14 +119,18 @@ export function FeatureRequestsPage() {
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
-        <div>
+        <div className="flex-1 min-w-0">
           <h1 className="text-2xl font-bold text-foreground">
             Feature requests
           </h1>
           <p className="text-sm text-default-500 mt-1">
             Pedidos de superficie nueva (endpoints, vistas, capacidades) sobre
-            backends y frontends. No se auto-fixean — quedan como backlog para
-            humano/PM.
+            backends y frontends. Se auto-ejecutan por el pipeline (triage →
+            diseño → feature). Usá la tab <strong>Esperando</strong> para ver
+            los que necesitan tu respuesta, y abrí el detalle → tab
+            {" "}
+            <strong>Feature flow</strong> para contestar preguntas o aprobar
+            el merge.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
