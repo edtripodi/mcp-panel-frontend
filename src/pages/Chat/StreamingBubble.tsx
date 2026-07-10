@@ -20,10 +20,8 @@ export function StreamingBubble({ turn }: StreamingBubbleProps) {
   return (
     <div className="flex flex-col gap-3">
       {turn.userText != null && (
-        <div className="flex flex-col items-end gap-1">
-          <div className="max-w-[85%] md:max-w-[78%] xl:max-w-[70%] rounded-lg px-3 py-2 bg-primary-100 border border-primary-200">
-            <MarkdownView source={turn.userText} />
-          </div>
+        <div className="w-full rounded-lg px-3 py-2 bg-primary-100 border border-primary-200">
+          <MarkdownView source={turn.userText} />
         </div>
       )}
 
@@ -44,34 +42,30 @@ export function StreamingBubble({ turn }: StreamingBubbleProps) {
       )}
 
       {showAssistant && (
-        <div className="flex flex-col items-start gap-1">
-          <div className="max-w-[85%] md:max-w-[78%] xl:max-w-[70%] rounded-lg px-3 py-2 bg-content2 border border-divider">
-            {assistantText.length > 0 ? (
-              <MarkdownView source={assistantText} />
-            ) : (
-              <p className="text-sm text-default-500 italic">
-                Pensando…
-              </p>
-            )}
-            {showCursor && (
-              <span
-                className="inline-block ml-1 w-2 h-4 align-middle bg-default-500 animate-pulse"
-                aria-hidden
-              />
-            )}
-          </div>
+        <div className="w-full rounded-lg px-3 py-2 bg-content2 border border-divider">
+          {assistantText.length > 0 ? (
+            <MarkdownView source={assistantText} />
+          ) : (
+            <p className="text-sm text-default-500 italic">
+              Pensando…
+            </p>
+          )}
+          {showCursor && (
+            <span
+              className="inline-block ml-1 w-2 h-4 align-middle bg-default-500 animate-pulse"
+              aria-hidden
+            />
+          )}
         </div>
       )}
 
       {turn.status === "errored" && (
-        <div className="flex flex-col items-start gap-1">
-          <div className="max-w-[85%] md:max-w-[78%] xl:max-w-[70%] rounded-lg px-3 py-2 bg-danger-50 border border-danger-200">
-            <div className="flex items-start gap-2">
-              <AlertTriangle size={14} className="text-danger shrink-0 mt-0.5" />
-              <p className="text-sm text-danger-700">
-                {turn.error ?? "El turno terminó con error. Reintentá con otro mensaje."}
-              </p>
-            </div>
+        <div className="w-full rounded-lg px-3 py-2 bg-danger-50 border border-danger-200">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={14} className="text-danger shrink-0 mt-0.5" />
+            <p className="text-sm text-danger-700">
+              {turn.error ?? "El turno terminó con error. Reintentá con otro mensaje."}
+            </p>
           </div>
         </div>
       )}
