@@ -30,26 +30,8 @@ import { PipelineView } from "../Sandbox/views/PipelineView";
 import {
   FeatureRequestsTabsNav, type FeatureRequestsTab,
 } from "./components/FeatureRequestsTabsNav";
-import { GroupBySelector, type GroupByMode } from "./components/GroupBySelector";
 
 const FEATURE_REQUEST_ONLY: PlanKind[] = ["feature_request"];
-
-const VALID_GROUP_MODES = new Set<GroupByMode>([
-  "none", "scope", "team", "sprint",
-]);
-
-/** Default cuando la URL no trae `?group=` (o trae un valor inválido).
- *  `scope` es la vista más útil para PMs: agrupa los feature requests por
- *  service/frontend del scope. Al ser default implícito, la URL queda
- *  limpia (`/feature-requests`) cuando estamos en este modo. */
-const DEFAULT_GROUP_BY: GroupByMode = "scope";
-
-function groupByFromUrl(sp: URLSearchParams): GroupByMode {
-  const raw = sp.get("group");
-  return raw && VALID_GROUP_MODES.has(raw as GroupByMode)
-    ? (raw as GroupByMode)
-    : DEFAULT_GROUP_BY;
-}
 
 /** Sección de pin de vista por defecto (localStorage). Independiente de
  *  /plans y /bugs para que cada sección recuerde su tab pinneada. */
@@ -135,33 +117,8 @@ export function FeatureRequestsPage() {
   }, [setSp]);
 
   const handleResetFilters = useCallback(() => {
-    // `?group=` es view-mode (no filtro): sobrevive al reset, igual que la
-    // tab de view en PlansViewTabs. El default (scope) no se escribe en URL,
-    // así que solo lo preservamos cuando difiere del default.
-    const next = filtersToUrl(EMPTY_FILTERS);
-    const group = sp.get("group");
-    if (
-      group && VALID_GROUP_MODES.has(group as GroupByMode)
-      && group !== DEFAULT_GROUP_BY
-    ) {
-      next.set("group", group);
-    }
-    setSp(next, { replace: true });
-  }, [setSp, sp]);
-
-  // Group-by es view-mode (no filtro): vive en su propia key `?group=` para no
-  // pasar por PlansFilters ni serializeFilters. `reset` no lo limpia — coherente
-  // con `view`, que tampoco se resetea desde el botón de filtros. El default
-  // (scope) mantiene la URL limpia; cualquier otro modo (incluido `none`) se
-  // escribe explícito.
-  const groupBy = useMemo<GroupByMode>(() => groupByFromUrl(sp), [sp]);
-
-  const handleChangeGroupBy = useCallback((next: GroupByMode) => {
-    const nextSp = new URLSearchParams(sp);
-    if (next === DEFAULT_GROUP_BY) nextSp.delete("group");
-    else nextSp.set("group", next);
-    setSp(nextSp, { replace: true });
-  }, [sp, setSp]);
+    setSp(filtersToUrl(EMPTY_FILTERS), { replace: true });
+  }, [setSp]);
 
   const { counts: tabCounts } = usePlansTabCounters(
     filters, FEATURE_REQUEST_ONLY, "feature_requests",
@@ -230,18 +187,7 @@ export function FeatureRequestsPage() {
 
           {tab === "list" && (
             <>
-              <div className="flex flex-col gap-4 flex-shrink-0">
-                <PlansFilters
-                  filters={filters}
-                  onPatch={handlePatchFilters}
-                  onReset={handleResetFilters}
-                  showKindFilter={false}
-                  showXlsxExport={false}
-                  awaitingConfig={{
-                    kinds: FEATURE_REQUEST_ONLY,
-                    cacheNamespace: "feature_requests",
-                  }}
-                />
+              <div className="flex-shrink-0">
                 <PlansSummaryTable
                   filters={filters}
                   kinds={FEATURE_REQUEST_ONLY}
@@ -249,7 +195,7 @@ export function FeatureRequestsPage() {
                   cacheNamespace="feature_requests"
                 />
               </div>
-              <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex-shrink-0 flex items-center justify-between gap-3 flex-wrap">
                 <PlansViewTabs
                   value={filters.view}
                   onChange={(v) => handlePatchFilters({ view: v })}
@@ -257,16 +203,22 @@ export function FeatureRequestsPage() {
                   onTogglePin={handleTogglePin}
                   counts={tabCounts}
                 />
-                <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
-              </div>
-              {viewMode === "table" && (
-                <div className="flex justify-end flex-shrink-0">
-                  <GroupBySelector
-                    value={groupBy}
-                    onChange={handleChangeGroupBy}
+                <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
+                  <PlansFilters
+                    filters={filters}
+                    onPatch={handlePatchFilters}
+                    onReset={handleResetFilters}
+                    showKindFilter={false}
+                    showXlsxExport={false}
+                    awaitingConfig={{
+                      kinds: FEATURE_REQUEST_ONLY,
+                      cacheNamespace: "feature_requests",
+                    }}
+                    compact
                   />
+                  <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
                 </div>
-              )}
+              </div>
               <div className="flex-1 min-h-0">
                 {viewMode === "table" ? (
                   <PlansTable
@@ -280,7 +232,6 @@ export function FeatureRequestsPage() {
                       })}
                     tableId="feature-requests-table"
                     columnDefaultOverrides={{ created_at: true, pipeline: true }}
-                    groupBy={groupBy === "none" ? undefined : groupBy}
                   />
                 ) : (
                   <PlansCards
@@ -303,6 +254,20 @@ export function FeatureRequestsPage() {
               variant="management"
               useUrlState={false}
               hideActivityTab
+              filtersSlot={
+                <PlansFilters
+                  filters={filters}
+                  onPatch={handlePatchFilters}
+                  onReset={handleResetFilters}
+                  showKindFilter={false}
+                  showXlsxExport={false}
+                  awaitingConfig={{
+                    kinds: FEATURE_REQUEST_ONLY,
+                    cacheNamespace: "feature_requests",
+                  }}
+                  compact
+                />
+              }
             />
           )}
         </CardBody>

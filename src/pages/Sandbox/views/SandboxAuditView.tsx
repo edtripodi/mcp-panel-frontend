@@ -33,7 +33,6 @@ import {
   SandboxAuditTable, type SandboxAuditColumnKey,
 } from "../components/audit/SandboxAuditTable";
 import { SandboxAuditTimeline } from "../components/audit/SandboxAuditTimeline";
-import { useMountsSse } from "../hooks/useMountsSse";
 import {
   EMPTY_AUDIT_FILTERS, type SandboxAuditFilters as Filters,
 } from "../types/auditFilters";
@@ -280,7 +279,8 @@ export function SandboxAuditView() {
     return map;
   }, [featureJobsQuery.data]);
 
-  useMountsSse(readableServices.map((s) => s.slug));
+  // SSE: lo abre `SandboxPage` una vez para toda `workspace.services`;
+  // acá solo leemos la cache patcheada.
 
   const allRows: AuditRow[] = useMemo(
     () => buildAuditRows(

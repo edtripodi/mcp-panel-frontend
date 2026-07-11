@@ -1,12 +1,9 @@
 import { useMemo, useState } from "react";
-import {
-  featureVerdictKeyLabel,
-} from "../../../../../api/labels";
 import type {
   FeatureJob, FeatureVerdictEntry,
 } from "../../../../../api/types";
 import {
-  containersOf, normalizeSample,
+  containersOf, normalizeSample, parseContainerRound,
 } from "../../../utils/parseStats";
 import { ContainerHoverStrip } from "./ContainerHoverStrip";
 import { ContainerResourcesLineChart } from "./ContainerResourcesLineChart";
@@ -18,10 +15,13 @@ export interface ResourcesTabProps {
   job: FeatureJob;
 }
 
-/** Telemetría docker stats: line chart + strip interactivo + stat cards. Cada
- *  validator del job puede tener su propio `stats.samples`. El selector de
- *  arriba deja al usuario ver el de un validator puntual — por default se
- *  toma el primero que tenga muestras. */
+/** Telemetría docker stats: line chart + strip interactivo + stat cards. El
+ *  backend guarda todas las muestras del job en el `stats.samples` del
+ *  verdict, y taggea cada container con `"{validator} · r{round}"`. El
+ *  selector de arriba filtra por ronda: parseamos la ronda del nombre del
+ *  container y renderizamos sólo los que corresponden. Los chips inferiores
+ *  hacen doble tarea — muestran el subset de validators de la ronda y
+ *  destacan su línea en el chart on hover. */
 export function ResourcesTab({ job }: ResourcesTabProps) {
   const verdictsWithStats = useMemo(
     () => (job.verdicts ?? []).filter(
@@ -31,24 +31,46 @@ export function ResourcesTab({ job }: ResourcesTabProps) {
     [job.verdicts],
   );
 
-  const [validatorKey, setValidatorKey] = useState<string | null>(null);
   const [metric, setMetric] = useState<ResourceMetric>("mem");
   const [hovered, setHovered] = useState<string | null>(null);
+  const [round, setRound] = useState<number | null>(null);
 
-  const active = useMemo(() => {
-    if (verdictsWithStats.length === 0) return null;
-    if (!validatorKey) return verdictsWithStats[0];
-    return verdictsWithStats.find((v) => v.validator_key === validatorKey)
-      ?? verdictsWithStats[0];
-  }, [verdictsWithStats, validatorKey]);
+  // Tomamos el primer verdict con stats — el backend duplica el mismo array
+  // de samples en cada verdict del job, así que la elección no cambia el chart.
+  const active = verdictsWithStats[0] ?? null;
+  const allSamples = active?.stats.samples ?? [];
+
+  const rounds = useMemo(() => {
+    const set = new Set<number>();
+    for (const s of allSamples) {
+      const r = parseContainerRound(s.container);
+      if (r != null) set.add(r);
+    }
+    // Fallback: si ningún container encoded round, usamos las rondas de los verdicts.
+    if (set.size === 0) {
+      for (const v of verdictsWithStats) set.add(v.round);
+    }
+    return [...set].sort((a, b) => a - b);
+  }, [allSamples, verdictsWithStats]);
+
+  const activeRound = round ?? rounds[0] ?? null;
+
+  const filteredSamples = useMemo(() => {
+    if (activeRound == null) return allSamples;
+    return allSamples.filter((s) => {
+      const r = parseContainerRound(s.container);
+      // Samples sin ronda encoded pasan siempre (backwards compat).
+      return r == null || r === activeRound;
+    });
+  }, [allSamples, activeRound]);
 
   const normalized = useMemo(
-    () => (active?.stats.samples ?? []).map(normalizeSample),
-    [active],
+    () => filteredSamples.map(normalizeSample),
+    [filteredSamples],
   );
   const containers = useMemo(
-    () => containersOf(active?.stats.samples ?? []),
-    [active],
+    () => containersOf(filteredSamples),
+    [filteredSamples],
   );
 
   if (verdictsWithStats.length === 0) {
@@ -61,27 +83,24 @@ export function ResourcesTab({ job }: ResourcesTabProps) {
 
   return (
     <div className="h-full min-h-0 overflow-y-auto p-4 md:p-6 space-y-3">
-      {/* Selector de validator (si hay más de uno con stats) + selector de métrica */}
-      <div className="flex flex-wrap items-center gap-2 justify-between">
-        {verdictsWithStats.length > 1 ? (
+      <div className="flex flex-wrap items-center gap-3 justify-between">
+        {rounds.length > 1 ? (
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-default-500">Validator:</span>
+            <span className="text-default-500">Ronda:</span>
             <div className="flex flex-wrap gap-1">
-              {verdictsWithStats.map((v) => {
-                const activeCls = v.validator_key === active?.validator_key
+              {rounds.map((r) => {
+                const isActive = r === activeRound;
+                const cls = isActive
                   ? "bg-primary-50 text-primary-700 border-primary-200"
                   : "bg-content1 text-default-700 border-divider hover:bg-default-50";
                 return (
                   <button
-                    key={v.validator_key}
+                    key={r}
                     type="button"
-                    onClick={() => setValidatorKey(v.validator_key)}
-                    className={`px-2 py-0.5 rounded-full text-[11px] border transition ${activeCls}`}
+                    onClick={() => setRound(r)}
+                    className={`px-2 py-0.5 rounded-full text-[11px] border transition font-mono ${cls}`}
                   >
-                    {featureVerdictKeyLabel(v.validator_key)}
-                    <span className="ml-1 font-mono text-[10px] opacity-60">
-                      · r{v.round}
-                    </span>
+                    r{r}
                   </button>
                 );
               })}
@@ -89,28 +108,20 @@ export function ResourcesTab({ job }: ResourcesTabProps) {
           </div>
         ) : (
           <div className="text-xs text-default-500">
-            Validator:{" "}
-            <span className="text-default-700 font-medium">
-              {active ? featureVerdictKeyLabel(active.validator_key) : "—"}
-            </span>
-            {active && (
-              <span className="ml-1 font-mono text-[10px] opacity-60">
-                r{active.round}
-              </span>
-            )}
+            {rounds.length === 1
+              ? <>Ronda: <span className="font-mono text-default-700">r{rounds[0]}</span></>
+              : "Sin telemetría por ronda"}
           </div>
         )}
         <MetricToggle metric={metric} onChange={setMetric} />
       </div>
 
-      {/* Strip de chips con hover-highlight */}
       <ContainerHoverStrip
         containers={containers}
         hovered={hovered}
         onHover={setHovered}
       />
 
-      {/* Chart hand-rolled */}
       <div className="rounded-md border border-divider p-2 bg-content1">
         <ContainerResourcesLineChart
           samples={normalized}
@@ -120,7 +131,6 @@ export function ResourcesTab({ job }: ResourcesTabProps) {
         />
       </div>
 
-      {/* Cards agregados (peak/avg/delta) — anclados al agregado, no reactivos al hover */}
       <ResourceStatCards
         samples={normalized}
         containers={containers}
@@ -129,7 +139,8 @@ export function ResourcesTab({ job }: ResourcesTabProps) {
 
       {active?.stats.interval_sec && (
         <p className="text-[10px] text-default-400">
-          Muestreo cada {active.stats.interval_sec}s · {normalized.length} muestras totales.
+          Muestreo cada {active.stats.interval_sec}s · {normalized.length} muestras{" "}
+          {activeRound != null ? `en r${activeRound}` : "totales"}.
         </p>
       )}
     </div>

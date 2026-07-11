@@ -46,6 +46,24 @@ export const SANDBOX_AUDIT_COLUMNS: ReadonlyArray<
   { key: "pipeline", label: "Pipeline" },
 ];
 
+/** Anchos fijos por columna. Sirven a dos propósitos: (1) rendering compacto
+ *  para que quepan todas cuando el drawer está abierto, (2) forzar un
+ *  intrinsic width del `<Table>` mayor al ancho útil (container - drawer),
+ *  para que `overflow-x-auto` del padre siempre dispare scrollbar cuando
+ *  el drawer overlaya el lado derecho. Suma total ~1600px — cabe holgado
+ *  sin drawer en pantallas >=1700px, dispara scroll con drawer abierto. */
+export const SANDBOX_AUDIT_COLUMN_WIDTHS: Record<SandboxAuditColumnKey, number> = {
+  slug: 220,
+  applied: 160,
+  branch: 180,
+  commit: 260,
+  author: 150,
+  when: 100,
+  holder: 160,
+  queue: 70,
+  pipeline: 220,
+};
+
 export const SANDBOX_AUDIT_TABLE_ID = "sandbox-audit-table";
 
 const TABLE_CLASS_NAMES = {
@@ -75,6 +93,10 @@ export interface SandboxAuditTableProps {
   isLoading: boolean;
   hasFilters: boolean;
   columnVisibility: TableColumnVisibility<SandboxAuditColumnKey>;
+  /** Click en el chip "plan #N" de la columna Pipeline → abre el modal de
+   *  detalle del plan asociado al feature_job vivo. Sin este callback el
+   *  chip queda no-clickeable (solo tooltip). */
+  onOpenPlan?: (planId: number) => void;
 }
 
 /** Tabla "Sandboxes vivos ahora" del dashboard de auditoría. 1 row por
@@ -83,7 +105,7 @@ export interface SandboxAuditTableProps {
  *  (`estructura-ui-ux`). Click en row abre el detail panel. */
 export function SandboxAuditTable({
   rows, devsById, selectedSlug, onSelectSlug, isLoading, hasFilters,
-  columnVisibility,
+  columnVisibility, onOpenPlan,
 }: SandboxAuditTableProps) {
   const visibleColumns = useMemo(
     () => SANDBOX_AUDIT_COLUMNS.filter(
@@ -133,7 +155,14 @@ export function SandboxAuditTable({
       onRowAction={(key) => onSelectSlug(String(key))}
     >
       <TableHeader columns={[...visibleColumns]}>
-        {(col) => <TableColumn key={col.key}>{col.label}</TableColumn>}
+        {(col) => (
+          <TableColumn
+            key={col.key}
+            width={SANDBOX_AUDIT_COLUMN_WIDTHS[col.key]}
+          >
+            {col.label}
+          </TableColumn>
+        )}
       </TableHeader>
       <TableBody items={decorated}>
         {(item) => (
@@ -151,6 +180,7 @@ export function SandboxAuditTable({
               <TableCell>
                 {renderCell(
                   item, columnKey as SandboxAuditColumnKey, devsById,
+                  onOpenPlan,
                 )}
               </TableCell>
             )}
@@ -167,6 +197,7 @@ function renderCell(
   item: DecoratedRow,
   key: SandboxAuditColumnKey,
   devsById: Map<number, LocalDev>,
+  onOpenPlan: ((planId: number) => void) | undefined,
 ): React.ReactNode {
   const git = pickHeadGit(item.row.mount);
   const wt = pickHeadWorktree(item.row.mount);
@@ -306,21 +337,51 @@ function renderCell(
         <div className="flex flex-wrap items-center gap-1">
           <Tooltip
             content={
-              `feature_job #${item.row.linkedFeatureJob.id} · plan #${item.row.linkedFeatureJob.plan_id} · ${item.row.linkedFeatureJob.status}`
+              onOpenPlan
+                ? `feature_job #${item.row.linkedFeatureJob.id} · plan #${item.row.linkedFeatureJob.plan_id} · ${item.row.linkedFeatureJob.status} · click para abrir el detalle del plan`
+                : `feature_job #${item.row.linkedFeatureJob.id} · plan #${item.row.linkedFeatureJob.plan_id} · ${item.row.linkedFeatureJob.status}`
             }
           >
-            <Chip
-              size="sm"
-              variant="flat"
-              color={item.needsAttention ? "danger" : "primary"}
-              startContent={
-                item.needsAttention
-                  ? <AlertTriangle size={12} />
-                  : <Workflow size={12} />
-              }
-            >
-              plan #{item.row.linkedFeatureJob.plan_id}
-            </Chip>
+            {onOpenPlan ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPlan(item.row.linkedFeatureJob!.plan_id);
+                }}
+                aria-label={
+                  `Abrir plan #${item.row.linkedFeatureJob.plan_id}`
+                }
+                className="focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full"
+              >
+                <Chip
+                  size="sm"
+                  variant="flat"
+                  color={item.needsAttention ? "danger" : "primary"}
+                  startContent={
+                    item.needsAttention
+                      ? <AlertTriangle size={12} />
+                      : <Workflow size={12} />
+                  }
+                  className="cursor-pointer"
+                >
+                  plan #{item.row.linkedFeatureJob.plan_id}
+                </Chip>
+              </button>
+            ) : (
+              <Chip
+                size="sm"
+                variant="flat"
+                color={item.needsAttention ? "danger" : "primary"}
+                startContent={
+                  item.needsAttention
+                    ? <AlertTriangle size={12} />
+                    : <Workflow size={12} />
+                }
+              >
+                plan #{item.row.linkedFeatureJob.plan_id}
+              </Chip>
+            )}
           </Tooltip>
           {item.needsAttention && (
             <Tooltip content="Autofix + gate humano abierto: contestar / aprobar / mergear / reintentar. Click en el sandbox para deep-link.">

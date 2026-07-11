@@ -1,5 +1,6 @@
 import { Tooltip } from "@heroui/tooltip";
 import { useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -69,6 +70,10 @@ export interface PipelineViewProps {
    *  `/feature-requests` es ruido — cada página ya tiene su sección de
    *  actividad / eventos. */
   hideActivityTab?: boolean;
+  /** Contenido extra que se renderiza en la misma fila que el `BucketBar`.
+   *  Pensado para meter una barra de filtros (`PlansFilters compact`) al
+   *  costado de los buckets sin duplicar el chrome del wrapper. */
+  filtersSlot?: ReactNode;
 }
 
 /** Master-detail del pipeline (Triage → Diseño → Feature + Actividad).
@@ -83,6 +88,7 @@ export function PipelineView({
   variant = "management",
   useUrlState = true,
   hideActivityTab = false,
+  filtersSlot,
 }: PipelineViewProps = {}) {
   const qc = useQueryClient();
   const [sp, setSp] = useSearchParams();
@@ -222,18 +228,23 @@ export function PipelineView({
               isFetching={false}
               ariaPrefix="pipeline"
             />
-            <BucketBar
-              value={bucket}
-              onChange={(next) => {
-                setBucket(next);
-                // Al cambiar de bucket, el job seleccionado puede caer fuera
-                // — soltamos la selección para que el sidebar auto-elija el
-                // primero visible del bucket nuevo.
-                patchState({ selectedJobId: null });
-              }}
-              counts={bucketCounts}
-              approx={bucketCountsApprox}
-            />
+            <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+              <BucketBar
+                value={bucket}
+                onChange={(next) => {
+                  setBucket(next);
+                  // Al cambiar de bucket, el job seleccionado puede caer fuera
+                  // — soltamos la selección para que el sidebar auto-elija el
+                  // primero visible del bucket nuevo.
+                  patchState({ selectedJobId: null });
+                }}
+                counts={bucketCounts}
+                approx={bucketCountsApprox}
+              />
+              {filtersSlot && (
+                <div className="ml-auto flex-shrink-0">{filtersSlot}</div>
+              )}
+            </div>
           </div>
         )}
 

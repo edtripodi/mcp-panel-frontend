@@ -81,6 +81,23 @@ export function containersOf(samples: FeatureVerdictStatsSample[]): string[] {
   return list;
 }
 
+// El backend nombra containers como "{validator_label} · r{round}" cuando
+// telemetra en varias rondas (todas las muestras del job aterrizan en el mismo
+// `stats.samples`). Estos helpers permiten separar por ronda en el FE sin
+// tener que confiar en un array paralelo del backend.
+const CONTAINER_ROUND_RE = /\s*·\s*r(\d+)\s*$/i;
+
+/** Extrae la ronda del nombre del container. `null` si no matchea. */
+export function parseContainerRound(name: string): number | null {
+  const m = name.match(CONTAINER_ROUND_RE);
+  return m ? Number(m[1]) : null;
+}
+
+/** Devuelve el nombre del container sin el sufijo "· rN" (para display). */
+export function stripContainerRound(name: string): string {
+  return name.replace(CONTAINER_ROUND_RE, "");
+}
+
 /** Formatea bytes → "146.4 MiB" para labels/tooltips (base binaria, 1 decimal). */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes)) return "—";

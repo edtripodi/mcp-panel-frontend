@@ -6,8 +6,10 @@ import {
 import type { FeatureVerdict } from "../api/types";
 
 export interface VerdictChipProps {
-  /** Slug del validator del executor (`diff`, `e2e`, `security`,
-   *  `blast_radius`, `design_fidelity`, …). Permisivo con validators nuevos. */
+  /** Slug del validator del executor (`diff`, `conventions`,
+   *  `e2e_feature`, `blast_radius`, `security` para el feature;
+   *  `design_fidelity`, `e2e_design` para el diseño). Permisivo con
+   *  validators nuevos: cae a title-case del slug si no está mapeado. */
   validatorKey: string;
   /** Estado del veredicto (`pass`/`review`/`fail`/…). */
   state: FeatureVerdict | null | undefined;

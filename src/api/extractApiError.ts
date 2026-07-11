@@ -49,6 +49,18 @@ export function extractApiError(err: unknown): ApiError {
 
     if (data && typeof data === "object") {
       const o = data as Record<string, unknown>;
+      // `{error: "missing_capability", capability: "read_plans"}` — el BE lo
+      // usa cuando el caller no tiene la cap requerida sobre el scope del
+      // recurso. Traducimos a algo accionable en vez de `missing_capability`
+      // pelado.
+      if (o.error === "missing_capability" && typeof o.capability === "string") {
+        return {
+          message: `Sin permiso — falta la capability "${o.capability}".`,
+          hint: "Pedile a un admin que revise tus grants sobre el scope del recurso, o consultá al dueño del team_role que lo staffea.",
+          code: "missing_capability",
+          status,
+        };
+      }
       // Convención frecuente: { error: "code", detail: "msg" }.
       if (typeof o.error === "string") {
         const detail = typeof o.detail === "string" ? o.detail : null;

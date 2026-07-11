@@ -35,6 +35,9 @@ import {
   useChatPrefill,
 } from "../contexts/ChatPrefillContext";
 import { useWorkspace, WorkspaceProvider } from "../contexts/WorkspaceContext";
+import {
+  useSidebarPendingCounts, type SidebarPendingCounts,
+} from "./hooks/useSidebarPendingCounts";
 import { useThemeMode } from "../lib/theme";
 import { ChatLauncher } from "./ChatLauncher";
 import { ChatSidePanel } from "./ChatSidePanel";
@@ -103,6 +106,22 @@ const NAV: NavItem[] = [
  *  instantáneamente y sólo veríamos el wrapper vacío colapsar. */
 const CHAT_ANIM_MS = 300;
 
+/** Mapea el path del NavLink a su count del hook `useSidebarPendingCounts`.
+ *  Devuelve `undefined` cuando el path no tiene tracking asignado (no rendea
+ *  dot). Los paths que sí trackean son las 4 secciones de plans. */
+function pendingByPath(
+  to: string,
+  counts: SidebarPendingCounts,
+): number | undefined {
+  switch (to) {
+    case "/plans": return counts.plans;
+    case "/bugs": return counts.bugs;
+    case "/feature-requests": return counts.featureRequests;
+    case "/directives": return counts.directives;
+    default: return undefined;
+  }
+}
+
 export function Layout() {
   return (
     <WorkspaceProvider>
@@ -129,6 +148,12 @@ function LayoutInner() {
     if ("adminOnly" in n.requires) return isAdmin;
     return has(n.requires.capability);
   });
+
+  // Counts para dots del sidebar. 4 queries `summary_by_scope` con
+  // `awaiting_human=true` (una por kind bucket) — cache 60s + dedup por
+  // TanStack. Punto rojo cuando hay pendiente para ese kind. Client-side
+  // hasta que cierre FR #1876 (aggregate cross-kind BE).
+  const sidebarPending = useSidebarPendingCounts();
 
   // Mantener montado el panel de chat mientras el wrapper se anima a w-0.
   // Si el user reabre antes que termine el timeout, cancelamos el desmontaje.
@@ -206,10 +231,10 @@ function LayoutInner() {
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="mx-2 mt-2 flex items-center gap-3 px-2.5 py-1.5 rounded-md text-default-500 hover:text-foreground hover:bg-default-100 transition"
+          className="mx-2 mt-2 flex items-center gap-3 pl-3.5 group-hover:pl-2.5 pr-2.5 py-1.5 rounded-md text-default-500 hover:text-foreground hover:bg-default-100 transition-all duration-150"
           aria-label={`Buscar catálogo (${shortcutHint})`}
         >
-          <Search size={14} className="shrink-0" />
+          <Search className="shrink-0 w-[18px] h-[18px] group-hover:w-3.5 group-hover:h-3.5 transition-[width,height] duration-150" />
           <span className="flex-1 min-w-0 text-left text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150">
             Buscar catálogo
           </span>
@@ -220,19 +245,29 @@ function LayoutInner() {
         <nav className="flex-1 p-2 space-y-1 overflow-y-auto overflow-x-hidden">
           {visibleNav.map((n) => {
             const Icon = n.icon;
+            const pending = pendingByPath(n.to, sidebarPending);
             return (
               <NavLink
                 key={n.to}
                 to={n.to}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
+                  `flex items-center gap-3 pl-3.5 group-hover:pl-3 pr-3 py-2 rounded-lg text-sm transition-all duration-150 ${
                     isActive
                       ? "bg-primary-100 text-primary font-medium"
                       : "text-default-600 hover:bg-default-100"
                   }`
                 }
               >
-                <Icon size={16} className="shrink-0" />
+                <span className="relative shrink-0 inline-flex items-center justify-center">
+                  <Icon className="shrink-0 w-5 h-5 group-hover:w-4 group-hover:h-4 transition-[width,height] duration-150" />
+                  {pending != null && pending > 0 && (
+                    <span
+                      aria-label={`${pending} pendiente${pending === 1 ? "" : "s"}`}
+                      title={`${pending} pendiente${pending === 1 ? "" : "s"} de respuesta / decisión`}
+                      className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-danger ring-2 ring-content1"
+                    />
+                  )}
+                </span>
                 <span className="whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150">
                   {n.label}
                 </span>

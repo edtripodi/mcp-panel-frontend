@@ -192,12 +192,7 @@ export function PlansPage() {
 
           {tab === "list" && (
             <>
-              <div className="flex flex-col gap-4 flex-shrink-0">
-                <PlansFilters
-                  filters={filters}
-                  onPatch={handlePatchFilters}
-                  onReset={handleResetFilters}
-                />
+              <div className="flex-shrink-0">
                 <PlansSummaryTable
                   filters={filters}
                   kinds={kindsOverride}
@@ -205,7 +200,7 @@ export function PlansPage() {
                   cacheNamespace="plans"
                 />
               </div>
-              <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex-shrink-0 flex items-center justify-between gap-3 flex-wrap">
                 <PlansViewTabs
                   value={filters.view}
                   onChange={(v) => handlePatchFilters({ view: v })}
@@ -213,7 +208,15 @@ export function PlansPage() {
                   onTogglePin={handleTogglePin}
                   counts={tabCounts}
                 />
-                <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
+                <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
+                  <PlansFilters
+                    filters={filters}
+                    onPatch={handlePatchFilters}
+                    onReset={handleResetFilters}
+                    compact
+                  />
+                  <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
+                </div>
               </div>
               <div className="flex-1 min-h-0">
                 {viewMode === "table" ? (
@@ -249,6 +252,14 @@ export function PlansPage() {
                 variant="management"
                 useUrlState={false}
                 hideActivityTab
+                filtersSlot={
+                  <PlansFilters
+                    filters={filters}
+                    onPatch={handlePatchFilters}
+                    onReset={handleResetFilters}
+                    compact
+                  />
+                }
               />
             </div>
           )}

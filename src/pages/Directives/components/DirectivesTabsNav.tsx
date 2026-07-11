@@ -5,6 +5,7 @@ export type DirectivesTab = "list" | "pipeline";
 export interface DirectivesTabsNavProps {
   value: DirectivesTab;
   onChange: (next: DirectivesTab) => void;
+  counts?: Partial<Record<DirectivesTab, number>>;
 }
 
 /** Segmented control de la página /directives: listado (planes tipo
@@ -13,7 +14,7 @@ export interface DirectivesTabsNavProps {
  *  el pipeline hoy, pero incluimos la tab por consistencia con /plans,
  *  /bugs y /feature-requests. */
 export function DirectivesTabsNav({
-  value, onChange,
+  value, onChange, counts,
 }: DirectivesTabsNavProps) {
   return (
     <nav
@@ -25,6 +26,7 @@ export function DirectivesTabsNav({
         active={value === "list"}
         onClick={() => onChange("list")}
         icon={<Megaphone size={14} />}
+        count={counts?.list}
       >
         Listado
       </TabBtn>
@@ -32,6 +34,7 @@ export function DirectivesTabsNav({
         active={value === "pipeline"}
         onClick={() => onChange("pipeline")}
         icon={<GitBranch size={14} />}
+        count={counts?.pipeline}
       >
         Pipeline
       </TabBtn>
@@ -40,11 +43,12 @@ export function DirectivesTabsNav({
 }
 
 function TabBtn({
-  active, onClick, icon, children,
+  active, onClick, icon, count, children,
 }: {
   active: boolean;
   onClick: () => void;
   icon: React.ReactNode;
+  count: number | undefined;
   children: React.ReactNode;
 }) {
   return (
@@ -63,6 +67,20 @@ function TabBtn({
     >
       {icon}
       {children}
+      {count !== undefined && (
+        <span
+          className={
+            "inline-flex items-center justify-center min-w-[1.25rem] h-4 "
+            + "px-1 rounded-full text-[10px] font-semibold tabular-nums "
+            + (active
+              ? "bg-primary/15 text-primary"
+              : "bg-default-100 text-default-600")
+          }
+          aria-label={`${count} items`}
+        >
+          {count}
+        </span>
+      )}
     </button>
   );
 }

@@ -166,13 +166,7 @@ export function DirectivesPage() {
 
           {tab === "list" && (
             <>
-              <div className="flex flex-col gap-4 flex-shrink-0">
-                <PlansFilters
-                  filters={filters}
-                  onPatch={handlePatchFilters}
-                  onReset={handleResetFilters}
-                  showKindFilter={false}
-                />
+              <div className="flex-shrink-0">
                 <PlansSummaryTable
                   filters={filters}
                   kinds={DIRECTIVE_ONLY}
@@ -180,7 +174,7 @@ export function DirectivesPage() {
                   cacheNamespace="directives"
                 />
               </div>
-              <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex-shrink-0 flex items-center justify-between gap-3 flex-wrap">
                 <PlansViewTabs
                   value={filters.view}
                   onChange={(v) => handlePatchFilters({ view: v })}
@@ -188,7 +182,16 @@ export function DirectivesPage() {
                   onTogglePin={handleTogglePin}
                   counts={tabCounts}
                 />
-                <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
+                <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
+                  <PlansFilters
+                    filters={filters}
+                    onPatch={handlePatchFilters}
+                    onReset={handleResetFilters}
+                    showKindFilter={false}
+                    compact
+                  />
+                  <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
+                </div>
               </div>
               <div className="flex-1 min-h-0">
                 {viewMode === "table" ? (
@@ -218,6 +221,15 @@ export function DirectivesPage() {
                 variant="management"
                 useUrlState={false}
                 hideActivityTab
+                filtersSlot={
+                  <PlansFilters
+                    filters={filters}
+                    onPatch={handlePatchFilters}
+                    onReset={handleResetFilters}
+                    showKindFilter={false}
+                    compact
+                  />
+                }
               />
             </div>
           )}

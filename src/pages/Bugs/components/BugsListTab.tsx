@@ -104,14 +104,7 @@ export function BugsListTab({ onSelectBug, onOpenBugFlow }: BugsListTabProps) {
 
   return (
     <div className="flex flex-col gap-4 h-full overflow-hidden">
-      <div className="flex flex-col gap-4 flex-shrink-0">
-        <PlansFilters
-          filters={filters}
-          onPatch={handlePatchFilters}
-          onReset={handleResetFilters}
-          showKindFilter={false}
-          awaitingConfig={{ kinds: BUG_ONLY, cacheNamespace: "bugs" }}
-        />
+      <div className="flex-shrink-0">
         <PlansSummaryTable
           filters={filters}
           kinds={BUG_ONLY}
@@ -119,7 +112,7 @@ export function BugsListTab({ onSelectBug, onOpenBugFlow }: BugsListTabProps) {
           cacheNamespace="bugs"
         />
       </div>
-      <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex-shrink-0 flex items-center justify-between gap-3 flex-wrap">
         <PlansViewTabs
           value={filters.view}
           onChange={(v) => handlePatchFilters({ view: v })}
@@ -127,7 +120,17 @@ export function BugsListTab({ onSelectBug, onOpenBugFlow }: BugsListTabProps) {
           onTogglePin={handleTogglePin}
           counts={tabCounts}
         />
-        <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
+        <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
+          <PlansFilters
+            filters={filters}
+            onPatch={handlePatchFilters}
+            onReset={handleResetFilters}
+            showKindFilter={false}
+            awaitingConfig={{ kinds: BUG_ONLY, cacheNamespace: "bugs" }}
+            compact
+          />
+          <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
+        </div>
       </div>
       <div className="flex-1 min-h-0">
         {viewMode === "table" ? (

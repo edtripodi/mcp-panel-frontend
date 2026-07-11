@@ -5,13 +5,14 @@ export type FeatureRequestsTab = "list" | "pipeline";
 export interface FeatureRequestsTabsNavProps {
   value: FeatureRequestsTab;
   onChange: (next: FeatureRequestsTab) => void;
+  counts?: Partial<Record<FeatureRequestsTab, number>>;
 }
 
 /** Segmented control de la página /feature-requests: listado (planes tipo
  *  `feature_request`) vs pipeline (triage → design → feature). Mismo estilo
  *  que BugsTabsNav / PlansViewTabs para consistencia visual. */
 export function FeatureRequestsTabsNav({
-  value, onChange,
+  value, onChange, counts,
 }: FeatureRequestsTabsNavProps) {
   return (
     <nav
@@ -23,6 +24,7 @@ export function FeatureRequestsTabsNav({
         active={value === "list"}
         onClick={() => onChange("list")}
         icon={<Lightbulb size={14} />}
+        count={counts?.list}
       >
         Listado
       </TabBtn>
@@ -30,6 +32,7 @@ export function FeatureRequestsTabsNav({
         active={value === "pipeline"}
         onClick={() => onChange("pipeline")}
         icon={<GitBranch size={14} />}
+        count={counts?.pipeline}
       >
         Pipeline
       </TabBtn>
@@ -38,11 +41,12 @@ export function FeatureRequestsTabsNav({
 }
 
 function TabBtn({
-  active, onClick, icon, children,
+  active, onClick, icon, count, children,
 }: {
   active: boolean;
   onClick: () => void;
   icon: React.ReactNode;
+  count: number | undefined;
   children: React.ReactNode;
 }) {
   return (
@@ -61,6 +65,20 @@ function TabBtn({
     >
       {icon}
       {children}
+      {count !== undefined && (
+        <span
+          className={
+            "inline-flex items-center justify-center min-w-[1.25rem] h-4 "
+            + "px-1 rounded-full text-[10px] font-semibold tabular-nums "
+            + (active
+              ? "bg-primary/15 text-primary"
+              : "bg-default-100 text-default-600")
+          }
+          aria-label={`${count} items`}
+        >
+          {count}
+        </span>
+      )}
     </button>
   );
 }

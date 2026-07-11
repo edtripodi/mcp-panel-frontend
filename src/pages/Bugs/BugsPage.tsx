@@ -2,15 +2,30 @@ import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bug } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { mcp } from "../../api/managementClient";
-import type { PlanFull } from "../../api/types";
+import type { PlanFull, PlanKind } from "../../api/types";
+import { PlansFilters } from "../Plans/components/PlansFilters";
 import { PlansModal } from "../Plans/components/PlansModal";
 import type { PlansModalView } from "../Plans/types/modalView";
+import {
+  EMPTY_FILTERS, type PlansFilters as Filters,
+} from "../Plans/types/filters";
+import { usePlansTabCounters } from "../Plans/hooks/usePlansTabCounters";
+import {
+  filtersFromUrl, filtersToUrl,
+} from "../Plans/utils/serializeFilters";
+import {
+  activePipelineCount, useJobBucketCounts,
+} from "../Pipeline/hooks/useJobBucketCounts";
 import { PipelineView } from "../Sandbox/views/PipelineView";
 import { BugsAutoFixTab } from "./components/BugsAutoFixTab";
 import { BugsListTab } from "./components/BugsListTab";
 import { BugsTabsNav, type BugsTab } from "./components/BugsTabsNav";
+import { useFixJobsActiveCount } from "./hooks/useFixJobsActiveCount";
+
+const BUG_KINDS: PlanKind[] = ["bug"];
 
 interface PageState {
   tab: BugsTab;
@@ -25,6 +40,21 @@ export function BugsPage() {
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
   const qc = useQueryClient();
+
+  // Los filtros viven en la URL y son compartidos con `BugsListTab`. Los
+  // derivamos acá para pasarle `PlansFilters` a `PipelineView` como
+  // `filtersSlot` — así el usuario ve la misma barra en Listado y Pipeline.
+  const [sp, setSp] = useSearchParams();
+  const filters = useMemo<Filters>(() => filtersFromUrl(sp), [sp]);
+  const handlePatchFilters = useCallback((patch: Partial<Filters>) => {
+    setSp(
+      (prev) => filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+      { replace: true },
+    );
+  }, [setSp]);
+  const handleResetFilters = useCallback(() => {
+    setSp(filtersToUrl(EMPTY_FILTERS), { replace: true });
+  }, [setSp]);
 
   const openDetail = (planId: number) =>
     setKey("modalView", { kind: "detail", planId });
@@ -46,6 +76,21 @@ export function BugsPage() {
       staleTime: 60 * 1000,
     });
     setKey("modalView", { kind: "requeue_autofix", plan });
+  };
+
+  // Counters de las 3 tabs. `list` = bugs activos (open). `autofix` = fix_jobs
+  // no terminales. `pipeline` = pipeline jobs cross-etapa no terminales (los
+  // 3 buckets que requieren ojo: en curso + esperando + necesita humano).
+  // Client-side hasta que cierre FR #1876 (aggregate BE).
+  const { counts: listCounters } = usePlansTabCounters(
+    EMPTY_FILTERS, BUG_KINDS, "bugs-tabs",
+  );
+  const { count: autofixCount } = useFixJobsActiveCount();
+  const { counts: bucketCounts } = useJobBucketCounts();
+  const tabCounts = {
+    list: listCounters.active,
+    autofix: autofixCount,
+    pipeline: activePipelineCount(bucketCounts),
   };
 
   return (
@@ -77,6 +122,7 @@ export function BugsPage() {
             <BugsTabsNav
               value={state.tab}
               onChange={(t) => setKey("tab", t)}
+              counts={tabCounts}
             />
           </div>
           <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
@@ -94,6 +140,16 @@ export function BugsPage() {
                 variant="management"
                 useUrlState={false}
                 hideActivityTab
+                filtersSlot={
+                  <PlansFilters
+                    filters={filters}
+                    onPatch={handlePatchFilters}
+                    onReset={handleResetFilters}
+                    showKindFilter={false}
+                    awaitingConfig={{ kinds: BUG_KINDS, cacheNamespace: "bugs" }}
+                    compact
+                  />
+                }
               />
             )}
           </div>

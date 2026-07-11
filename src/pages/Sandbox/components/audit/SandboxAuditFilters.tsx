@@ -23,7 +23,12 @@ export function SandboxAuditFilters({
 }: SandboxAuditFiltersProps) {
   const hasFilters = hasActiveAuditFilters(filters);
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      className="flex items-center gap-2 overflow-x-auto"
+      // Una sola línea con scroll horizontal cuando el aside del detalle
+      // achica el ancho — la búsqueda y los chip-toggles quedan siempre
+      // legibles y "empujados a la izquierda".
+    >
       <Input
         size="sm"
         variant="bordered"
@@ -33,7 +38,7 @@ export function SandboxAuditFilters({
         startContent={<Search size={14} className="text-default-400" />}
         isClearable
         onClear={() => onPatch({ search: "" })}
-        className="flex-1 min-w-[240px]"
+        className="flex-1 min-w-[220px]"
       />
 
       <ToggleChip
@@ -93,13 +98,13 @@ function ToggleChip({
       type="button"
       aria-pressed={active}
       onClick={onToggle}
-      className="focus:outline-none"
+      className="focus:outline-none flex-shrink-0"
     >
       <Chip
         size="sm"
         variant={active ? "flat" : "bordered"}
         color={active ? "primary" : "default"}
-        className="cursor-pointer"
+        className="cursor-pointer whitespace-nowrap"
       >
         {label}
       </Chip>

@@ -32,6 +32,31 @@ import {
   KIND_COLOR, PRIORITY_COLOR, statusChipProps,
 } from "../utils/planChipColors";
 import { PLANS_TABLE_CLASS_NAMES } from "../utils/tableClassNames";
+import { GroupBySelector, type GroupByMode } from "./GroupBySelector";
+
+// Persistencia del "Agrupar por" por tableId. Mismo criterio que
+// `mcp-panel:cols:<tableId>` — cada uso de la tabla (plans, bugs,
+// feature-requests, directives) recuerda su propia elección.
+const GROUP_BY_STORAGE_PREFIX = "mcp-panel:group-by:";
+const VALID_GROUP_BY: ReadonlySet<GroupByMode> = new Set([
+  "none", "scope", "team", "sprint",
+]);
+
+function getStoredGroupBy(tableId: string): GroupByMode {
+  try {
+    const raw = localStorage.getItem(GROUP_BY_STORAGE_PREFIX + tableId);
+    if (raw && VALID_GROUP_BY.has(raw as GroupByMode)) {
+      return raw as GroupByMode;
+    }
+  } catch { /* localStorage no disponible → default */ }
+  return "none";
+}
+
+function setStoredGroupBy(tableId: string, value: GroupByMode): void {
+  try {
+    localStorage.setItem(GROUP_BY_STORAGE_PREFIX + tableId, value);
+  } catch { /* cuota llena / no disponible → no-op */ }
+}
 
 // Responsive: en pantallas estrechas escondemos columnas secundarias.
 // Los chips ya son theme-aware (tokens HeroUI), así el modo claro/oscuro
@@ -216,9 +241,10 @@ function resolveColumns(
   });
 }
 
-/** Dimensión por la que la tabla puede pivotear cuando renderiza secciones
- *  agrupadas en lugar de una lista plana. */
-export type PlansTableGroupBy = "scope" | "team" | "sprint";
+/** Dimensión efectiva por la que la tabla renderiza secciones agrupadas.
+ *  "none" queda modelado por `undefined` a nivel de render (menos ruido en
+ *  el resto del pipeline). */
+export type PlansTableGroupBy = Exclude<GroupByMode, "none">;
 
 export interface PlansTableProps {
   filters: PlansFilters;
@@ -228,19 +254,13 @@ export interface PlansTableProps {
    *  de página (BugsPage: `['bug']`) o por view (PlansPage excluye 'bug'
    *  en active/mine_*). Si es `undefined` se usan `filters.kinds`. */
   kindsOverride?: PlanKind[];
-  /** Identidad de la tabla para persistir column visibility en localStorage.
-   *  Default 'plans-table'. /bugs pasa 'bugs-table' para mantener prefs
-   *  separadas. */
+  /** Identidad de la tabla para persistir column visibility Y group-by en
+   *  localStorage. Default 'plans-table'. /bugs pasa 'bugs-table' para
+   *  mantener prefs separadas. */
   tableId?: string;
   /** Cambia el `defaultVisible` de columnas puntuales sin modificar la spec
    *  base. /bugs lo usa para que Creado/Cerrado vengan prendidas. */
   columnDefaultOverrides?: Partial<Record<PlansTableColumnKey, boolean>>;
-  /** Si se provee, la tabla renderiza secciones agrupadas por esa dimensión
-   *  en lugar de una lista plana. Cuando se activa, page_size sube a 100
-   *  para que los grupos no queden fragmentados por paginación.
-   *  Solo aplica al branch REST (all/active/finalized); los views mine_*
-   *  ignoran groupBy (subset ya acotado, no aporta). */
-  groupBy?: PlansTableGroupBy;
   /** Callback opcional: click en el Chip de la columna Pipeline con estado
    *  humano abierto (`pl.awaiting` no null). El consumer decide qué hacer;
    *  las páginas Bugs/FR abren el modal detail arrancando en la tab
@@ -253,7 +273,6 @@ export function PlansTable({
   filters, onSelectPlan, kindsOverride,
   tableId = "plans-table",
   columnDefaultOverrides,
-  groupBy,
   onOpenFlow,
 }: PlansTableProps) {
   const columns = useMemo(
@@ -278,12 +297,29 @@ export function PlansTable({
 
   const isCol = (k: PlansTableColumnKey) => columnVisibility[k] !== false;
 
+  // Group-by vive dentro de la tabla y persiste en localStorage por tableId.
+  // Default 'none' (lista plana). Cada sección (plans, bugs, feature-requests,
+  // directives) recuerda su elección independientemente.
+  const [groupBy, setGroupBy] = useState<GroupByMode>(
+    () => getStoredGroupBy(tableId),
+  );
+  useEffect(() => {
+    setGroupBy(getStoredGroupBy(tableId));
+  }, [tableId]);
+  const handleGroupByChange = (next: GroupByMode) => {
+    setGroupBy(next);
+    setStoredGroupBy(tableId, next);
+  };
+
   // mine_* usa un subset acotado con criterio propio (deadline+priority) y
   // groupBy no aporta ahí — lo ignoramos internamente para no acoplar la
   // decisión al consumidor.
+  const groupByIsNeutralized =
+    filters.view === "mine_urgent" || filters.view === "mine_overdue";
   const effectiveGroupBy: PlansTableGroupBy | undefined =
-    filters.view === "mine_urgent" || filters.view === "mine_overdue"
-      ? undefined : groupBy;
+    groupByIsNeutralized || groupBy === "none"
+      ? undefined
+      : groupBy;
 
   // Data source unificado — soporta ambos branches (mine_* / REST).
   // Compartido con PlansCards. page_size fijo en 25; con grouping activo
@@ -476,11 +512,16 @@ export function PlansTable({
             </>
           )}
         </p>
-        <TableColumnsMenu
-          columns={columns}
-          value={columnVisibility}
-          onChange={handleColumnVisibilityChange}
-        />
+        <div className="flex items-center gap-3 flex-wrap">
+          {!groupByIsNeutralized && (
+            <GroupBySelector value={groupBy} onChange={handleGroupByChange} />
+          )}
+          <TableColumnsMenu
+            columns={columns}
+            value={columnVisibility}
+            onChange={handleColumnVisibilityChange}
+          />
+        </div>
       </div>
       <div className="flex-1 min-h-0 overflow-auto">
         {groups ? (

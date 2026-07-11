@@ -14,8 +14,9 @@ export interface GroupBySelectorProps {
   onChange: (next: GroupByMode) => void;
 }
 
-/** Segmented control para pivotear la tabla de Feature requests por scope,
- *  team asignado o sprint. `none` = lista plana (comportamiento por defecto). */
+/** Segmented control para pivotear la tabla por scope, team asignado o sprint.
+ *  `none` = lista plana (default). Vive dentro de PlansTable — la selección se
+ *  persiste en localStorage por `tableId`. */
 export function GroupBySelector({ value, onChange }: GroupBySelectorProps) {
   return (
     <div className="flex items-center gap-2 flex-wrap">

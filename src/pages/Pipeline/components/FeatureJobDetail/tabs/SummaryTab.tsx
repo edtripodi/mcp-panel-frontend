@@ -1,8 +1,12 @@
+import { Button } from "@heroui/button";
+import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import {
-  AlertTriangle, GitBranch, GitCommitHorizontal, GitPullRequestArrow,
+  AlertTriangle, ChevronLeft, ChevronRight, GitBranch,
+  GitCommitHorizontal, GitPullRequestArrow,
 } from "lucide-react";
-import type { FeatureJob } from "../../../../../api/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { FeatureJob, FeatureVerdictEntry } from "../../../../../api/types";
 import { MarkdownView } from "../../../../../components/MarkdownView";
 import {
   featureVerdictColor, featureVerdictKeyLabel, featureVerdictLabel,
@@ -45,51 +49,10 @@ export function SummaryTab({ job, onOpenPlan, onSelectVerdict }: SummaryTabProps
             Veredictos de verificación
           </p>
           {verdicts.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {verdicts.map((v) => {
-                const counts = verdictCounts(v);
-                const badge = counts.callsFailed > 0
-                  ? `${counts.callsFailed}/${counts.calls} calls`
-                  : counts.calls > 0
-                  ? `${counts.calls} calls`
-                  : counts.hallazgos > 0
-                  ? `${counts.hallazgos} findings`
-                  : null;
-                const tooltipParts = [
-                  `${featureVerdictKeyLabel(v.validator_key)}: ${featureVerdictLabel(v.state)}`,
-                  v.detail?.trim() || null,
-                  badge ? `↳ ${badge}` : null,
-                  "Click: abrir en Verificación",
-                ].filter((p): p is string => !!p);
-                return (
-                  <Tooltip
-                    key={v.validator_key}
-                    content={tooltipParts.join("\n")}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectVerdict(v.validator_key)}
-                      className={
-                        "inline-flex items-center gap-1.5 px-2 py-1 rounded-full "
-                        + "text-xs font-medium border transition hover:brightness-95 "
-                        + colorClassesFor(v.state)
-                      }
-                      aria-label={
-                        `Abrir verificación de ${featureVerdictKeyLabel(v.validator_key)}`
-                      }
-                    >
-                      <span>{featureVerdictKeyLabel(v.validator_key)}</span>
-                      <span className="opacity-70">
-                        · {featureVerdictLabel(v.state)}
-                      </span>
-                      {badge && (
-                        <span className="opacity-70 font-mono">· {badge}</span>
-                      )}
-                    </button>
-                  </Tooltip>
-                );
-              })}
-            </div>
+            <VerdictStrip
+              verdicts={verdicts}
+              onSelectVerdict={onSelectVerdict}
+            />
           ) : (
             <p className="text-sm text-default-400 italic">
               Todavía sin veredictos (el executor no llegó a verificar).
@@ -152,8 +115,168 @@ export function SummaryTab({ job, onOpenPlan, onSelectVerdict }: SummaryTabProps
   );
 }
 
-/** Clases visuales para el chip clickeable del strip. Reproducimos la
- *  semántica de `featureVerdictColor` con clases estáticas (Tailwind purge). */
+interface VerdictStripProps {
+  verdicts: FeatureVerdictEntry[];
+  onSelectVerdict: (validatorKey: string) => void;
+}
+
+/** Strip horizontal single-row. Si el ancho supera al contenedor, aparecen
+ *  flechas laterales y el track se comporta como carrusel (scroll nativo +
+ *  snap + scrollbar oculta), siguiendo el patrón de `AutoFeatureCarousel`
+ *  de SandboxEmptyState. */
+function VerdictStrip({ verdicts, onSelectVerdict }: VerdictStripProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const check = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [verdicts]);
+
+  const scrollByStep = useCallback((dir: "left" | "right") => {
+    const el = containerRef.current;
+    if (!el) return;
+    const step = Math.max(el.clientWidth * 0.7, 120);
+    el.scrollBy({ left: dir === "left" ? -step : step, behavior: "smooth" });
+  }, []);
+
+  return (
+    <div className="relative">
+      <div
+        ref={containerRef}
+        role="list"
+        aria-label={`Veredictos (${verdicts.length})`}
+        className={
+          "flex flex-nowrap gap-1.5 overflow-x-auto snap-x snap-mandatory "
+          + "scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] "
+          + "[&::-webkit-scrollbar]:hidden "
+          + (overflow ? "px-8" : "")
+        }
+      >
+        {verdicts.map((v) => (
+          <div
+            key={v.validator_key}
+            role="listitem"
+            className="flex-none snap-start"
+          >
+            <VerdictChip v={v} onSelect={onSelectVerdict} />
+          </div>
+        ))}
+      </div>
+
+      {overflow && (
+        <>
+          <Button
+            isIconOnly
+            size="sm"
+            variant="flat"
+            aria-label="Veredictos anteriores"
+            onPress={() => scrollByStep("left")}
+            className={
+              "absolute left-0 top-1/2 -translate-y-1/2 z-10 "
+              + "min-w-7 w-7 h-7 rounded-full bg-content1/80 backdrop-blur-sm "
+              + "border border-divider shadow-sm opacity-70 hover:opacity-100"
+            }
+          >
+            <ChevronLeft size={14} />
+          </Button>
+          <Button
+            isIconOnly
+            size="sm"
+            variant="flat"
+            aria-label="Veredictos siguientes"
+            onPress={() => scrollByStep("right")}
+            className={
+              "absolute right-0 top-1/2 -translate-y-1/2 z-10 "
+              + "min-w-7 w-7 h-7 rounded-full bg-content1/80 backdrop-blur-sm "
+              + "border border-divider shadow-sm opacity-70 hover:opacity-100"
+            }
+          >
+            <ChevronRight size={14} />
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+interface VerdictChipProps {
+  v: FeatureVerdictEntry;
+  onSelect: (validatorKey: string) => void;
+}
+
+function VerdictChip({ v, onSelect }: VerdictChipProps) {
+  const counts = verdictCounts(v);
+  const badge = counts.callsFailed > 0
+    ? `${counts.callsFailed}/${counts.calls} calls fallidas`
+    : counts.calls > 0
+    ? `${counts.calls} calls OK`
+    : counts.hallazgos > 0
+    ? `${counts.hallazgos} hallazgos`
+    : counts.conventionsFailed > 0
+    ? `${counts.conventionsFailed} convenciones incumplidas`
+    : counts.blastAffected > 0
+    ? `${counts.blastAffected} afectados por blast`
+    : counts.tests > 0
+    ? `${counts.tests} tests`
+    : null;
+  const detail = v.detail?.trim();
+  const keyLabel = featureVerdictKeyLabel(v.validator_key);
+  const stateLabel = featureVerdictLabel(v.state);
+  const color = featureVerdictColor(v.state);
+
+  return (
+    <Tooltip
+      placement="top"
+      delay={150}
+      closeDelay={0}
+      content={
+        <div className="max-w-xs min-w-[220px] p-1 space-y-2">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-divider">
+            <span className="text-sm font-semibold text-default-800">
+              {keyLabel}
+            </span>
+            <Chip size="sm" color={color} variant="flat">
+              {stateLabel}
+            </Chip>
+          </div>
+          {detail && (
+            <p className="text-xs text-default-600 whitespace-pre-wrap break-words">
+              {detail}
+            </p>
+          )}
+          {badge && (
+            <p className="text-xs text-default-500 font-mono">↳ {badge}</p>
+          )}
+          <p className="text-[10px] text-default-400 italic pt-0.5">
+            Click para abrir en Verificación
+          </p>
+        </div>
+      }
+    >
+      <button
+        type="button"
+        onClick={() => onSelect(v.validator_key)}
+        className={
+          "inline-flex items-center gap-1.5 px-2 py-1 rounded-full "
+          + "text-xs font-medium border transition hover:brightness-95 "
+          + "whitespace-nowrap "
+          + colorClassesFor(v.state)
+        }
+        aria-label={`Abrir verificación de ${keyLabel} (${stateLabel})`}
+      >
+        <span>{keyLabel}</span>
+        <span className="opacity-70">· {stateLabel}</span>
+      </button>
+    </Tooltip>
+  );
+}
+
 function colorClassesFor(state: string | null | undefined): string {
   const color = featureVerdictColor(state);
   switch (color) {

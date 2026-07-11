@@ -62,7 +62,10 @@ export function SandboxAuditDetailPanel({
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
-      <header className="px-4 md:px-5 py-3 border-b border-divider flex-shrink-0 flex flex-wrap items-center justify-between gap-2">
+      <header className="px-4 md:px-5 py-3 border-b border-divider flex-shrink-0 space-y-2">
+        {/* Fila 1: título + stack + pipeline chip (si linkeado). En ancho
+            fijo del aside (480px) los 3 chips pueden wrap a línea nueva sin
+            problema — el título con `truncate` para casos edge. */}
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <h2 className="text-base md:text-lg font-semibold text-foreground truncate">
             {slug}
@@ -83,7 +86,9 @@ export function SandboxAuditDetailPanel({
             </Chip>
           )}
         </div>
-        <div className="flex items-center gap-1">
+        {/* Fila 2: acciones — Gestionar y Historial cross-linkean a services
+            view; X cierra el detail. */}
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             as={Link}
             to={`/sandbox?view=services&slug=${encodeURIComponent(slug)}`}
@@ -108,6 +113,7 @@ export function SandboxAuditDetailPanel({
             isIconOnly
             aria-label="Cerrar detalle"
             onPress={onClose}
+            className="ml-auto"
           >
             <X size={16} />
           </Button>

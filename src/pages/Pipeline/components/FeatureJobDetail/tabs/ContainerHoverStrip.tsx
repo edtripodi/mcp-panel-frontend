@@ -1,3 +1,4 @@
+import { stripContainerRound } from "../../../utils/parseStats";
 import { CONTAINER_SWATCHES } from "./ContainerResourcesLineChart";
 
 export interface ContainerHoverStripProps {
@@ -43,7 +44,7 @@ export function ContainerHoverStrip({
               className={`inline-block w-3 h-[2px] ${swatch}`}
               aria-hidden
             />
-            {c}
+            {stripContainerRound(c)}
           </button>
         );
       })}

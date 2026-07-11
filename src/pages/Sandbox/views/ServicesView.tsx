@@ -18,16 +18,15 @@ import {
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
-import { useMountsSse } from "../hooks/useMountsSse";
 import { CompactServiceCard } from "../components/CompactServiceCard";
 import { CreateWorktreeModal } from "../components/CreateWorktreeModal";
 import { RequestMountModal } from "../components/RequestMountModal";
-import { SandboxEmptyState } from "../components/SandboxEmptyState";
 import type { ServiceRow } from "../components/ServiceRow";
 import { ServiceDetailPanel } from "../components/ServiceDetailPanel";
 import type { ServiceDetailTab } from "../components/ServiceDetailTabs";
 import type { SandboxFilters } from "../types/filters";
 import type { SandboxModalView } from "../types/modalView";
+import { SandboxAuditView } from "./SandboxAuditView";
 
 const STALE_MS = 5 * 60 * 1000;
 
@@ -207,11 +206,9 @@ export function ServicesView() {
     staleTime: 60_000,
   });
 
-  // SSE en vivo — actualiza la cache de `getMountsBulk` sin polling. Fallback
-  // silencioso a "Refrescar" manual si falla (getters + botón siguen ok).
-  // Regla 1: hook custom autorizado por el plan #1765 (encapsula un stream
-  // side-effect que no cabe en `useQuery`).
-  useMountsSse(filteredServices.map((s) => s.slug));
+  // SSE en vivo — el stream lo abre `SandboxPage` (una conexión para todo el
+  // sandbox, cubriendo `workspace.services`). Acá solo consumimos la cache
+  // `getMountsBulk` que el hook patchea; no hace falta reabrir.
 
   const linkedFeatureJobBySlug = useMemo(() => {
     const ACTIVE_SET = new Set<string>([
@@ -322,48 +319,49 @@ export function ServicesView() {
               value={filters.serviceSearch}
               onValueChange={(v) => patchFilters({ serviceSearch: v })}
               startContent={<Search size={14} className="text-default-400" />}
-              endContent={
-                <Popover placement="bottom-end">
-                  <PopoverTrigger>
-                    <Button
-                      size="sm"
-                      isIconOnly
-                      variant="light"
-                      aria-label="Filtros avanzados"
-                    >
-                      <span className="relative inline-flex">
-                        <Filter size={16} />
-                        {activeAdvanced > 0 && (
-                          <span
-                            aria-hidden
-                            className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-primary"
-                          />
-                        )}
-                      </span>
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="p-3 min-w-[240px]">
-                    <div className="flex flex-col gap-2 w-full">
-                      <p className="text-xs uppercase text-default-500 font-semibold tracking-wide">
-                        Stack
-                      </p>
-                      <Input
-                        size="sm"
-                        variant="bordered"
-                        placeholder="ej: django, react (opcional)"
-                        value={filters.stackFilter}
-                        onValueChange={(v) => patchFilters({ stackFilter: v })}
-                        isClearable
-                        onClear={() => patchFilters({ stackFilter: "" })}
-                      />
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              }
               isClearable
               onClear={() => patchFilters({ serviceSearch: "" })}
               className="flex-1 min-w-[220px]"
             />
+            {/* Popover fuera del Input. HeroUI's Input.endContent + isClearable
+                anida el trigger dentro del clear-button (invalid DOM: button
+                dentro de button) — separarlo evita el error de nesting. */}
+            <Popover placement="bottom-end">
+              <PopoverTrigger>
+                <Button
+                  size="sm"
+                  isIconOnly
+                  variant="light"
+                  aria-label="Filtros avanzados"
+                >
+                  <span className="relative inline-flex">
+                    <Filter size={16} />
+                    {activeAdvanced > 0 && (
+                      <span
+                        aria-hidden
+                        className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-primary"
+                      />
+                    )}
+                  </span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="p-3 min-w-[240px]">
+                <div className="flex flex-col gap-2 w-full">
+                  <p className="text-xs uppercase text-default-500 font-semibold tracking-wide">
+                    Stack
+                  </p>
+                  <Input
+                    size="sm"
+                    variant="bordered"
+                    placeholder="ej: django, react (opcional)"
+                    value={filters.stackFilter}
+                    onValueChange={(v) => patchFilters({ stackFilter: v })}
+                    isClearable
+                    onClear={() => patchFilters({ stackFilter: "" })}
+                  />
+                </div>
+              </PopoverContent>
+            </Popover>
             <Checkbox
               size="sm"
               isSelected={filters.onlyLeased}
@@ -435,13 +433,13 @@ export function ServicesView() {
                 />
               </div>
             ) : (
-              <div className="hidden md:block flex-1 min-w-0 min-h-0 px-2">
-                <SandboxEmptyState
-                  rows={rows}
-                  hasFilters={anyActive}
-                  devsById={devsById}
-                  onSelectSlug={handleSelectSlug}
-                />
+              <div className="hidden md:flex flex-1 min-w-0 min-h-0 px-2">
+                {/* Empty state pasa a ser el dashboard de auditoría unificado
+                    — reemplaza al `SandboxEmptyState` original. El toggle
+                    "Services | Auditoría" fue eliminado del SandboxPage; ahora
+                    la auditoría vive acá adentro y se accede sin salir del
+                    services view. */}
+                <SandboxAuditView />
               </div>
             )}
           </div>

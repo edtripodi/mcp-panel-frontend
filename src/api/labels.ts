@@ -509,12 +509,21 @@ export function featureVerdictColor(v: FeatureVerdict | string | null | undefine
 /** Etiqueta corta por `validator_key` del executor. Permisivo: si el
  *  validator no está mapeado, cae a un title-case defensivo del slug (para
  *  no perder validators nuevos que sume el bot). */
+// Panel del feature_worker: `feat_v_{diff, conventions, e2e_feature,
+// blast_radius, security}` + `feat_global` (plan 1785). `e2e` queda
+// para retro-compat con corridas viejas; `e2e_design` cubre el panel
+// del designer. Etiquetas cortas para chips; los headings del markdown
+// usan las versiones largas de `humanizeValidatorHeadings`.
 export const FEATURE_VERDICT_KEY_LABELS: Record<string, string> = {
   diff: "Diff",
+  conventions: "Convenciones",
   e2e: "E2E",
+  e2e_feature: "E2E",
+  e2e_design: "E2E",
   security: "Seguridad",
   blast_radius: "Blast radius",
-  design_fidelity: "Diseño",
+  global: "Global",
+  design_fidelity: "Fidelidad al diseño",
   merge_conflict: "Conflicto de merge",
 };
 

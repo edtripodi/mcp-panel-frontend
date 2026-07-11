@@ -92,6 +92,10 @@ export interface PlansFiltersProps {
    *    `PlansSummaryTable` (bugs / feature_requests / …). Sirve para
    *    aislar caches de TanStack Query por sección. */
   awaitingConfig?: { kinds: PlanKind[]; cacheNamespace: string };
+  /** Layout inline (para meterlo en la misma fila que los tabs de la página).
+   *  Colapsa el grid a una fila: Input + reset + export + awaiting chips. Los
+   *  switches, rangos de fecha y demás filtros se anexan al popover avanzado. */
+  compact?: boolean;
 }
 
 /** Cantidad de filtros "avanzados" activos — para badge del popover. Los
@@ -206,11 +210,15 @@ const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican"
 
 /** Barra de filtros: ID (#1409), búsqueda por título, switches básicos +
  *  popover de avanzados. Cuando hay `id` activo, todo lo demás queda
- *  bloqueado visualmente con Tooltip explicativo. Grid 4/8/12 (regla 22). */
+ *  bloqueado visualmente con Tooltip explicativo. Grid 4/8/12 (regla 22).
+ *  En `compact=true` colapsa a una fila inline — pensado para meterlo en la
+ *  misma fila que los view-tabs de la página; los filtros que en el grid
+ *  viven fuera del popover (fechas + switches) se mudan al popover. */
 export function PlansFilters({
   filters, onPatch, onReset, showKindFilter = true,
   showXlsxExport = true,
   awaitingConfig,
+  compact = false,
 }: PlansFiltersProps) {
   const { has } = useWorkspace();
   const advancedCount = countAdvancedActive(filters, showKindFilter);
@@ -309,6 +317,112 @@ export function PlansFilters({
     onPatch({ scope_id: slug, id: "", q: "" });
   };
 
+  // Input compartido entre el grid y la fila compact. El endContent siempre
+  // trae la X para limpiar (si corresponde) y el trigger del popover avanzado —
+  // en compact ese popover suma fechas + switches (que en el grid viven fuera).
+  const searchEndContent = (
+    <div className="flex items-center gap-1">
+      {hasSearchValue && (
+        <button
+          type="button"
+          aria-label={searchMode === "slug" ? "Limpiar slug" : "Limpiar búsqueda"}
+          onClick={handleClearSearch}
+          className="text-default-400 hover:text-foreground"
+        >
+          <X size={14} />
+        </button>
+      )}
+      <AdvancedFiltersIconButton
+        filters={filters}
+        onPatch={onPatch}
+        showKindFilter={showKindFilter}
+        advancedCount={advancedCount}
+        idLocked={idLocked}
+        includeQuickFilters={compact}
+      />
+    </div>
+  );
+  const searchStartContent = (
+    <SearchModeSelector
+      value={searchMode}
+      onChange={handleChangeMode}
+      labels={SEARCH_MODE_LABELS}
+      modes={SEARCH_MODES}
+    />
+  );
+
+  const searchField = searchMode === "slug" ? (
+    <SlugSearchAutocomplete
+      value={filters.scope_id}
+      onChange={handleSelectSlug}
+      startContent={searchStartContent}
+      endContent={searchEndContent}
+      isDisabled={idLocked}
+    />
+  ) : (
+    <Input
+      size="sm"
+      variant="bordered"
+      label=""
+      startContent={searchStartContent}
+      endContent={searchEndContent}
+      value={inputText}
+      onValueChange={(v) => setInputText(
+        searchMode === "id" ? v.replace(/\D/g, "") : v,
+      )}
+      onKeyDown={handleKeyDown}
+      onBlur={handleBlur}
+      placeholder={searchMode === "id"
+        ? "ID exacto (ej. 1409) — Enter para buscar"
+        : "Buscar planes por título — Enter para aplicar"}
+      inputMode={searchMode === "id" ? "numeric" : "text"}
+      aria-label={searchMode === "id"
+        ? "Salto directo por ID de plan"
+        : "Buscar planes por título"}
+      description={compact ? undefined : (isDirty
+        ? "Enter o click afuera para aplicar la búsqueda"
+        : undefined)}
+      color={idLocked ? "primary" : isDirty ? "warning" : "default"}
+    />
+  );
+
+  if (compact) {
+    // Layout inline pensado para meterse pegado al borde derecho de una fila
+    // que tiene los view-tabs a la izquierda. Los chips "Pendientes" y las
+    // acciones (export / limpiar) vienen primero; la barra de búsqueda queda
+    // al final para que caiga en el extremo derecho. En viewports estrechos
+    // el `flex-wrap` deja que la fila se parta sin romper el layout.
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2 min-w-0">
+        {awaitingConfig && (
+          <AwaitingChipsRow
+            filters={filters}
+            onPatch={onPatch}
+            counts={awaiting.data}
+            isLoading={awaiting.isLoading}
+            idLocked={idLocked}
+            inline
+          />
+        )}
+        {showXlsxExport && canExport && <ExportXlsxButton filters={filters} />}
+        {showReset && (
+          <Button
+            size="sm"
+            variant="light"
+            color="default"
+            startContent={<X size={14} />}
+            onPress={onReset}
+          >
+            Limpiar
+          </Button>
+        )}
+        <div className="min-w-[220px] max-w-xs">
+          {searchField}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
       {/* Búsqueda combinada — selector de criterio (ID / Título) en startContent,
@@ -317,94 +431,7 @@ export function PlansFilters({
           comporta como salto directo (#1409) y bloquea el resto de los
           filtros via idLocked. */}
       <div className="col-span-4 md:col-span-4 xl:col-span-4">
-        {searchMode === "slug" ? (
-          <SlugSearchAutocomplete
-            value={filters.scope_id}
-            onChange={handleSelectSlug}
-            startContent={
-              <SearchModeSelector
-                value={searchMode}
-                onChange={handleChangeMode}
-                labels={SEARCH_MODE_LABELS}
-                modes={SEARCH_MODES}
-              />
-            }
-            endContent={
-              <div className="flex items-center gap-1">
-                {hasSearchValue && (
-                  <button
-                    type="button"
-                    aria-label="Limpiar slug"
-                    onClick={handleClearSearch}
-                    className="text-default-400 hover:text-foreground"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-                <AdvancedFiltersIconButton
-                  filters={filters}
-                  onPatch={onPatch}
-                  showKindFilter={showKindFilter}
-                  advancedCount={advancedCount}
-                  idLocked={idLocked}
-                />
-              </div>
-            }
-            isDisabled={idLocked}
-          />
-        ) : (
-          <Input
-            size="sm"
-            variant="bordered"
-            label=""
-            startContent={
-              <SearchModeSelector
-                value={searchMode}
-                onChange={handleChangeMode}
-                labels={SEARCH_MODE_LABELS}
-                modes={SEARCH_MODES}
-              />
-            }
-            endContent={
-              <div className="flex items-center gap-1">
-                {hasSearchValue && (
-                  <button
-                    type="button"
-                    aria-label="Limpiar búsqueda"
-                    onClick={handleClearSearch}
-                    className="text-default-400 hover:text-foreground"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-                <AdvancedFiltersIconButton
-                  filters={filters}
-                  onPatch={onPatch}
-                  showKindFilter={showKindFilter}
-                  advancedCount={advancedCount}
-                  idLocked={idLocked}
-                />
-              </div>
-            }
-            value={inputText}
-            onValueChange={(v) => setInputText(
-              searchMode === "id" ? v.replace(/\D/g, "") : v,
-            )}
-            onKeyDown={handleKeyDown}
-            onBlur={handleBlur}
-            placeholder={searchMode === "id"
-              ? "ID exacto (ej. 1409) — Enter para buscar"
-              : "Buscar planes por título — Enter para aplicar"}
-            inputMode={searchMode === "id" ? "numeric" : "text"}
-            aria-label={searchMode === "id"
-              ? "Salto directo por ID de plan"
-              : "Buscar planes por título"}
-            description={isDirty
-              ? "Enter o click afuera para aplicar la búsqueda"
-              : undefined}
-            color={idLocked ? "primary" : isDirty ? "warning" : "default"}
-          />
-        )}
+        {searchField}
       </div>
 
       {/* Switches — basic. El "Mine only" se oculta en mis-urgentes/mis-vencidos
@@ -514,13 +541,17 @@ export function PlansFilters({
 // ---- Chips-toggle server-side "Pendientes" --------------------------
 
 function AwaitingChipsRow({
-  filters, onPatch, counts, isLoading, idLocked,
+  filters, onPatch, counts, isLoading, idLocked, inline = false,
 }: {
   filters: PlansFilters;
   onPatch: (patch: Partial<PlansFilters>) => void;
   counts: AwaitingCounts | undefined;
   isLoading: boolean;
   idLocked: boolean;
+  /** `true` cuando la fila viene de la variante `compact` de PlansFilters:
+   *  sacamos el `col-span-*` (no vivimos en grid), el border-top y el
+   *  padding vertical — la tira queda como un chunk más de la fila inline. */
+  inline?: boolean;
 }) {
   const total = counts?.total ?? 0;
   const hasFilterActive = filters.awaiting_human || filters.pending_action !== "";
@@ -548,13 +579,19 @@ function AwaitingChipsRow({
   return (
     <div
       className={
-        "col-span-4 md:col-span-8 xl:col-span-12 flex flex-wrap items-center "
-        + "gap-2 pt-2 mt-1 border-t border-divider"
+        inline
+          ? "flex flex-wrap items-center gap-2"
+          : (
+            "col-span-4 md:col-span-8 xl:col-span-12 flex flex-wrap items-center "
+            + "gap-2 pt-2 mt-1 border-t border-divider"
+          )
       }
     >
-      <span className="text-[10px] uppercase tracking-wide text-default-500 font-semibold">
-        Pendientes
-      </span>
+      {!inline && (
+        <span className="text-[10px] uppercase tracking-wide text-default-500 font-semibold">
+          Pendientes
+        </span>
+      )}
       {isLoading && !counts ? (
         <span className="text-xs text-default-400">Contando…</span>
       ) : (
@@ -616,12 +653,16 @@ function AwaitingChipsRow({
 
 function AdvancedFiltersIconButton({
   filters, onPatch, showKindFilter, advancedCount, idLocked,
+  includeQuickFilters = false,
 }: {
   filters: PlansFilters;
   onPatch: (patch: Partial<PlansFilters>) => void;
   showKindFilter: boolean;
   advancedCount: number;
   idLocked: boolean;
+  /** En modo compact, mete fechas + switches al tope del popover — en el
+   *  grid esos filtros viven fuera del popover y esto queda en false. */
+  includeQuickFilters?: boolean;
 }) {
   const hasActive = advancedCount > 0;
   const tooltipContent = idLocked
@@ -671,6 +712,7 @@ function AdvancedFiltersIconButton({
             filters={filters}
             onPatch={onPatch}
             showKindFilter={showKindFilter}
+            includeQuickFilters={includeQuickFilters}
           />
         </div>
       </PopoverContent>
@@ -769,13 +811,69 @@ function AdvancedFiltersPanel({
   filters,
   onPatch,
   showKindFilter,
+  includeQuickFilters = false,
 }: {
   filters: PlansFilters;
   onPatch: (patch: Partial<PlansFilters>) => void;
   showKindFilter: boolean;
+  /** Cuando la barra corre en `compact`, los filtros que en el grid viven
+   *  fuera del popover (rangos de fecha + switches) se mudan acá al tope. */
+  includeQuickFilters?: boolean;
 }) {
+  const idLocked = filters.id !== "";
   return (
     <div className="space-y-3 w-full">
+      {includeQuickFilters && (
+        <div className="space-y-3 pb-3 border-b border-divider">
+          <div className="grid grid-cols-2 gap-2">
+            <SelectorRangoFechas
+              label="Creado"
+              desde={isoToYmd(filters.created_since)}
+              hasta={isoToYmd(filters.created_until)}
+              onChange={(desde, hasta) =>
+                onPatch({
+                  created_since: ymdToIsoSince(desde),
+                  created_until: ymdToIsoUntil(hasta),
+                })}
+              onReset={() =>
+                onPatch({ created_since: "", created_until: "" })}
+            />
+            <SelectorRangoFechas
+              label="Deadline"
+              desde={isoToYmd(filters.deadline_since)}
+              hasta={isoToYmd(filters.deadline_until)}
+              onChange={(desde, hasta) =>
+                onPatch({
+                  deadline_since: ymdToIsoSince(desde),
+                  deadline_until: ymdToIsoUntil(hasta),
+                })}
+              onReset={() =>
+                onPatch({ deadline_since: "", deadline_until: "" })}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            {filters.view !== "mine_urgent" && filters.view !== "mine_overdue" && (
+              <Switch
+                size="sm"
+                isSelected={filters.mine_only}
+                onValueChange={(v) => onPatch({ mine_only: v })}
+                isDisabled={idLocked}
+              >
+                <span className="text-xs">Mine only</span>
+              </Switch>
+            )}
+            <Switch
+              size="sm"
+              isSelected={filters.only_top_level}
+              onValueChange={(v) => onPatch({ only_top_level: v })}
+              isDisabled={idLocked}
+            >
+              <span className="text-xs">Top-level only</span>
+            </Switch>
+          </div>
+        </div>
+      )}
+
       <p className="text-xs font-semibold text-default-500 uppercase">
         Filtros avanzados
       </p>

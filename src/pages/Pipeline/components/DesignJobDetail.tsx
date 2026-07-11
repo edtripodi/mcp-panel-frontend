@@ -18,6 +18,7 @@ import {
   buildDesignAnswerContext,
   buildDesignAnswerPrefill,
 } from "../utils/answerPrefill";
+import { humanizeValidatorHeadings } from "../utils/humanizeValidatorHeadings";
 import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
 import { JobPlanSummary } from "./JobPlanSummary";
 import { PlanChip } from "./PlanChip";
@@ -166,7 +167,10 @@ export function DesignJobDetail({
                 <p className="text-xs font-semibold text-warning-700 uppercase">
                   Preguntas del designer
                 </p>
-                <MarkdownView source={job.questions_md} enhanceCode />
+                <MarkdownView
+                  source={humanizeValidatorHeadings(job.questions_md)}
+                  enhanceCode
+                />
               </section>
             )}
             {job.design_md?.trim() ? (
@@ -174,7 +178,10 @@ export function DesignJobDetail({
                 <p className="text-xs font-semibold text-default-500 uppercase">
                   Diseño propuesto
                 </p>
-                <MarkdownView source={job.design_md} enhanceCode />
+                <MarkdownView
+                  source={humanizeValidatorHeadings(job.design_md)}
+                  enhanceCode
+                />
               </section>
             ) : !job.questions_md?.trim() && (
               <p className="text-sm text-default-400 italic">

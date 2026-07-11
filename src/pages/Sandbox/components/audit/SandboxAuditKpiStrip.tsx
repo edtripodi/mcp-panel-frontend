@@ -21,7 +21,12 @@ export function SandboxAuditKpiStrip({
   metrics, isFetching,
 }: SandboxAuditKpiStripProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      className="flex items-center gap-2 overflow-x-auto"
+      // Sin flex-wrap: los chips se mantienen en una sola línea y se comprimen
+      // hacia la izquierda cuando el aside del detalle achica el ancho.
+      // Horizontal scroll cuando no caben todos.
+    >
       <Tooltip content="Total de sandboxes visibles (post-ACL + filtros).">
         <Chip
           size="sm"
