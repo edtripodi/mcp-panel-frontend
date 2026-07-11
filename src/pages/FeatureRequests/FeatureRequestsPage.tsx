@@ -109,15 +109,31 @@ export function FeatureRequestsPage() {
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
 
+  // Preserva `tab` y `ui` de la URL: `filtersToUrl` arma un URLSearchParams
+  // limpio y sin este merge un Enter en la barra de búsqueda dentro de la tab
+  // Pipeline cae al listado (tab default). Mismo caso para el ViewMode.
+  const preserveNonFilterParams = (prev: URLSearchParams, next: URLSearchParams) => {
+    const tab = prev.get("tab");
+    const ui = prev.get("ui");
+    if (tab) next.set("tab", tab);
+    if (ui) next.set("ui", ui);
+    return next;
+  };
+
   const handlePatchFilters = useCallback((patch: Partial<Filters>) => {
     setSp(
-      (prev) => filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+      (prev) => preserveNonFilterParams(
+        prev, filtersToUrl({ ...filtersFromUrl(prev), ...patch }),
+      ),
       { replace: true },
     );
   }, [setSp]);
 
   const handleResetFilters = useCallback(() => {
-    setSp(filtersToUrl(EMPTY_FILTERS), { replace: true });
+    setSp(
+      (prev) => preserveNonFilterParams(prev, filtersToUrl(EMPTY_FILTERS)),
+      { replace: true },
+    );
   }, [setSp]);
 
   const { counts: tabCounts } = usePlansTabCounters(
@@ -254,6 +270,7 @@ export function FeatureRequestsPage() {
               variant="management"
               useUrlState={false}
               hideActivityTab
+              focusPlanId={filters.id ? Number(filters.id) : null}
               filtersSlot={
                 <PlansFilters
                   filters={filters}

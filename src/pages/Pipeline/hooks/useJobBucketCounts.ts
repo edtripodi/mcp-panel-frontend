@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { mcp } from "../../../api/managementClient";
 import type {
-  DesignJobsListResponse, FeatureJobsListResponse,
-  TriageJobsListResponse,
+  DesignJob, DesignJobsListResponse,
+  FeatureJob, FeatureJobsListResponse,
+  TriageJob, TriageJobsListResponse,
 } from "../../../api/types";
 import {
   JOB_BUCKET_ORDER, bucketForStatus, type JobBucket,
@@ -28,6 +29,15 @@ export interface JobBucketCounts {
    *  de un mismo bucket (ej. "Esperando respuesta: 19" → 5 triage, 8 diseño,
    *  6 feature). */
   countsByStage: Record<PipelineStage, Record<JobBucket, number>>;
+  /** Listas crudas por etapa (mismas 3 queries que alimentan los counts).
+   *  Sirven para búsquedas client-side por `plan_id` (jump-to-job desde la
+   *  barra de búsqueda) sin disparar queries duplicadas — el cache es
+   *  compartido por queryKey. */
+  jobsByStage: {
+    triage: TriageJob[];
+    design: DesignJob[];
+    feature: FeatureJob[];
+  };
   isLoading: boolean;
   /** Approximate: si al menos una de las 3 queries alcanzó el `LIMIT` cap,
    *  los counts pueden estar sub-contados. Se surface para poder mostrar
@@ -121,6 +131,11 @@ export function useJobBucketCounts(): JobBucketCounts {
     return {
       counts,
       countsByStage,
+      jobsByStage: {
+        triage: triageItems,
+        design: designItems,
+        feature: featureItems,
+      },
       isLoading: triage.isLoading || design.isLoading || feature.isLoading,
       approx,
     };

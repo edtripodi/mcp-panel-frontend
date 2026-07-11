@@ -74,6 +74,13 @@ export interface PipelineViewProps {
    *  Pensado para meter una barra de filtros (`PlansFilters compact`) al
    *  costado de los buckets sin duplicar el chrome del wrapper. */
   filtersSlot?: ReactNode;
+  /** Jump-to-job por `plan_id`. Cuando cambia a un id válido, escaneamos
+   *  las 3 listas (`useJobBucketCounts` con `limit=200`) buscando un job
+   *  con ese `plan_id`; si hay match, cambiamos al sub-tab correspondiente
+   *  y auto-seleccionamos. Preferimos la etapa MÁS avanzada (feature >
+   *  design > triage) porque ahí vive el gate humano vigente. Sin match:
+   *  banner inline "no encontrado". */
+  focusPlanId?: number | null;
 }
 
 /** Master-detail del pipeline (Triage → Diseño → Feature + Actividad).
@@ -89,6 +96,7 @@ export function PipelineView({
   useUrlState = true,
   hideActivityTab = false,
   filtersSlot,
+  focusPlanId = null,
 }: PipelineViewProps = {}) {
   const qc = useQueryClient();
   const [sp, setSp] = useSearchParams();
@@ -187,6 +195,8 @@ export function PipelineView({
   const {
     counts: bucketCounts,
     countsByStage: bucketCountsByStage,
+    jobsByStage,
+    isLoading: bucketCountsLoading,
     approx: bucketCountsApprox,
   } = useJobBucketCounts();
 
@@ -198,6 +208,55 @@ export function PipelineView({
     design: bucketCountsByStage.design[bucket],
     feature: bucketCountsByStage.feature[bucket],
   }), [bucketCountsByStage, bucket]);
+
+  // Jump-to-job por `plan_id`. La barra de búsqueda de Planes empuja el id
+  // como prop; escaneamos las 3 listas y saltamos al match. `lastResolvedFocus`
+  // corta el loop del efecto: una vez resuelto para un id, no volvemos a
+  // patchear estado aunque cambien los arrays (staleTime del hook los
+  // refetchea periódicamente).
+  const [lastResolvedFocus, setLastResolvedFocus] = useState<number | null>(null);
+  const [focusNotFound, setFocusNotFound] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (focusPlanId == null) {
+      setLastResolvedFocus(null);
+      setFocusNotFound(null);
+      return;
+    }
+    if (focusPlanId === lastResolvedFocus) return;
+    if (bucketCountsLoading) return;
+
+    // Preferimos la etapa más avanzada: ahí vive el gate humano activo del
+    // plan (si tiene feature_job, ése es el que importa; si sólo tiene design,
+    // ése; si sólo triage, ése).
+    const featureMatch = jobsByStage.feature.find((j) => j.plan_id === focusPlanId);
+    if (featureMatch) {
+      patchState({ tab: "feature", selectedJobId: featureMatch.id });
+      setSelection({ kind: "feature", job: featureMatch });
+      setLastResolvedFocus(focusPlanId);
+      setFocusNotFound(null);
+      return;
+    }
+    const designMatch = jobsByStage.design.find((j) => j.plan_id === focusPlanId);
+    if (designMatch) {
+      patchState({ tab: "design", selectedJobId: designMatch.id });
+      setSelection({ kind: "design", job: designMatch });
+      setLastResolvedFocus(focusPlanId);
+      setFocusNotFound(null);
+      return;
+    }
+    const triageMatch = jobsByStage.triage.find((j) => j.plan_id === focusPlanId);
+    if (triageMatch) {
+      patchState({ tab: "triage", selectedJobId: triageMatch.id });
+      setSelection({ kind: "triage", job: triageMatch });
+      setLastResolvedFocus(focusPlanId);
+      setFocusNotFound(null);
+      return;
+    }
+    setFocusNotFound(focusPlanId);
+    setLastResolvedFocus(focusPlanId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusPlanId, bucketCountsLoading, jobsByStage]);
 
   const isActivity = dash.tab === "activity";
   const showActivityTab = !hideActivityTab;
@@ -216,6 +275,22 @@ export function PipelineView({
           página (Bugs/FRs) el contenedor YA es Card+CardBody y anidar rompe
           la propagación de altura al detail. En /sandbox el SandboxPage
           agrega el Card afuera. */}
+      {!isActivity && focusNotFound != null && (
+        <div
+          role="status"
+          className={
+            "flex items-start gap-2 rounded-md px-3 py-2 text-xs "
+            + "bg-warning-50 border border-warning-200 text-warning-700"
+          }
+        >
+          <span className="font-semibold">Plan #{focusNotFound}:</span>
+          <span>
+            no encontramos un job asociado en las últimas 200 corridas de
+            triage / diseño / feature. Puede ser un plan sin pipeline auto-fix
+            o una corrida vieja fuera del cap.
+          </span>
+        </div>
+      )}
       {!isActivity && (
           <div className="flex flex-col gap-2">
             <JobFiltersBar

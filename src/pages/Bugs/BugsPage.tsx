@@ -140,6 +140,7 @@ export function BugsPage() {
                 variant="management"
                 useUrlState={false}
                 hideActivityTab
+                focusPlanId={filters.id ? Number(filters.id) : null}
                 filtersSlot={
                   <PlansFilters
                     filters={filters}
