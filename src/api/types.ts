@@ -351,6 +351,12 @@ export interface PlanLite {
    *  pipeline abierto. Aditivo: backends viejos no lo devuelven y el FE
    *  degrada limpio (celda "—"). */
   pipeline?: PlanPipelineState | null;
+  /** Resumen textual del body_md, truncado server-side a ≤200 chars con
+   *  markdown trivial limpiado (mismo criterio que `formatNoteBodyPreview`).
+   *  Consumido por la vista cards de los listados de plans/bugs/FR/directives.
+   *  Aditivo (FR MCP #1888): backends viejos no lo devuelven y las cards
+   *  ocultan la fila del preview. Null cuando el body_md está vacío. */
+  body_preview?: string | null;
 }
 
 /** Shape full — devuelto por `GET /api/management/plans/{id}`.
@@ -793,8 +799,10 @@ export type FeatureJobStatus =
 export type FeatureVerdict = "pass" | "fail" | "review" | string;
 
 /** Entrada del array `verdicts` del feature_job: un veredicto por
- *  validator ejecutado en una ronda. Los `validator_key` esperados incluyen
- *  `blast_radius`, `e2e`, `security`, `diff`, entre otros. */
+ *  validator ejecutado en una ronda. Los `validator_key` del panel
+ *  feature son `diff`, `conventions`, `e2e_feature`, `blast_radius` y
+ *  `security` (plan 1785). El designer emite `design_fidelity` /
+ *  `e2e_design`. `e2e` (sin sufijo) queda de corridas viejas. */
 export interface FeatureVerdictEntry {
   round: number;
   validator_key: string;

@@ -7,7 +7,27 @@ export function formatNoteBodyPreview(body_md: string, maxChars = 120): string {
     .split("\n")
     .map((l) => l.trim())
     .find((l) => l.length > 0) ?? "";
-  const cleaned = firstLine
+  return cleanAndTruncate(firstLine, maxChars);
+}
+
+/** Concatena la línea 2+ del body (todo lo que sigue a la primera línea no
+ *  vacía) para la fila secundaria de la card compacta. Devuelve "" si el body
+ *  es de una sola línea. */
+export function formatNoteBodyRest(body_md: string, maxChars = 160): string {
+  if (!body_md) return "";
+  const lines = body_md.split("\n").map((l) => l.trim());
+  const firstIdx = lines.findIndex((l) => l.length > 0);
+  if (firstIdx < 0) return "";
+  const rest = lines
+    .slice(firstIdx + 1)
+    .filter((l) => l.length > 0)
+    .join(" ");
+  if (!rest) return "";
+  return cleanAndTruncate(rest, maxChars);
+}
+
+function cleanAndTruncate(raw: string, maxChars: number): string {
+  const cleaned = raw
     .replace(/^#+\s*/, "")       // headings
     .replace(/`+/g, "")           // backticks
     .replace(/^\*+\s*/, "")       // bullet

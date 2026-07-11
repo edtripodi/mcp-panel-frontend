@@ -4,6 +4,11 @@ import { Lightbulb } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { PlanKind } from "../../api/types";
+import {
+  ViewModeSwitch, parseViewMode, readStoredViewMode, writeStoredViewMode,
+  type ViewMode,
+} from "../../components/ViewModeSwitch";
+import { PlansCards } from "../Plans/components/PlansCards";
 import { PlansFilters } from "../Plans/components/PlansFilters";
 import { PlansModal } from "../Plans/components/PlansModal";
 import { PlansTable } from "../Plans/components/PlansTable";
@@ -18,6 +23,9 @@ import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
 import { PlansSummaryTable } from "../Plans/components/PlansSummaryTable";
+import {
+  activePipelineCount, useJobBucketCounts,
+} from "../Pipeline/hooks/useJobBucketCounts";
 import { PipelineView } from "../Sandbox/views/PipelineView";
 import {
   FeatureRequestsTabsNav, type FeatureRequestsTab,
@@ -47,6 +55,9 @@ function groupByFromUrl(sp: URLSearchParams): GroupByMode {
  *  /plans y /bugs para que cada sección recuerde su tab pinneada. */
 const PIN_SECTION = "feature-requests";
 
+/** Section para persistir el ViewMode (table|cards) en localStorage. */
+const VIEW_MODE_SECTION = "feature-requests";
+
 const VALID_TABS = new Set<FeatureRequestsTab>(["list", "pipeline"]);
 
 function parseTab(raw: string | null): FeatureRequestsTab {
@@ -67,6 +78,17 @@ interface PageState {
 export function FeatureRequestsPage() {
   const [sp, setSp] = useSearchParams();
   const filters = useMemo<Filters>(() => filtersFromUrl(sp), [sp]);
+  const viewMode = useMemo(() => parseViewMode(sp.get("ui")), [sp]);
+
+  const handleSetViewMode = useCallback((next: ViewMode) => {
+    writeStoredViewMode(VIEW_MODE_SECTION, next);
+    setSp((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === "table") params.delete("ui");
+      else params.set("ui", next);
+      return params;
+    }, { replace: true });
+  }, [setSp]);
 
   const [pinnedView, setPinnedView] = useState<PlansView | null>(
     () => readPinnedView(PIN_SECTION),
@@ -85,6 +107,18 @@ export function FeatureRequestsPage() {
       setSp(filtersToUrl({ ...filtersFromUrl(sp), view: pinned }), {
         replace: true,
       });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Seed inicial del ViewMode desde localStorage: mismo patrón que pinnedView.
+  useEffect(() => {
+    if (sp.has("ui")) return;
+    const stored = readStoredViewMode(VIEW_MODE_SECTION);
+    if (stored && stored !== "table") {
+      const params = new URLSearchParams(sp);
+      params.set("ui", stored);
+      setSp(params, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -141,6 +175,19 @@ export function FeatureRequestsPage() {
     setSp(nextSp, { replace: true });
   }, [sp, setSp]);
 
+  // Counters de las 2 tabs. `list` = FRs activos (open, no finalizados).
+  // `pipeline` = pipeline jobs cross-etapa no terminales (bucket "en curso" +
+  // "esperando respuesta" + "necesita humano"). Client-side hasta que cierre
+  // FR #1876 (aggregate BE).
+  const { counts: listCounters } = usePlansTabCounters(
+    EMPTY_FILTERS, FEATURE_REQUEST_ONLY, "feature-requests-tabs",
+  );
+  const { counts: bucketCounts } = useJobBucketCounts();
+  const pageTabCounts = {
+    list: listCounters.active,
+    pipeline: activePipelineCount(bucketCounts),
+  };
+
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
@@ -174,7 +221,11 @@ export function FeatureRequestsPage() {
       <Card shadow="sm" className="flex-1 min-h-0">
         <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
           <div className="flex-shrink-0">
-            <FeatureRequestsTabsNav value={tab} onChange={handleChangeTab} />
+            <FeatureRequestsTabsNav
+              value={tab}
+              onChange={handleChangeTab}
+              counts={pageTabCounts}
+            />
           </div>
 
           {tab === "list" && (
@@ -198,7 +249,7 @@ export function FeatureRequestsPage() {
                   cacheNamespace="feature_requests"
                 />
               </div>
-              <div className="flex-shrink-0">
+              <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
                 <PlansViewTabs
                   value={filters.view}
                   onChange={(v) => handlePatchFilters({ view: v })}
@@ -206,27 +257,43 @@ export function FeatureRequestsPage() {
                   onTogglePin={handleTogglePin}
                   counts={tabCounts}
                 />
+                <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
               </div>
-              <div className="flex justify-end flex-shrink-0">
-                <GroupBySelector
-                  value={groupBy}
-                  onChange={handleChangeGroupBy}
-                />
-              </div>
+              {viewMode === "table" && (
+                <div className="flex justify-end flex-shrink-0">
+                  <GroupBySelector
+                    value={groupBy}
+                    onChange={handleChangeGroupBy}
+                  />
+                </div>
+              )}
               <div className="flex-1 min-h-0">
-                <PlansTable
-                  filters={filters}
-                  kindsOverride={FEATURE_REQUEST_ONLY}
-                  onSelectPlan={(id) =>
-                    setKey("modalView", { kind: "detail", planId: id })}
-                  onOpenFlow={(id) =>
-                    setKey("modalView", {
-                      kind: "detail", planId: id, initialTab: "featureflow",
-                    })}
-                  tableId="feature-requests-table"
-                  columnDefaultOverrides={{ created_at: true, pipeline: true }}
-                  groupBy={groupBy === "none" ? undefined : groupBy}
-                />
+                {viewMode === "table" ? (
+                  <PlansTable
+                    filters={filters}
+                    kindsOverride={FEATURE_REQUEST_ONLY}
+                    onSelectPlan={(id) =>
+                      setKey("modalView", { kind: "detail", planId: id })}
+                    onOpenFlow={(id) =>
+                      setKey("modalView", {
+                        kind: "detail", planId: id, initialTab: "featureflow",
+                      })}
+                    tableId="feature-requests-table"
+                    columnDefaultOverrides={{ created_at: true, pipeline: true }}
+                    groupBy={groupBy === "none" ? undefined : groupBy}
+                  />
+                ) : (
+                  <PlansCards
+                    filters={filters}
+                    kindsOverride={FEATURE_REQUEST_ONLY}
+                    onSelectPlan={(id) =>
+                      setKey("modalView", { kind: "detail", planId: id })}
+                    onOpenFlow={(id) =>
+                      setKey("modalView", {
+                        kind: "detail", planId: id, initialTab: "featureflow",
+                      })}
+                  />
+                )}
               </div>
             </>
           )}

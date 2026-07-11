@@ -25,7 +25,7 @@ import { formatNoteBodyPreview } from "../utils/formatNoteBody";
 import { PRIORITY_COLOR } from "../utils/noteChipColors";
 import { filtersToServerParams } from "../utils/serializeFilters";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 25;
 
 const HIDE_ON_SM = "hidden md:table-cell";
 const HIDE_ON_MD = "hidden lg:table-cell";
@@ -132,9 +132,12 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
     }
   };
 
+  // Layout 3-filas: counter+columns menu fijo arriba, tabla scrolleable en
+  // el medio, paginador anclado al pie (mismo patrón que PlansTable /
+  // PlansCards / NotesCards).
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+    <div className="flex flex-col h-full gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
         <p className="text-xs text-default-500">
           {total} nota{total === 1 ? "" : "s"}
           {totalPages > 1 && <> · pág. {page} de {totalPages}</>}
@@ -145,7 +148,7 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
           onChange={handleColumnVisibilityChange}
         />
       </div>
-      <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 overflow-auto">
         <Table
           aria-label="Notas"
           removeWrapper
@@ -179,12 +182,14 @@ export function NotesTable({ filters, onSelectNote }: NotesTableProps) {
           </TableBody>
         </Table>
       </div>
-      <Pagination
-        page={page}
-        totalPages={totalPages}
-        onPageChange={setPage}
-        isFetching={isFetching}
-      />
+      <div className="flex-shrink-0">
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          isFetching={isFetching}
+        />
+      </div>
     </div>
   );
 }

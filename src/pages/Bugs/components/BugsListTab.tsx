@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { PlanKind } from "../../../api/types";
+import {
+  ViewModeSwitch, parseViewMode, readStoredViewMode, writeStoredViewMode,
+  type ViewMode,
+} from "../../../components/ViewModeSwitch";
+import { PlansCards } from "../../Plans/components/PlansCards";
 import { PlansFilters } from "../../Plans/components/PlansFilters";
 import { PlansSummaryTable } from "../../Plans/components/PlansSummaryTable";
 import { PlansTable } from "../../Plans/components/PlansTable";
@@ -20,6 +25,9 @@ const BUG_ONLY: PlanKind[] = ["bug"];
  *  Independiente del de /plans. */
 const PIN_SECTION = "bugs";
 
+/** Section para persistir el ViewMode (table|cards) en localStorage. */
+const VIEW_MODE_SECTION = "bugs";
+
 export interface BugsListTabProps {
   onSelectBug: (planId: number) => void;
   /** Atajo del Chip de la columna Pipeline: abre el detalle pre-abierto en
@@ -34,6 +42,17 @@ export interface BugsListTabProps {
 export function BugsListTab({ onSelectBug, onOpenBugFlow }: BugsListTabProps) {
   const [sp, setSp] = useSearchParams();
   const filters = useMemo<Filters>(() => filtersFromUrl(sp), [sp]);
+  const viewMode = useMemo(() => parseViewMode(sp.get("ui")), [sp]);
+
+  const handleSetViewMode = useCallback((next: ViewMode) => {
+    writeStoredViewMode(VIEW_MODE_SECTION, next);
+    setSp((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === "table") params.delete("ui");
+      else params.set("ui", next);
+      return params;
+    }, { replace: true });
+  }, [setSp]);
 
   const [pinnedView, setPinnedView] = useState<PlansView | null>(
     () => readPinnedView(PIN_SECTION),
@@ -52,6 +71,18 @@ export function BugsListTab({ onSelectBug, onOpenBugFlow }: BugsListTabProps) {
       setSp(filtersToUrl({ ...filtersFromUrl(sp), view: pinned }), {
         replace: true,
       });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Seed inicial del ViewMode desde localStorage: mismo patrón que pinnedView.
+  useEffect(() => {
+    if (sp.has("ui")) return;
+    const stored = readStoredViewMode(VIEW_MODE_SECTION);
+    if (stored && stored !== "table") {
+      const params = new URLSearchParams(sp);
+      params.set("ui", stored);
+      setSp(params, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -88,7 +119,7 @@ export function BugsListTab({ onSelectBug, onOpenBugFlow }: BugsListTabProps) {
           cacheNamespace="bugs"
         />
       </div>
-      <div className="flex-shrink-0">
+      <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
         <PlansViewTabs
           value={filters.view}
           onChange={(v) => handlePatchFilters({ view: v })}
@@ -96,18 +127,28 @@ export function BugsListTab({ onSelectBug, onOpenBugFlow }: BugsListTabProps) {
           onTogglePin={handleTogglePin}
           counts={tabCounts}
         />
+        <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
       </div>
       <div className="flex-1 min-h-0">
-        <PlansTable
-          filters={filters}
-          kindsOverride={BUG_ONLY}
-          onSelectPlan={onSelectBug}
-          onOpenFlow={onOpenBugFlow}
-          tableId="bugs-table"
-          columnDefaultOverrides={{
-            created_at: true, closed_at: true, pipeline: true,
-          }}
-        />
+        {viewMode === "table" ? (
+          <PlansTable
+            filters={filters}
+            kindsOverride={BUG_ONLY}
+            onSelectPlan={onSelectBug}
+            onOpenFlow={onOpenBugFlow}
+            tableId="bugs-table"
+            columnDefaultOverrides={{
+              created_at: true, closed_at: true, pipeline: true,
+            }}
+          />
+        ) : (
+          <PlansCards
+            filters={filters}
+            kindsOverride={BUG_ONLY}
+            onSelectPlan={onSelectBug}
+            onOpenFlow={onOpenBugFlow}
+          />
+        )}
       </div>
     </div>
   );

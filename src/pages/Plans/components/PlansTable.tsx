@@ -23,18 +23,14 @@ import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
   type TableColumnVisibility,
 } from "../../../lib/tableColumns";
+import { usePlansList } from "../hooks/usePlansList";
 import { FINALIZED_STATUSES, type PlansFilters } from "../types/filters";
 import { assigneeLabel } from "../utils/assigneeLabel";
 import { formatDateTime } from "../utils/formatDateTime";
 import { formatDeadline } from "../utils/formatDeadline";
 import {
-  MINE_LIMIT, annotateOverdue, filterOverdueMine, filterUrgent,
-} from "../utils/mineFilters";
-import { normalizePlansResponse } from "../utils/normalizePlansResponse";
-import {
   KIND_COLOR, PRIORITY_COLOR, statusChipProps,
 } from "../utils/planChipColors";
-import { filtersToServerParams } from "../utils/serializeFilters";
 import { PLANS_TABLE_CLASS_NAMES } from "../utils/tableClassNames";
 
 // Responsive: en pantallas estrechas escondemos columnas secundarias.
@@ -42,7 +38,6 @@ import { PLANS_TABLE_CLASS_NAMES } from "../utils/tableClassNames";
 // no necesita tratamiento aparte.
 const HIDE_ON_SM = "hidden md:table-cell";
 const HIDE_ON_MD = "hidden lg:table-cell";
-const PAGE_SIZE = 25;
 
 /** Sentinel keys de los buckets "sin valor" en grouping. Se pintan al final,
  *  con label contextual (CLAUDE.md regla 14). */
@@ -282,90 +277,23 @@ export function PlansTable({
   };
 
   const isCol = (k: PlansTableColumnKey) => columnVisibility[k] !== false;
-  const isMineUrgent = filters.view === "mine_urgent";
-  const isMineOverdue = filters.view === "mine_overdue";
-  const isMine = isMineUrgent || isMineOverdue;
 
   // mine_* usa un subset acotado con criterio propio (deadline+priority) y
   // groupBy no aporta ahí — lo ignoramos internamente para no acoplar la
   // decisión al consumidor.
-  const effectiveGroupBy: PlansTableGroupBy | undefined = isMine
-    ? undefined : groupBy;
-  // Cuando se agrupa, subimos page_size al cap útil (100) para que los grupos
-  // no queden fragmentados por paginación. 200 es el cap del BE pero 100
-  // equilibra payload sin sacrificar cobertura.
-  const effectivePageSize = effectiveGroupBy ? 100 : PAGE_SIZE;
+  const effectiveGroupBy: PlansTableGroupBy | undefined =
+    filters.view === "mine_urgent" || filters.view === "mine_overdue"
+      ? undefined : groupBy;
 
-  // Paginación offset-based (sprint-39 / BE migrado). Solo aplica al branch
-  // REST (active/finalized/all). Los views mis-* piden un set único de
-  // MINE_LIMIT items y filtran/ordenan client-side, sin pasar por page.
-  const [page, setPage] = useState<number>(1);
-
-  // Hash del scope efectivo del query (filtros + override + groupBy) como
-  // queryKey discriminator. Cambios resetean a la página 1.
-  const overrideKey = kindsOverride ? kindsOverride.join(",") : "none";
-  const groupKey = effectiveGroupBy ?? "flat";
-  const filterKey = useMemo(
-    () => `${JSON.stringify(filters)}|kinds:${overrideKey}|group:${groupKey}`,
-    [filters, overrideKey, groupKey],
-  );
-
-  useEffect(() => {
-    setPage(1);
-  }, [filterKey]);
-
-  // Tie-breaker estable cuando dos plans comparten created_at exacto (poco
-  // probable en prod, pero ocurre en seeds/tests). id mayor = creado más
-  // tarde (auto-increment).
-  const createdAtDescCmp = (a: PlanLite, b: PlanLite): number => {
-    const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-    if (ta !== tb) return tb - ta;
-    return b.id - a.id;
-  };
-
-  // Branch del data source según view:
-  //  - active / finalized / all → REST GET /plans (con filtros, offset pagination).
-  //  - mine_urgent / mine_overdue → mismo REST GET /plans?mine_only=true.
-  //    Filtro y sort client-side (ver `filterUrgent` / `filterOverdueMine`).
-  const restQuery = useQuery({
-    queryKey: ["getListarPlans", filterKey, page],
-    queryFn: async () => {
-      const params = filtersToServerParams(filters, {
-        page,
-        page_size: effectivePageSize,
-        kindsOverride,
-      });
-      const raw = (await mcp.get("/api/management/plans", { params })).data;
-      return normalizePlansResponse(raw);
-    },
-    enabled: !isMine,
-  });
-
-  // mine_*: una sola fetch con `mine_only=true` y page_size=MINE_LIMIT
-  // (200, cap del BE). El BE resuelve al caller desde el JWT. Sobre el
-  // resultado anotamos `overdue`; el filtrado al subset urgente/vencido
-  // lo hacemos en el `filtered` useMemo según view.
-  const mineQuery = useQuery({
-    queryKey: [
-      "getMisPlans",
-      filters.status || "any",
-      overrideKey !== "none" ? overrideKey : (filters.kinds.join(",") || "any"),
-    ],
-    queryFn: async () => {
-      const params = filtersToServerParams(
-        { ...filters, mine_only: true },
-        { page: 1, page_size: MINE_LIMIT, kindsOverride },
-      );
-      const raw = (await mcp.get("/api/management/plans", { params })).data;
-      return annotateOverdue(normalizePlansResponse(raw).items);
-    },
-    enabled: isMine,
-  });
-
-  const isLoading = isMine ? mineQuery.isLoading : restQuery.isLoading;
-  const isFetching = isMine ? mineQuery.isFetching : restQuery.isFetching;
-  const error = isMine ? mineQuery.error : restQuery.error;
+  // Data source unificado — soporta ambos branches (mine_* / REST).
+  // Compartido con PlansCards. page_size fijo en 25; con grouping activo
+  // los grupos pueden quedar cortados en el borde de página, pero el
+  // trade-off privilegia la consistencia con el resto del panel.
+  const {
+    items: filtered, isLoading, isFetching, error, page, setPage,
+    restTotal, restTotalPages, restPageSize,
+    isMine, isMineUrgent, isMineOverdue,
+  } = usePlansList({ filters, kindsOverride });
 
   // Lista de devs: resolver assignee_id → nombre para etiquetar filas.
   const { data: devsList } = useQuery({
@@ -416,41 +344,6 @@ export function PlansTable({
     return map;
   }, [mineSprintsList]);
 
-  // Filtros + sort client-side por view:
-  //  - all: sin filtro de status, sort by created_at desc.
-  //  - active/finalized: split por status, sort by created_at desc.
-  //    Importante: ahora con paginación offset el "active" y "finalized"
-  //    operan SOLO sobre los items de la página actual, no sobre un
-  //    acumulado. Si queremos exactitud por status, el filtro debería ir
-  //    server-side via `filters.status` — el view es UX, no acota la query.
-  //  - mine_urgent: subset urgente, sort by deadline asc → priority desc.
-  //  - mine_overdue: subset vencido, sort by deadline asc → priority desc.
-  //  - `q`: búsqueda por título (CLAUDE.md regla 23: autorizado).
-  const filtered = useMemo(() => {
-    if (filters.view === "mine_urgent") {
-      let arr = filterUrgent(mineQuery.data ?? []);
-      const q = filters.q.trim().toLowerCase();
-      if (q) arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
-      return arr;
-    }
-    if (filters.view === "mine_overdue") {
-      let arr = filterOverdueMine(mineQuery.data ?? []);
-      const q = filters.q.trim().toLowerCase();
-      if (q) arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
-      return arr;
-    }
-    let arr = restQuery.data?.items ?? [];
-    if (filters.view === "active") {
-      arr = arr.filter((p) => !FINALIZED_STATUSES.has(p.status));
-    } else if (filters.view === "finalized") {
-      arr = arr.filter((p) => FINALIZED_STATUSES.has(p.status));
-    }
-    const q = filters.q.trim().toLowerCase();
-    if (q) arr = arr.filter((p) => p.title?.toLowerCase().includes(q));
-    return [...arr].sort(createdAtDescCmp);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restQuery.data, mineQuery.data, filters.q, filters.view]);
-
   // Grouping presentacional sobre `filtered`. Solo se calcula cuando el modo
   // está activo y no estamos en mine_* (isMine ya lo neutraliza vía
   // effectiveGroupBy). Los grupos operan sobre la página actual — CLAUDE.md
@@ -461,7 +354,7 @@ export function PlansTable({
     return groupItems(filtered, effectiveGroupBy, { teamsBySlug, sprintsById });
   }, [effectiveGroupBy, filtered, teamsBySlug, sprintsById]);
 
-  if (isLoading && !restQuery.data && !mineQuery.data) {
+  if (isLoading && filtered.length === 0) {
     return (
       <Spinner
         size="sm"
@@ -512,12 +405,6 @@ export function PlansTable({
         return "";
     }
   };
-
-  // Resumen del contador: mine usa el total client-side de mineQuery; rest
-  // muestra "X mostrados · total Y · pág. N de M" usando la metadata del BE.
-  const restTotal = restQuery.data?.total ?? 0;
-  const restTotalPages = restQuery.data?.total_pages ?? 1;
-  const restPageSize = restQuery.data?.page_size ?? PAGE_SIZE;
 
   // Renderer de una tabla dado un array de items. Se usa una vez para el
   // branch flat y N veces (una por grupo) para el branch agrupado.

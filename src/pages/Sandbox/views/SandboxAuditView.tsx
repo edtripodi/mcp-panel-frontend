@@ -1,12 +1,15 @@
-import { Card, CardBody } from "@heroui/card";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ListTree } from "lucide-react";
+import {
+  Activity, ListTree, PieChart,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { mcp } from "../../../api/managementClient";
-import type {
-  FeatureJob, FeatureJobsListResponse, LocalDev, MountBulkRow,
-  MountsBulkResponse, MountState, ServiceLite,
+import {
+  normalizeMountWorktrees,
+  type FeatureJob, type FeatureJobsListResponse, type LocalDev,
+  type MountBulkRow, type MountsBulkResponse, type MountState,
+  type ServiceLite,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
@@ -15,6 +18,13 @@ import {
   getStoredVisibility, setStoredVisibility,
   type TableColumnVisibility,
 } from "../../../lib/tableColumns";
+import { PlansModal } from "../../Plans/components/PlansModal";
+import type { PlansModalView } from "../../Plans/types/modalView";
+import { CreateWorktreeModal } from "../components/CreateWorktreeModal";
+import { RequestMountModal } from "../components/RequestMountModal";
+import { SandboxEmptyState } from "../components/SandboxEmptyState";
+import type { ServiceRow } from "../components/ServiceRow";
+import { SandboxAuditCards } from "../components/audit/SandboxAuditCards";
 import { SandboxAuditDetailPanel } from "../components/audit/SandboxAuditDetailPanel";
 import { SandboxAuditFilters } from "../components/audit/SandboxAuditFilters";
 import { SandboxAuditKpiStrip } from "../components/audit/SandboxAuditKpiStrip";
@@ -29,13 +39,22 @@ import {
 } from "../types/auditFilters";
 import { computeAuditMetrics, filterAuditRows } from "../utils/auditMetrics";
 import {
-  buildAuditRows, toAuditRowFeatureJob, type AuditRow,
-  type AuditRowFeatureJob,
+  buildAuditRows, toAuditRowFeatureJob,
+  type AuditRow, type AuditRowFeatureJob,
 } from "../utils/auditRows";
+import {
+  ViewModeSwitch, parseViewMode, readStoredViewMode, writeStoredViewMode,
+  type ViewMode,
+} from "../../../components/ViewModeSwitch";
 
-type AuditSubTab = "live" | "timeline";
+type AuditSubTab = "live" | "timeline" | "general";
 
-const VALID_SUB_TABS = new Set<AuditSubTab>(["live", "timeline"]);
+interface ModalView {
+  kind: "request_mount" | "create_worktree";
+  row: AuditRow;
+}
+
+const VALID_SUB_TABS = new Set<AuditSubTab>(["live", "timeline", "general"]);
 
 function parseSubTab(raw: string | null): AuditSubTab {
   return raw && VALID_SUB_TABS.has(raw as AuditSubTab)
@@ -43,33 +62,32 @@ function parseSubTab(raw: string | null): AuditSubTab {
     : "live";
 }
 
+/** Section para persistir el ViewMode (table|cards) en localStorage. */
+const VIEW_MODE_SECTION = "sandbox-audit";
+
 const STALE_MS = 5 * 60 * 1000;
 const MOUNT_STATE_STALE_MS = 15_000;
 
-/** Statuses de un feature_job que consideramos "vivo" (worker todavía puede
- *  estar tocando el sandbox del service). Excluye `merged` / `failed` para no
- *  pintar el cross-link cuando el pipeline ya cerró. */
 const LIVE_FEATURE_JOB_STATUSES = new Set([
   "queued", "running", "awaiting_answers", "verifying", "ready_review",
   "need_human",
 ]);
 
 /** Dashboard de auditoría de la infra del sandbox. Reemplaza el master-detail
- *  de jobs del pipeline (que se movió a `/bugs > Pipeline` y
- *  `/feature-requests > Pipeline`).
+ *  de jobs (movido a `/bugs > Pipeline` y `/feature-requests > Pipeline`).
  *
- *  Data flow:
- *  - Catálogo `getListarServicesForSandbox` (compartido con ServicesView).
- *  - Devs `getListarDevsResolver` (compartido).
- *  - Bulk mounts `getMountsBulk` (compartido).
- *  - Full mount state por slug visible vía `useQueries<MountState>` con la
- *    misma queryKey que ServiceDetailPanel — cache compartida.
- *  - Feature jobs vivos filtrados client-side por status (mismo patrón que
- *    ServicesView, endpoint no soporta multi-status).
- *  - SSE `useMountsSse` mantiene el bulk vivo.
+ *  Layout:
+ *  - `CardBody` es **flex-row** (no column) para que el detail panel viva a
+ *    la derecha con altura completa (de arriba del KPI strip al fondo).
+ *  - Columna izquierda: KPI strip + view switcher + sub-tabs + filtros +
+ *    tabla/cards. `overflow-x-auto` en el contenedor del listado para que la
+ *    tabla siga scrolleable horizontalmente cuando el detail achica el ancho.
+ *  - Columna derecha (detail): `w-[420px]` fijo, aparece cuando hay
+ *    `selectedRow`. En mobile se colapsa (usa full-screen igual que
+ *    ServicesView por espacio).
  *
- *  Estado UI en URL (`?slug=` para el detalle, `?q=`, `?leased/autofix/dirty/
- *  pipe=1` para los filtros) para deep-links. */
+ *  Sub-tabs: "Sandboxes vivos" | "Timeline".
+ *  View modes (dentro de "Sandboxes vivos"): "Tabla" | "Cards". */
 export function SandboxAuditView() {
   const [sp, setSp] = useSearchParams();
   const qc = useQueryClient();
@@ -85,6 +103,7 @@ export function SandboxAuditView() {
 
   const selectedSlug = sp.get("slug");
   const subTab = useMemo(() => parseSubTab(sp.get("audit")), [sp]);
+  const viewMode = useMemo(() => parseViewMode(sp.get("ui")), [sp]);
 
   const writeUrl = useCallback((
     next: Filters,
@@ -105,8 +124,33 @@ export function SandboxAuditView() {
     const params = new URLSearchParams(sp);
     if (next === "live") params.delete("audit");
     else params.set("audit", next);
+    // Cambiar a un sub-tab distinto de "live" cierra el drawer del detalle
+    // (que solo aplica a la vista de sandboxes vivos). El slug queda fuera
+    // de la URL — al volver a "live" hay que seleccionar de nuevo.
+    if (next !== "live") params.delete("slug");
     setSp(params, { replace: true });
   }, [sp, setSp]);
+
+  const setViewMode = useCallback((next: ViewMode) => {
+    writeStoredViewMode(VIEW_MODE_SECTION, next);
+    const params = new URLSearchParams(sp);
+    if (next === "table") params.delete("ui");
+    else params.set("ui", next);
+    setSp(params, { replace: true });
+  }, [sp, setSp]);
+
+  // Seed inicial del ViewMode desde localStorage: mismo patrón que las otras
+  // páginas con toggle. Solo en mount — después la URL manda.
+  useEffect(() => {
+    if (sp.has("ui")) return;
+    const stored = readStoredViewMode(VIEW_MODE_SECTION);
+    if (stored && stored !== "table") {
+      const params = new URLSearchParams(sp);
+      params.set("ui", stored);
+      setSp(params, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const patchFilters = useCallback((patch: Partial<Filters>) => {
     writeUrl({ ...filters, ...patch }, selectedSlug);
@@ -189,14 +233,6 @@ export function SandboxAuditView() {
     return map;
   }, [mountsQuery.data]);
 
-  // Per-slug full mount state → enriquece git/worktrees/queue. `useQueries`
-  // dispara N queries en paralelo (dedup via queryKey compartida con
-  // ServiceDetailPanel: `["getMountState", slug]`). staleTime 15s para no
-  // hammer del BE cuando hay muchos services activos.
-  //
-  // Solo se disparan los slugs que llegaron al bulk — así no fetcheamos
-  // sandboxes que no están inicializados. `enabled` controla el kick-off por
-  // slug — si el bulk todavía no llegó, quedan en pending sin fetchear.
   const mountStateQueries = useQueries({
     queries: readableServices.map((s) => ({
       queryKey: ["getMountState", s.slug],
@@ -284,9 +320,6 @@ export function SandboxAuditView() {
     [filteredRows, selectedSlug],
   );
 
-  // Column visibility persistida en localStorage por `SANDBOX_AUDIT_TABLE_ID`.
-  // Mismo patrón que `PlansTable` / `MountHistoryTable` — regla de diseño del
-  // proyecto: toda tabla del panel expone toggle de columnas.
   const [columnVisibility, setColumnVisibility] = useState<
     TableColumnVisibility<SandboxAuditColumnKey>
   >(() => getStoredVisibility(SANDBOX_AUDIT_TABLE_ID, SANDBOX_AUDIT_COLUMNS));
@@ -305,96 +338,226 @@ export function SandboxAuditView() {
     [],
   );
 
+  // Modal local para acciones que se disparan desde los cards (request_mount
+  // / create_worktree). Detail panel también las puede disparar pero para
+  // este MVP quedan solo en cards — el detail sigue read-only con cross-link
+  // a services view para las acciones full.
+  const [modalView, setModalView] = useState<ModalView | null>(null);
+  const closeModal = useCallback(() => setModalView(null), []);
+
+  const handleRequestMount = useCallback((row: AuditRow) => {
+    if (row.mount) setModalView({ kind: "request_mount", row });
+  }, []);
+
+  // Modal del plan asociado al chip "plan #N" de la columna Pipeline.
+  // Reusa el PlansModal completo (misma UX que /plans o /bugs); vive acá
+  // porque el chip de Sandboxes vivos no tiene otro contenedor Modal a la
+  // mano.
+  const [planModalView, setPlanModalView] = useState<PlansModalView>(null);
+  const closePlanModal = useCallback(() => setPlanModalView(null), []);
+  const handleOpenPlan = useCallback((planId: number) => {
+    setPlanModalView({ kind: "detail", planId });
+  }, []);
+
+  const anyError = services.error ?? mountsQuery.error ?? featureJobsQuery.error ?? null;
   const isLoading = services.isLoading
     || (mountsQuery.isLoading && !mountsQuery.data);
-  const anyError = services.error ?? mountsQuery.error ?? featureJobsQuery.error ?? null;
+
+  const hasActiveLiveFilters = filters.search !== ""
+    || filters.onlyWithLease
+    || filters.onlyAutofix
+    || filters.onlyDirty
+    || filters.onlyWithPipeline;
+
+  // Adapter `AuditRow` → `ServiceRow` para reutilizar `SandboxEmptyState`
+  // en el sub-tab "General" (Panorama del catálogo). `ServiceRow` espera el
+  // MountBulkRow lite; el enrich completo de `MountState` no lo pide.
+  const auditRowsAsServiceRows: ServiceRow[] = useMemo(
+    () => filteredRows.map((row) => ({
+      service: row.service,
+      mount: row.bulk,
+      linkedFeatureJob: row.linkedFeatureJob
+        ? {
+            id: row.linkedFeatureJob.id,
+            plan_id: row.linkedFeatureJob.plan_id,
+            status: row.linkedFeatureJob.status,
+          }
+        : null,
+    })),
+    [filteredRows],
+  );
+
+  // Click de un sandbox desde el sub-tab "General" → mover a "live" y
+  // seleccionar el slug (el drawer se abre solo).
+  const handleSelectFromGeneral = useCallback((slug: string) => {
+    const params = new URLSearchParams(sp);
+    params.delete("audit");
+    params.set("slug", slug);
+    setSp(params, { replace: true });
+  }, [sp, setSp]);
 
   return (
-    <Card shadow="sm" className="flex-1 min-h-0">
-      <CardBody className="flex flex-col gap-3 h-full overflow-hidden !p-3">
-        <div className="flex flex-col gap-2 flex-shrink-0">
-          <SandboxAuditKpiStrip
-            metrics={metrics}
-            isFetching={mountsQuery.isFetching || featureJobsQuery.isFetching}
-          />
-          <SubTabsNav value={subTab} onChange={setSubTab} />
-          {/* Filtros + toggle de columnas se ocultan cuando hay detalle
-              abierto: no aplican a esa vista y liberan espacio vertical. */}
-          {subTab === "live" && !selectedRow && (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex-1 min-w-[240px]">
-                <SandboxAuditFilters
-                  filters={filters}
-                  onPatch={patchFilters}
-                  onReset={handleResetFilters}
-                  onRefresh={handleRefresh}
-                  isFetching={mountsQuery.isFetching}
+    <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden relative">
+      {/* Antes envolvía en `<Card><CardBody>`; ahora es plano para embed
+          dentro del Card del contenedor (`ServicesView` o `SandboxPage`).
+          El Card externo evita el nested-card y sus paddings duplicados. */}
+        {/* Columna principal: KPI + view switch + sub-tabs + filtros + listado.
+            Toma el ancho completo del Card; cuando hay detalle abierto,
+            se le agrega `pr-[480px+p-3]` para reservar el espacio del drawer
+            overlay (evita que el contenido quede tapado). En desktop la
+            tabla siempre queda accesible con scroll horizontal (los anchos
+            fijos de columnas fuerzan un intrinsic width mayor al available
+            cuando el drawer overlaya la parte derecha). En mobile, el
+            drawer ocupa todo el ancho y tapa la columna (padding-right no
+            aplica en < md). */}
+        <div
+          className={
+            "min-w-0 flex-1 min-h-0 flex flex-col gap-3 p-3 overflow-hidden "
+            + "transition-[padding] duration-150 "
+            + (selectedRow ? "md:pr-[calc(480px+0.75rem)]" : "")
+          }
+        >
+          <div className="flex flex-col gap-2 flex-shrink-0">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex-1 min-w-0">
+                <SandboxAuditKpiStrip
+                  metrics={metrics}
+                  isFetching={mountsQuery.isFetching || featureJobsQuery.isFetching}
                 />
               </div>
-              <TableColumnsMenu
-                columns={SANDBOX_AUDIT_COLUMNS}
-                value={columnVisibility}
-                onChange={handleColumnVisibilityChange}
-              />
+              {subTab === "live" && (
+                <ViewModeSwitch value={viewMode} onChange={setViewMode} />
+              )}
             </div>
-          )}
-        </div>
+            <SubTabsNav value={subTab} onChange={setSubTab} />
+            {subTab === "live" && (
+              <div className="flex items-center gap-2 overflow-x-auto">
+                <div className="flex-1 min-w-[220px]">
+                  <SandboxAuditFilters
+                    filters={filters}
+                    onPatch={patchFilters}
+                    onReset={handleResetFilters}
+                    onRefresh={handleRefresh}
+                    isFetching={mountsQuery.isFetching}
+                  />
+                </div>
+                {viewMode === "table" && (
+                  <div className="flex-shrink-0">
+                    <TableColumnsMenu
+                      columns={SANDBOX_AUDIT_COLUMNS}
+                      value={columnVisibility}
+                      onChange={handleColumnVisibilityChange}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
-        {subTab === "live" && (
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {anyError ? (
-              <div className="p-3">
-                <ApiErrorMessage error={anyError} />
-              </div>
-            ) : selectedRow ? (
-              // Detail toma toda la altura + ancho de la sección. Cerrar
-              // (botón X del header del panel) vuelve a la tabla.
-              <div
-                key={selectedRow.service.slug}
-                className="flex-1 min-h-0 sandbox-detail-enter border border-divider rounded-md overflow-hidden flex flex-col"
-              >
-                <SandboxAuditDetailPanel
-                  row={selectedRow}
-                  devsById={devsById}
-                  onClose={handleCloseDetail}
-                />
-              </div>
-            ) : (
-              <div className="flex-1 min-h-0 overflow-y-auto">
+          {subTab === "live" && (
+            <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
+              {anyError ? (
+                <div className="p-3">
+                  <ApiErrorMessage error={anyError} />
+                </div>
+              ) : viewMode === "table" ? (
                 <SandboxAuditTable
                   rows={filteredRows}
                   devsById={devsById}
                   selectedSlug={selectedSlug}
                   onSelectSlug={handleSelectSlug}
                   isLoading={isLoading}
-                  hasFilters={filters.search !== ""
-                    || filters.onlyWithLease
-                    || filters.onlyAutofix
-                    || filters.onlyDirty
-                    || filters.onlyWithPipeline}
+                  hasFilters={hasActiveLiveFilters}
                   columnVisibility={columnVisibility}
+                  onOpenPlan={handleOpenPlan}
                 />
-              </div>
-            )}
-          </div>
+              ) : (
+                <SandboxAuditCards
+                  rows={filteredRows}
+                  devsById={devsById}
+                  selectedSlug={selectedSlug}
+                  onSelectSlug={handleSelectSlug}
+                  onRequestMount={handleRequestMount}
+                  isLoading={isLoading}
+                  hasFilters={hasActiveLiveFilters}
+                  onOpenPlan={handleOpenPlan}
+                />
+              )}
+            </div>
+          )}
+
+          {subTab === "timeline" && (
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <SandboxAuditTimeline
+                slugs={readableServices.map((s) => s.slug)}
+                devsById={devsById}
+              />
+            </div>
+          )}
+
+          {subTab === "general" && (
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <SandboxEmptyState
+                rows={auditRowsAsServiceRows}
+                hasFilters={hasActiveLiveFilters}
+                devsById={devsById}
+                onSelectSlug={handleSelectFromGeneral}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Drawer (absolute overlay). En desktop se posiciona a la derecha
+            con ancho fijo (~480px), altura completa del CardBody, sombra
+            fuerte para separación visual. En mobile toma full-screen (tapa
+            la columna principal). Como es `absolute` NO empuja el flujo:
+            el padding-right de la columna principal reserva el espacio
+            visualmente y la tabla queda con scroll horizontal para las
+            columnas que caen bajo el drawer. */}
+        {selectedRow && (
+          <aside
+            key={selectedRow.service.slug}
+            className={
+              "absolute top-0 right-0 bottom-0 z-10 "
+              + "bg-content1 sandbox-detail-enter "
+              + "flex flex-col overflow-hidden "
+              + "w-full md:w-[480px] md:border-l md:border-divider md:shadow-2xl"
+            }
+          >
+            <SandboxAuditDetailPanel
+              row={selectedRow}
+              devsById={devsById}
+              onClose={handleCloseDetail}
+            />
+          </aside>
         )}
 
-        {subTab === "timeline" && (
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <SandboxAuditTimeline
-              slugs={readableServices.map((s) => s.slug)}
-              devsById={devsById}
-            />
-          </div>
-        )}
-      </CardBody>
-    </Card>
+      {modalView?.kind === "request_mount" && modalView.row.mount && (
+        <RequestMountModal
+          serviceSlug={modalView.row.service.slug}
+          mount={modalView.row.mount}
+          onClose={closeModal}
+        />
+      )}
+      {modalView?.kind === "create_worktree" && modalView.row.mount && (
+        <CreateWorktreeModal
+          serviceSlug={modalView.row.service.slug}
+          existingLabels={normalizeMountWorktrees(modalView.row.mount).map(
+            (wt) => wt.label,
+          )}
+          onClose={closeModal}
+        />
+      )}
+
+      <PlansModal
+        view={planModalView}
+        onClose={closePlanModal}
+        onSetView={setPlanModalView}
+      />
+    </div>
   );
 }
 
-/** Segmented control entre "Sandboxes vivos" (tabla + detalle master-detail)
- *  y "Timeline unificado" (feed cross-sandbox de mount_events). Persiste en
- *  URL vía `?audit=timeline` (default `live` sin escribir). */
 function SubTabsNav({
   value, onChange,
 }: {
@@ -407,6 +570,13 @@ function SubTabsNav({
       aria-label="Sub-vista del audit dashboard"
       className="flex flex-wrap gap-1 border-b border-divider"
     >
+      <SubTabBtn
+        active={value === "general"}
+        onClick={() => onChange("general")}
+        icon={<PieChart size={13} />}
+      >
+        General
+      </SubTabBtn>
       <SubTabBtn
         active={value === "live"}
         onClick={() => onChange("live")}

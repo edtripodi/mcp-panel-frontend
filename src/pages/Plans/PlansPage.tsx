@@ -4,6 +4,11 @@ import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { PlanKind } from "../../api/types";
+import {
+  ViewModeSwitch, parseViewMode, readStoredViewMode, writeStoredViewMode,
+  type ViewMode,
+} from "../../components/ViewModeSwitch";
+import { PlansCards } from "./components/PlansCards";
 import { PlansFilters } from "./components/PlansFilters";
 import { PlansModal } from "./components/PlansModal";
 import { PlansSummaryTable } from "./components/PlansSummaryTable";
@@ -21,10 +26,16 @@ import { readPinnedView, writePinnedView } from "./utils/pinnedView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "./utils/serializeFilters";
+import {
+  activePipelineCount, useJobBucketCounts,
+} from "../Pipeline/hooks/useJobBucketCounts";
 import { PipelineView } from "../Sandbox/views/PipelineView";
 
 /** Sección para namespacing del pin de vista por defecto en localStorage. */
 const PIN_SECTION = "plans";
+
+/** Section para persistir el ViewMode (table|cards) en localStorage. */
+const VIEW_MODE_SECTION = "plans";
 
 const VALID_PAGE_TABS = new Set<PlansPageTab>(["list", "pipeline"]);
 
@@ -59,6 +70,17 @@ export function PlansPage() {
   // useMemo); el resto del estado UI vive en un único objeto.
   const [sp, setSp] = useSearchParams();
   const filters = useMemo<Filters>(() => filtersFromUrl(sp), [sp]);
+  const viewMode = useMemo(() => parseViewMode(sp.get("ui")), [sp]);
+
+  const handleSetViewMode = useCallback((next: ViewMode) => {
+    writeStoredViewMode(VIEW_MODE_SECTION, next);
+    setSp((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === "table") params.delete("ui");
+      else params.set("ui", next);
+      return params;
+    }, { replace: true });
+  }, [setSp]);
 
   // Tab pinneada (vista por defecto, localStorage por sección). Pinnear no
   // cambia la vista actual: solo siembra el default del próximo load (efecto
@@ -81,6 +103,18 @@ export function PlansPage() {
       setSp(filtersToUrl({ ...filtersFromUrl(sp), view: pinned }), {
         replace: true,
       });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Seed inicial del ViewMode desde localStorage: mismo patrón que pinnedView.
+  useEffect(() => {
+    if (sp.has("ui")) return;
+    const stored = readStoredViewMode(VIEW_MODE_SECTION);
+    if (stored && stored !== "table") {
+      const params = new URLSearchParams(sp);
+      params.set("ui", stored);
+      setSp(params, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -113,6 +147,15 @@ export function PlansPage() {
     setSp(nextSp, { replace: true });
   }, [sp, setSp]);
 
+  const { counts: listCounters } = usePlansTabCounters(
+    EMPTY_FILTERS, PLAN_KINDS_ONLY, "plans-tabs",
+  );
+  const { counts: bucketCounts } = useJobBucketCounts();
+  const pageTabCounts = {
+    list: listCounters.active,
+    pipeline: activePipelineCount(bucketCounts),
+  };
+
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
@@ -140,7 +183,11 @@ export function PlansPage() {
       <Card shadow="sm" className="flex-1 min-h-0">
         <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
           <div className="flex-shrink-0">
-            <PlansPageTabsNav value={tab} onChange={handleChangePageTab} />
+            <PlansPageTabsNav
+              value={tab}
+              onChange={handleChangePageTab}
+              counts={pageTabCounts}
+            />
           </div>
 
           {tab === "list" && (
@@ -158,7 +205,7 @@ export function PlansPage() {
                   cacheNamespace="plans"
                 />
               </div>
-              <div className="flex-shrink-0">
+              <div className="flex-shrink-0 flex items-center justify-between gap-2 flex-wrap">
                 <PlansViewTabs
                   value={filters.view}
                   onChange={(v) => handlePatchFilters({ view: v })}
@@ -166,18 +213,32 @@ export function PlansPage() {
                   onTogglePin={handleTogglePin}
                   counts={tabCounts}
                 />
+                <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
               </div>
               <div className="flex-1 min-h-0">
-                <PlansTable
-                  filters={filters}
-                  kindsOverride={kindsOverride}
-                  onSelectPlan={(id) =>
-                    setKey("modalView", { kind: "detail", planId: id })}
-                  onOpenFlow={(id) =>
-                    setKey("modalView", {
-                      kind: "detail", planId: id, initialTab: "featureflow",
-                    })}
-                />
+                {viewMode === "table" ? (
+                  <PlansTable
+                    filters={filters}
+                    kindsOverride={kindsOverride}
+                    onSelectPlan={(id) =>
+                      setKey("modalView", { kind: "detail", planId: id })}
+                    onOpenFlow={(id) =>
+                      setKey("modalView", {
+                        kind: "detail", planId: id, initialTab: "featureflow",
+                      })}
+                  />
+                ) : (
+                  <PlansCards
+                    filters={filters}
+                    kindsOverride={kindsOverride}
+                    onSelectPlan={(id) =>
+                      setKey("modalView", { kind: "detail", planId: id })}
+                    onOpenFlow={(id) =>
+                      setKey("modalView", {
+                        kind: "detail", planId: id, initialTab: "featureflow",
+                      })}
+                  />
+                )}
               </div>
             </>
           )}
