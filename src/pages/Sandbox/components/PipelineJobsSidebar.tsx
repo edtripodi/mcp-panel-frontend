@@ -13,6 +13,7 @@ import type { PipelineTab } from "../../Pipeline/components/PipelineTabsNav";
 import {
   JOB_BUCKET_LABELS, matchesBucket, type JobBucket,
 } from "../../Pipeline/utils/jobBuckets";
+import type { PipelineStage } from "../../Pipeline/hooks/useJobBucketCounts";
 import type { PipelineJob } from "./CompactJobCard";
 import { CompactJobCard } from "./CompactJobCard";
 
@@ -34,6 +35,11 @@ export interface PipelineJobsSidebarProps {
    *  En sandbox la actividad cross-plan es útil; en las tabs "Pipeline" de
    *  Bugs/FRs no aporta (cada página ya tiene su feed de eventos). */
   showActivityTab?: boolean;
+  /** Cantidad de jobs por sub-tab para el bucket activo. Se muestra como
+   *  badge al lado del label. Se computa arriba con `useJobBucketCounts` y
+   *  se pasa acá para reflejar el breakdown del bucket seleccionado (ej.
+   *  "Esperando respuesta: 19" → 5 triage / 8 diseño / 6 feature). */
+  tabBadges?: Record<PipelineStage, number>;
 }
 
 /** Sidebar de /sandbox?view=pipeline: sub-tabs (Triage/Diseño/Feature/
@@ -45,7 +51,7 @@ export function PipelineJobsSidebar(
   {
     tab, onChangeTab, serviceSlug, status,
     selectedJobId, onSelectJob, bucket = "all",
-    showActivityTab = true,
+    showActivityTab = true, tabBadges,
   }: PipelineJobsSidebarProps,
 ) {
   return (
@@ -54,6 +60,7 @@ export function PipelineJobsSidebar(
         value={tab}
         onChange={onChangeTab}
         showActivityTab={showActivityTab}
+        badges={tabBadges}
       />
 
       <div className="flex-1 min-h-0 overflow-y-auto">
@@ -98,9 +105,10 @@ interface SubTabsProps {
   value: PipelineTab;
   onChange: (next: PipelineTab) => void;
   showActivityTab: boolean;
+  badges?: Record<PipelineStage, number>;
 }
 
-function PipelineSubTabs({ value, onChange, showActivityTab }: SubTabsProps) {
+function PipelineSubTabs({ value, onChange, showActivityTab, badges }: SubTabsProps) {
   return (
     <nav
       role="tablist"
@@ -111,6 +119,7 @@ function PipelineSubTabs({ value, onChange, showActivityTab }: SubTabsProps) {
         active={value === "triage"}
         onClick={() => onChange("triage")}
         icon={<Shuffle size={13} />}
+        badge={badges?.triage}
       >
         Triage
       </SubTabBtn>
@@ -118,6 +127,7 @@ function PipelineSubTabs({ value, onChange, showActivityTab }: SubTabsProps) {
         active={value === "design"}
         onClick={() => onChange("design")}
         icon={<FileText size={13} />}
+        badge={badges?.design}
       >
         Diseño
       </SubTabBtn>
@@ -125,6 +135,7 @@ function PipelineSubTabs({ value, onChange, showActivityTab }: SubTabsProps) {
         active={value === "feature"}
         onClick={() => onChange("feature")}
         icon={<GitMerge size={13} />}
+        badge={badges?.feature}
       >
         Feature
       </SubTabBtn>
@@ -142,12 +153,13 @@ function PipelineSubTabs({ value, onChange, showActivityTab }: SubTabsProps) {
 }
 
 function SubTabBtn({
-  active, onClick, icon, children,
+  active, onClick, icon, children, badge,
 }: {
   active: boolean;
   onClick: () => void;
   icon: React.ReactNode;
   children: React.ReactNode;
+  badge?: number;
 }) {
   return (
     <button
@@ -165,6 +177,20 @@ function SubTabBtn({
     >
       {icon}
       {children}
+      {badge != null && badge > 0 && (
+        <span
+          className={
+            "inline-flex items-center justify-center min-w-[1.25rem] h-4 "
+            + "px-1 rounded-full text-[10px] font-semibold tabular-nums "
+            + (active
+              ? "bg-primary/15 text-primary"
+              : "bg-default-100 text-default-600")
+          }
+          aria-label={`${badge} items`}
+        >
+          {badge}
+        </span>
+      )}
     </button>
   );
 }

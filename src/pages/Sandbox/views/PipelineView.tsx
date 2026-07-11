@@ -178,7 +178,20 @@ export function PipelineView({
   // opciones (Todas / En curso / Esperando respuesta / Necesita humano /
   // Terminadas). Estado local — no viaja a URL: es un filtro de vista.
   const [bucket, setBucket] = useState<JobBucket>("all");
-  const { counts: bucketCounts, approx: bucketCountsApprox } = useJobBucketCounts();
+  const {
+    counts: bucketCounts,
+    countsByStage: bucketCountsByStage,
+    approx: bucketCountsApprox,
+  } = useJobBucketCounts();
+
+  // Badges de los sub-tabs (Triage / Diseño / Feature) para el bucket
+  // activo. Cuando bucket="all" muestran el total por etapa; cuando
+  // bucket="awaiting_answers" muestran cuántos de esos hay en cada etapa.
+  const tabBadges = useMemo(() => ({
+    triage: bucketCountsByStage.triage[bucket],
+    design: bucketCountsByStage.design[bucket],
+    feature: bucketCountsByStage.feature[bucket],
+  }), [bucketCountsByStage, bucket]);
 
   const isActivity = dash.tab === "activity";
   const showActivityTab = !hideActivityTab;
@@ -243,6 +256,7 @@ export function PipelineView({
               onSelectJob={handleSelectJob}
               bucket={bucket}
               showActivityTab={showActivityTab}
+              tabBadges={tabBadges}
             />
           </aside>
 
