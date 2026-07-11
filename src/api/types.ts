@@ -798,6 +798,72 @@ export type FeatureJobStatus =
 /** Estado de un veredicto del executor. `pass`/`fail`/`review`/… (permisivo). */
 export type FeatureVerdict = "pass" | "fail" | "review" | string;
 
+/** Llamada HTTP registrada por un validator del executor cuando reproduce el
+ *  bug en vivo. `ok=false` marca la call que evidenció el problema; los
+ *  campos son best-effort — el emisor puede omitir tamaños/tiempos. */
+export interface FeatureVerdictCall {
+  ok: boolean;
+  method: string;
+  api: string;
+  esperado?: string;
+  status_code?: number;
+  response_ms?: number;
+  payload_bytes?: number;
+  response_bytes?: number;
+  payload_resumen?: string;
+  response_extracto?: string;
+  nota?: string;
+}
+
+/** Entrada de la matriz `blast_radius`: qué símbolo del diff probó el
+ *  validator, si el candidato aledaño quedó afectado, y por qué. */
+export interface FeatureVerdictBlastEntry {
+  probado: boolean;
+  afectado: boolean;
+  simbolo: string;
+  candidato: string;
+  justificacion: string;
+}
+
+/** Check de convención evaluado por el validator `conventions`: la regla,
+ *  si el diff la cumple, y el archivo/línea + detalle del hallazgo. */
+export interface FeatureVerdictConventionCheck {
+  regla: string;
+  cumple: boolean;
+  archivo?: string;
+  detalle?: string;
+}
+
+/** Sample de `docker stats` recolectado por el validator durante la corrida.
+ *  Los strings vienen con unidad ("146.4MiB", "0.05%", "1.5kB / 838B") —
+ *  `parseStats` normaliza a número + unidad para graficar. */
+export interface FeatureVerdictStatsSample {
+  t: number;
+  container: string;
+  mem: string;
+  cpu_pct: string;
+  net_io: string;
+  block_io: string;
+}
+
+/** Reporte del validator, narrow tipado. La shape es permisiva: cualquier
+ *  campo puede faltar; el consumidor renderiza defensivamente. */
+export interface FeatureVerdictReport {
+  calls?: FeatureVerdictCall[];
+  tests?: string[];
+  hallazgos?: string[];
+  blast_radius?: FeatureVerdictBlastEntry[];
+  conventions?: FeatureVerdictConventionCheck[];
+  [k: string]: unknown;
+}
+
+/** Telemetría de contenedores durante la corrida del validator. Puede ser
+ *  `null` en validators estáticos (diff, conventions). */
+export interface FeatureVerdictStats {
+  samples: FeatureVerdictStatsSample[];
+  interval_sec?: number;
+}
+
 /** Entrada del array `verdicts` del feature_job: un veredicto por
  *  validator ejecutado en una ronda. Los `validator_key` del panel
  *  feature son `diff`, `conventions`, `e2e_feature`, `blast_radius` y
@@ -808,8 +874,11 @@ export interface FeatureVerdictEntry {
   validator_key: string;
   state: FeatureVerdict;
   detail?: string | null;
-  /** Reporte crudo del validator (structure libre). */
-  report?: Record<string, unknown> | null;
+  /** Reporte crudo del validator (structure narrow permisiva). */
+  report?: FeatureVerdictReport | null;
+  /** Telemetría de contenedores (docker stats) capturada durante la
+   *  corrida del validator. `null` en validators estáticos. */
+  stats?: FeatureVerdictStats | null;
 }
 
 /** Kind de la pregunta pendiente del feature_job cuando `awaiting_answers`.

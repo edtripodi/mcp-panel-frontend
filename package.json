@@ -28,6 +28,7 @@
     "@heroui/switch": "^2.2.27",
     "@heroui/system": "^2.4.28",
     "@heroui/table": "^2.2.32",
+    "@heroui/tabs": "^2.2.29",
     "@heroui/theme": "^2.4.26",
     "@heroui/tooltip": "^2.2.29",
     "@internationalized/date": "^3.12.2",
