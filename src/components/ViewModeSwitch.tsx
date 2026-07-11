@@ -6,11 +6,15 @@ export type ViewMode = "table" | "cards";
 
 export const VALID_VIEW_MODES = new Set<ViewMode>(["table", "cards"]);
 
-/** Parser tolerante para leer `?ui=` de la URL. Default `table`. */
-export function parseViewMode(raw: string | null): ViewMode {
+/** Parser tolerante para leer `?ui=` de la URL. `defaultMode` permite a
+ *  cada sección elegir su default (ej. Sandbox → `"cards"`). */
+export function parseViewMode(
+  raw: string | null,
+  defaultMode: ViewMode = "table",
+): ViewMode {
   return raw && VALID_VIEW_MODES.has(raw as ViewMode)
     ? (raw as ViewMode)
-    : "table";
+    : defaultMode;
 }
 
 const STORAGE_PREFIX = "mcp-panel:view-mode:";
@@ -28,11 +32,17 @@ export function readStoredViewMode(sectionId: string): ViewMode | null {
   }
 }
 
-/** Guarda el modo elegido para una sección. Con `"table"` (default de URL
- *  limpia) borra la key para dejar coherente el estado con el resto del panel. */
-export function writeStoredViewMode(sectionId: string, mode: ViewMode): void {
+/** Guarda el modo elegido para una sección. Borra la key cuando el modo
+ *  coincide con el `defaultMode` de la sección (default global `"table"`)
+ *  para dejar coherente el estado con el resto del panel: si volvés a la
+ *  vista default, no queda residuo en storage. */
+export function writeStoredViewMode(
+  sectionId: string,
+  mode: ViewMode,
+  defaultMode: ViewMode = "table",
+): void {
   try {
-    if (mode === "table") localStorage.removeItem(STORAGE_PREFIX + sectionId);
+    if (mode === defaultMode) localStorage.removeItem(STORAGE_PREFIX + sectionId);
     else localStorage.setItem(STORAGE_PREFIX + sectionId, mode);
   } catch {
     // localStorage no disponible / cuota llena → no-op silencioso.

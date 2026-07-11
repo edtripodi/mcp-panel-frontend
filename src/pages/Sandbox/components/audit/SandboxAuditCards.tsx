@@ -3,10 +3,17 @@ import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import {
   AlertTriangle, Bot, GitBranch, GitCommitHorizontal, KeyRound,
-  Settings2, Timer, User, Users, Workflow,
+  MessageSquare, Settings2, ShieldCheck, Timer, User, Users, Workflow,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { LocalDev } from "../../../../api/types";
+import {
+  PLAN_PENDING_KIND_VALUES,
+  type LocalDev, type PlanPendingKind, type PlanPriority,
+  type PlanScopeSummaryRow,
+} from "../../../../api/types";
+import {
+  PLAN_PENDING_KIND_LABELS, PLAN_PRIORITY_LABELS,
+} from "../../../../api/labels";
 import { AUTO_FIXER_DEV_ID } from "../../../../api/constants";
 import { DevName } from "../../../../components/DevName";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
@@ -18,6 +25,40 @@ import {
   appliedDiffersFromCanonical, needsHumanAttention,
   pickHeadGit,
 } from "../../utils/auditRows";
+
+const PLAN_PRIORITY_ORDER: PlanPriority[] = ["critical", "high", "med", "low"];
+
+const PRIORITY_DOT_CLASS: Record<PlanPriority | "none", string> = {
+  critical: "bg-danger",
+  high: "bg-warning",
+  med: "bg-primary",
+  low: "bg-default-400",
+  none: "bg-default-300",
+};
+
+/** Alineado con `PENDING_KIND_DOT_CLASS` de PlansSummaryTable (mismo mapa
+ *  color-por-categoría UX). Se duplica local a este componente para no
+ *  cruzar dependencias entre módulos. */
+const PENDING_KIND_DOT_CLASS: Record<PlanPendingKind, string> = {
+  question: "bg-primary",
+  approval: "bg-warning",
+  attention: "bg-danger",
+};
+
+const PENDING_KIND_CHIP_COLOR: Record<
+  PlanPendingKind,
+  "primary" | "warning" | "danger"
+> = {
+  question: "primary",
+  approval: "warning",
+  attention: "danger",
+};
+
+function PendingKindIcon({ kind }: { kind: PlanPendingKind }) {
+  if (kind === "attention") return <AlertTriangle size={12} />;
+  if (kind === "approval") return <ShieldCheck size={12} />;
+  return <MessageSquare size={12} />;
+}
 
 const HEAD_SUBJECT_MAX_CHARS = 90;
 /** TTL como ratio del máximo esperado (30 minutos) para pintar la barra
@@ -34,6 +75,10 @@ export interface SandboxAuditCardsProps {
   hasFilters: boolean;
   /** Click en el chip pipeline "plan #N" → abre el modal de detalle del plan. */
   onOpenPlan?: (planId: number) => void;
+  /** Feature requests con acción humana pendiente por service.slug. Alimenta
+   *  el bloque "FRs pendientes" de cada card. `undefined` cuando el fetch aún
+   *  no llegó — el bloque se oculta sin ruido. */
+  frPendingBySlug?: Map<string, PlanScopeSummaryRow>;
 }
 
 /** Vista "cards" del dashboard de auditoría. Grid responsive (1/2/3 col
@@ -45,7 +90,7 @@ export interface SandboxAuditCardsProps {
  *  slug o admin, via `useWorkspace().has`). */
 export function SandboxAuditCards({
   rows, devsById, selectedSlug, onSelectSlug, onRequestMount,
-  isLoading, hasFilters, onOpenPlan,
+  isLoading, hasFilters, onOpenPlan, frPendingBySlug,
 }: SandboxAuditCardsProps) {
   const { has, isAdmin } = useWorkspace();
 
@@ -81,6 +126,7 @@ export function SandboxAuditCards({
             onRequestMount={() => onRequestMount(row)}
             canRequestMount={canRequest}
             onOpenPlan={onOpenPlan}
+            frPending={frPendingBySlug?.get(row.service.slug) ?? null}
           />
         );
       })}
@@ -96,11 +142,12 @@ interface SandboxAuditCardProps {
   onRequestMount: () => void;
   canRequestMount: boolean;
   onOpenPlan?: (planId: number) => void;
+  frPending: PlanScopeSummaryRow | null;
 }
 
 function SandboxAuditCard({
   row, devsById, isSelected, onSelect, onRequestMount, canRequestMount,
-  onOpenPlan,
+  onOpenPlan, frPending,
 }: SandboxAuditCardProps) {
   const git = pickHeadGit(row.mount);
   const lease = row.mount?.lease ?? null;
@@ -309,6 +356,15 @@ function SandboxAuditCard({
         )}
       </div>
 
+      {/* FRs pendientes del scope service. Se pinta cuando el summary
+          `?awaiting_human=true&kind_in=feature_request` reportó carga para
+          este slug — total + breakdown por categoría UX (question/approval/
+          attention) + prioridad. Los chips llevan a /feature-requests con
+          filtros pre-cargados por scope + `pending_action` cuando aplica. */}
+      {frPending && frPending.awaiting_human != null && frPending.awaiting_human > 0 && (
+        <FrPendingBlock slug={row.service.slug} summary={frPending} />
+      )}
+
       {/* Pipeline chip (si aplica). Cuando `onOpenPlan` está seteado, el
           chip es un botón que abre el modal del plan asociado; sin el
           callback queda como chip informativo con tooltip. */}
@@ -404,4 +460,114 @@ function SandboxAuditCard({
 function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
   return `${text.slice(0, max).trimEnd()}…`;
+}
+
+interface FrPendingBlockProps {
+  slug: string;
+  summary: PlanScopeSummaryRow;
+}
+
+/** Bloque compacto con el resumen de FRs esperando acción humana en este
+ *  service. Header: total con link a /feature-requests filtrado por scope.
+ *  Segunda línea: chips por categoría UX (question/approval/attention).
+ *  Tercera línea: puntitos por prioridad. Cada chip navega a la sección
+ *  con `pending_action=<kind>` pre-cargado para bajar rápido al detalle. */
+function FrPendingBlock({ slug, summary }: FrPendingBlockProps) {
+  const total = summary.awaiting_human ?? 0;
+  const byKind = summary.awaiting_by_kind;
+  const scopeQuery = `scope_type=service&scope_id=${encodeURIComponent(slug)}`;
+  const priorityEntries = PLAN_PRIORITY_ORDER
+    .map((p) => [p, summary.by_priority[p] ?? 0] as const)
+    .filter(([, count]) => count > 0);
+  const hasNoPriority = (summary.no_priority ?? 0) > 0;
+
+  return (
+    <div className="px-3 py-2 border-t border-divider space-y-1.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          to={`/feature-requests?${scopeQuery}&awaiting=1`}
+          className="inline-flex items-center gap-1.5 text-foreground hover:text-primary transition-colors"
+        >
+          <Workflow size={12} className="text-default-400 flex-shrink-0" />
+          <span className="font-medium">
+            {total} FR{total === 1 ? "" : "s"} pendiente{total === 1 ? "" : "s"}
+          </span>
+        </Link>
+        <span className="text-[10px] text-default-400 tabular-nums">
+          {summary.open}/{summary.total} abiertos
+        </span>
+      </div>
+
+      {byKind && (
+        <div className="flex flex-wrap items-center gap-1">
+          {PLAN_PENDING_KIND_VALUES.map((k) => {
+            const count = byKind[k] ?? 0;
+            if (count === 0) return null;
+            return (
+              <Tooltip
+                key={k}
+                content={`${PLAN_PENDING_KIND_LABELS[k]}: ${count}`}
+                size="sm"
+              >
+                <Link
+                  to={`/feature-requests?${scopeQuery}&awaiting=1&pending=${k}`}
+                  aria-label={`${PLAN_PENDING_KIND_LABELS[k]}: ${count}`}
+                >
+                  <Chip
+                    size="sm"
+                    variant="flat"
+                    color={PENDING_KIND_CHIP_COLOR[k]}
+                    startContent={<PendingKindIcon kind={k} />}
+                    className="cursor-pointer"
+                  >
+                    {PLAN_PENDING_KIND_LABELS[k]} · {count}
+                  </Chip>
+                </Link>
+              </Tooltip>
+            );
+          })}
+        </div>
+      )}
+
+      {(priorityEntries.length > 0 || hasNoPriority) && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-default-600">
+          <span className="text-[10px] uppercase tracking-wide text-default-400">
+            Prioridad:
+          </span>
+          {priorityEntries.map(([p, count]) => (
+            <PriorityDot
+              key={p}
+              className={PRIORITY_DOT_CLASS[p]}
+              count={count}
+              label={PLAN_PRIORITY_LABELS[p]}
+            />
+          ))}
+          {hasNoPriority && (
+            <PriorityDot
+              className={PRIORITY_DOT_CLASS.none}
+              count={summary.no_priority ?? 0}
+              label="Sin prioridad"
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PriorityDot({
+  className, count, label,
+}: { className: string; count: number; label: string }) {
+  return (
+    <Tooltip content={`${label}: ${count}`} size="sm">
+      <span className="inline-flex items-center gap-1">
+        <span
+          className={
+            "inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 " + className
+          }
+        />
+        <span className="tabular-nums">{count}</span>
+      </span>
+    </Tooltip>
+  );
 }

@@ -9,6 +9,7 @@ import {
   normalizeMountWorktrees,
   type FeatureJob, type FeatureJobsListResponse, type LocalDev,
   type MountBulkRow, type MountsBulkResponse, type MountState,
+  type PlanScopeSummaryResponse, type PlanScopeSummaryRow,
   type ServiceLite,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
@@ -64,6 +65,10 @@ function parseSubTab(raw: string | null): AuditSubTab {
 /** Section para persistir el ViewMode (table|cards) en localStorage. */
 const VIEW_MODE_SECTION = "sandbox-audit";
 
+/** Default de este dashboard: `cards` (vista más rica en info por sandbox).
+ *  El toggle sigue disponible para bajar a tabla. */
+const VIEW_MODE_DEFAULT = "cards" as const;
+
 const STALE_MS = 5 * 60 * 1000;
 const MOUNT_STATE_STALE_MS = 15_000;
 
@@ -102,7 +107,10 @@ export function SandboxAuditView() {
 
   const selectedSlug = sp.get("slug");
   const subTab = useMemo(() => parseSubTab(sp.get("audit")), [sp]);
-  const viewMode = useMemo(() => parseViewMode(sp.get("ui")), [sp]);
+  const viewMode = useMemo(
+    () => parseViewMode(sp.get("ui"), VIEW_MODE_DEFAULT),
+    [sp],
+  );
 
   const writeUrl = useCallback((
     next: Filters,
@@ -131,19 +139,20 @@ export function SandboxAuditView() {
   }, [sp, setSp]);
 
   const setViewMode = useCallback((next: ViewMode) => {
-    writeStoredViewMode(VIEW_MODE_SECTION, next);
+    writeStoredViewMode(VIEW_MODE_SECTION, next, VIEW_MODE_DEFAULT);
     const params = new URLSearchParams(sp);
-    if (next === "table") params.delete("ui");
+    if (next === VIEW_MODE_DEFAULT) params.delete("ui");
     else params.set("ui", next);
     setSp(params, { replace: true });
   }, [sp, setSp]);
 
   // Seed inicial del ViewMode desde localStorage: mismo patrón que las otras
-  // páginas con toggle. Solo en mount — después la URL manda.
+  // páginas con toggle. Solo en mount — después la URL manda. Escribimos `?ui=`
+  // únicamente cuando el modo persistido difiere del default (`cards`).
   useEffect(() => {
     if (sp.has("ui")) return;
     const stored = readStoredViewMode(VIEW_MODE_SECTION);
-    if (stored && stored !== "table") {
+    if (stored && stored !== VIEW_MODE_DEFAULT) {
       const params = new URLSearchParams(sp);
       params.set("ui", stored);
       setSp(params, { replace: true });
@@ -267,6 +276,32 @@ export function SandboxAuditView() {
     staleTime: 60_000,
   });
 
+  // Feature requests con acción humana pendiente, agregado server-side por
+  // scope. Se cruza contra `service.slug` para pintar el bloque "FR pendientes"
+  // en cada card. `summary_by_scope` agrega todos los scopes visibles en una
+  // sola query — no hace falta paralelizar por slug.
+  const frPendingSummaryQuery = useQuery({
+    queryKey: ["getSandboxFrPendingSummary"],
+    queryFn: async () => (
+      await mcp.get<PlanScopeSummaryResponse>(
+        "/api/management/plans/summary_by_scope",
+        { params: { awaiting_human: true, kind_in: "feature_request" } },
+      )
+    ).data,
+    staleTime: 60_000,
+    refetchOnMount: false,
+  });
+
+  const frPendingBySlug = useMemo(() => {
+    const map = new Map<string, PlanScopeSummaryRow>();
+    for (const row of frPendingSummaryQuery.data?.results ?? []) {
+      if (row?.scope_type === "service" && row.scope_id) {
+        map.set(row.scope_id, row);
+      }
+    }
+    return map;
+  }, [frPendingSummaryQuery.data]);
+
   const linkedFeatureJobBySlug = useMemo(() => {
     const map = new Map<string, AuditRowFeatureJob>();
     const jobs: FeatureJob[] = (featureJobsQuery.data?.feature_jobs ?? [])
@@ -313,6 +348,7 @@ export function SandboxAuditView() {
     qc.invalidateQueries({ queryKey: ["getMountsBulk"] });
     qc.invalidateQueries({ queryKey: ["getMountState"] });
     qc.invalidateQueries({ queryKey: ["getListarFeatureJobsForSandbox"] });
+    qc.invalidateQueries({ queryKey: ["getSandboxFrPendingSummary"] });
   }, [qc]);
 
   const selectedRow = useMemo(
@@ -481,6 +517,7 @@ export function SandboxAuditView() {
                   isLoading={isLoading}
                   hasFilters={hasActiveLiveFilters}
                   onOpenPlan={handleOpenPlan}
+                  frPendingBySlug={frPendingBySlug}
                 />
               )}
             </div>
