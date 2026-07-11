@@ -18,7 +18,7 @@ const VALID_SCOPE_TYPES = new Set<ScopeType>([
 ]);
 
 const VALID_VIEWS = new Set<PlansView>([
-  "all", "active", "finalized", "awaiting_human",
+  "all", "active", "finalized",
   "mine_urgent", "mine_overdue",
 ]);
 
@@ -153,11 +153,7 @@ export function filtersToServerParams(
   if (f.created_until) params.created_until = f.created_until;
   if (f.deadline_since) params.deadline_since = f.deadline_since;
   if (f.deadline_until) params.deadline_until = f.deadline_until;
-  // El view "awaiting_human" fuerza el filtro server-side aunque el chip
-  // homónimo esté apagado — la tab es el meta-toggle.
-  if (f.awaiting_human || f.view === "awaiting_human") {
-    params.awaiting_human = true;
-  }
+  if (f.awaiting_human) params.awaiting_human = true;
   if (f.pending_action) params.pending_action = f.pending_action;
   return params;
 }
@@ -189,11 +185,7 @@ export function filtersToSummaryParams(
   if (f.created_until) params.created_until = f.created_until;
   if (f.deadline_since) params.deadline_since = f.deadline_since;
   if (f.deadline_until) params.deadline_until = f.deadline_until;
-  // El view "awaiting_human" fuerza el filtro server-side aunque el chip
-  // homónimo esté apagado — la tab es el meta-toggle.
-  if (f.awaiting_human || f.view === "awaiting_human") {
-    params.awaiting_human = true;
-  }
+  if (f.awaiting_human) params.awaiting_human = true;
   if (f.pending_action) params.pending_action = f.pending_action;
   return params;
 }

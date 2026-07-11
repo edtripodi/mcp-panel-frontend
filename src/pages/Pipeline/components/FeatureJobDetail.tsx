@@ -28,6 +28,7 @@ import {
 import { latestVerdicts } from "../utils/featureVerdicts";
 import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
 import { JobPlanSummary } from "./JobPlanSummary";
+import { PlanChip } from "./PlanChip";
 import { PipelineTraceability } from "./PipelineTraceability";
 
 function buildCopyText(job: FeatureJob): string {
@@ -68,6 +69,9 @@ export interface FeatureJobDetailProps {
   onClose: () => void;
   /** Pivotea a una vista de acción sobre el job ya resuelto. */
   onOpenAction: (view: PipelineModalView) => void;
+  /** Abre el modal de detalle del plan asociado. Cuando no se provee, el
+   *  chip del plan queda estático. */
+  onOpenPlan?: (planId: number) => void;
   /** `"management"` (default) muestra los botones de acción del footer;
    *  `"audit"` los oculta — el detalle queda como consulta de infra. */
   variant?: "management" | "audit";
@@ -77,7 +81,7 @@ export interface FeatureJobDetailProps {
  *  V1/V2/V3 + branch/commit + preguntas abiertas. Expone answer (gate
  *  read_public), approve_merge y requeue (gate staff-BE del slug o admin). */
 export function FeatureJobDetail({
-  lite, onClose, onOpenAction, variant = "management",
+  lite, onClose, onOpenAction, onOpenPlan, variant = "management",
 }: FeatureJobDetailProps) {
   const { isAdmin, has } = useWorkspace();
   const { openChatWithPrefill } = useChatPrefill();
@@ -125,6 +129,7 @@ export function FeatureJobDetail({
                 Esperando {job.awaiting_kind}
               </Chip>
             )}
+            <PlanChip planId={lite.plan_id} onOpen={onOpenPlan} />
           </div>
           {job && (
             <CopyButton
@@ -181,6 +186,7 @@ export function FeatureJobDetail({
             <JobPlanSummary
               planId={job.plan_id}
               planTitleFallback={job.plan_title}
+              onOpenPlan={onOpenPlan}
             />
             <PipelineTraceability planId={job.plan_id} />
             <section className="space-y-2">

@@ -16,6 +16,7 @@ import { CopyButton } from "../../../components/CopyButton";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
 import { JobPlanSummary } from "./JobPlanSummary";
+import { PlanChip } from "./PlanChip";
 import { PipelineTraceability } from "./PipelineTraceability";
 
 /** Un triage clasificado como algo distinto de `bug` fue ruteado al pipeline
@@ -49,12 +50,16 @@ export interface TriageJobDetailProps {
   /** Job lite de la card (fallback + service_slug); se refetchea el detalle. */
   lite: TriageJob;
   onClose: () => void;
+  /** Abre el modal de detalle del plan asociado (kind determina el
+   *  contenido: bug/feature_request/directive/plan). Cuando no se provee,
+   *  el chip del plan queda estático. */
+  onOpenPlan?: (planId: number) => void;
 }
 
 /** Detalle de una corrida de triage (`GET /triage_jobs/{id}`): clasificación
  *  + razonamiento completo. Read-only (el override humano es `reclassify`,
  *  que vive en la sección Plans). */
-export function TriageJobDetail({ lite, onClose }: TriageJobDetailProps) {
+export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailProps) {
   const jobId = lite.id;
   const { data, isLoading, error } = useQuery({
     queryKey: ["getTriageJob", jobId],
@@ -90,6 +95,7 @@ export function TriageJobDetail({ lite, onClose }: TriageJobDetailProps) {
                 {triageClassificationLabel(job.classification)}
               </Chip>
             )}
+            <PlanChip planId={lite.plan_id} onOpen={onOpenPlan} />
           </div>
           {job && (
             <CopyButton
@@ -150,6 +156,7 @@ export function TriageJobDetail({ lite, onClose }: TriageJobDetailProps) {
             <JobPlanSummary
               planId={job.plan_id}
               planTitleFallback={job.plan_title}
+              onOpenPlan={onOpenPlan}
             />
             {featureRoute && <PipelineTraceability planId={job.plan_id} />}
             {job.last_error?.trim() && (

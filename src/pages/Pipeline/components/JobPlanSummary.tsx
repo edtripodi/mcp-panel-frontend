@@ -41,6 +41,10 @@ export interface JobPlanSummaryProps {
   /** Fallback si el fetch todavía no llegó — típicamente `job.plan_title` de
    *  la card lite (evita el skeleton en la primera pintura). */
   planTitleFallback?: string | null;
+  /** Cuando se provee, el chip del plan pasa a ser botón: abre el modal del
+   *  plan (detail) en el contenedor. Sin el prop el chip queda estático
+   *  (compatibilidad con callers que no ofrecen esa acción). */
+  onOpenPlan?: (planId: number) => void;
 }
 
 /** Bloque de contexto del plan que dio origen a un job del pipeline: kind +
@@ -49,7 +53,7 @@ export interface JobPlanSummaryProps {
  *  Se monta al principio del main del JobDetail para que el usuario sepa QUÉ
  *  se está solucionando sin drillear al PlanDetail. */
 export function JobPlanSummary({
-  planId, planTitleFallback,
+  planId, planTitleFallback, onOpenPlan,
 }: JobPlanSummaryProps) {
   const { data: plan, isLoading } = useQuery({
     queryKey: ["getPlan", planId],
@@ -63,24 +67,35 @@ export function JobPlanSummary({
   const snippet = extractSnippet(plan?.body_md);
   const kindColor = plan ? KIND_COLOR[plan.kind] : "default";
   const kindLabel = plan ? PLAN_KIND_LABELS[plan.kind] ?? plan.kind : null;
+  const chip = plan ? (
+    <Chip
+      size="sm"
+      variant="flat"
+      color={kindColor}
+      startContent={<Lightbulb size={12} />}
+    >
+      {kindLabel} #{planId}
+    </Chip>
+  ) : (
+    <Chip size="sm" variant="flat">
+      plan #{planId}
+    </Chip>
+  );
 
   return (
     <section className="border border-default-200 rounded-md p-3 space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        {plan ? (
-          <Chip
-            size="sm"
-            variant="flat"
-            color={kindColor}
-            startContent={<Lightbulb size={12} />}
+        {onOpenPlan ? (
+          <button
+            type="button"
+            onClick={() => onOpenPlan(planId)}
+            className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            aria-label={`Abrir detalle del plan #${planId}`}
+            title="Abrir detalle del plan"
           >
-            {kindLabel} #{planId}
-          </Chip>
-        ) : (
-          <Chip size="sm" variant="flat">
-            plan #{planId}
-          </Chip>
-        )}
+            {chip}
+          </button>
+        ) : chip}
         {title && (
           <span className="text-sm font-medium text-foreground">
             {title}

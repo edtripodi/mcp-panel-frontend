@@ -25,6 +25,9 @@ export interface PipelineDetailPanelProps {
   selection: PipelineDetailSelection;
   onClose: () => void;
   onOpenAction: (view: PipelineModalView) => void;
+  /** Abre el modal de detalle del plan asociado al job. Propaga al chip
+   *  clickeable del header + al `JobPlanSummary` del body. */
+  onOpenPlan?: (planId: number) => void;
   variant?: PipelineDetailVariant;
 }
 
@@ -33,14 +36,20 @@ export interface PipelineDetailPanelProps {
  *  existentes en `pages/Pipeline/`), o un placeholder cuando el user no
  *  eligió job. `variant` propaga a los detail cuáles botones renderizar. */
 export function PipelineDetailPanel(
-  { selection, onClose, onOpenAction, variant = "management" }: PipelineDetailPanelProps,
+  {
+    selection, onClose, onOpenAction, onOpenPlan, variant = "management",
+  }: PipelineDetailPanelProps,
 ) {
   if (selection == null) {
     return <EmptyState />;
   }
   if (selection.kind === "triage") {
     return (
-      <TriageJobDetail lite={selection.job} onClose={onClose} />
+      <TriageJobDetail
+        lite={selection.job}
+        onClose={onClose}
+        onOpenPlan={onOpenPlan}
+      />
     );
   }
   if (selection.kind === "design") {
@@ -49,6 +58,7 @@ export function PipelineDetailPanel(
         lite={selection.job}
         onClose={onClose}
         onOpenAction={onOpenAction}
+        onOpenPlan={onOpenPlan}
         variant={variant}
       />
     );
@@ -58,6 +68,7 @@ export function PipelineDetailPanel(
       lite={selection.job}
       onClose={onClose}
       onOpenAction={onOpenAction}
+      onOpenPlan={onOpenPlan}
       variant={variant}
     />
   );

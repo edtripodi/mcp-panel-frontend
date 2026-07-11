@@ -23,8 +23,8 @@ const STALE_MS = 60_000;
  *    verías si clickeás esa tab" y no "qué queda cuando aplico view=X sobre
  *    el filter view=Y". El resto de los filtros del user se respeta.
  *  - **1 sola fetch a `summary_by_scope`** cubre Todos / Activos /
- *    Finalizados / Acción pendiente (4 de 6 tabs) sumando cross-scope
- *    `total` / `open` / `finalized` / `awaiting_human`.
+ *    Finalizados (3 de 5 tabs) sumando cross-scope `total` / `open` /
+ *    `finalized`.
  *  - **1 sola fetch a `/plans?mine_only=true`** cubre Mis urgentes / Mis
  *    vencidos aplicando los mismos helpers client-side que usa `PlansTable`
  *    (`filterUrgent` / `filterOverdueMine`).
@@ -41,9 +41,8 @@ export function usePlansTabCounters(
   kinds: PlanKind[],
   cacheNamespace: string,
 ): PlansTabCounters {
-  // Base filters = actuales, pero sin params view-derivados. Copia además
-  // `view: "all"` (irrelevante server-side; sirve para desactivar el
-  // "force awaiting_human" del serializer cuando la tab activa era esa).
+  // Base filters = actuales, pero sin params view-derivados. Los counts
+  // reflejan "qué verías si clickeás esa tab", no el pool ya filtrado.
   const baseFilters = useMemo<PlansFilters>(() => ({
     ...filters,
     view: "all",
@@ -110,7 +109,6 @@ export function usePlansTabCounters(
       c.all = rows.reduce((s, r) => s + r.total, 0);
       c.active = rows.reduce((s, r) => s + r.open, 0);
       c.finalized = rows.reduce((s, r) => s + r.finalized, 0);
-      c.awaiting_human = rows.reduce((s, r) => s + (r.awaiting_human ?? 0), 0);
     }
     if (mineQuery.data) {
       c.mine_urgent = filterUrgent(mineQuery.data).length;

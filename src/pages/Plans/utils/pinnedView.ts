@@ -8,7 +8,7 @@ import type { PlansView } from "../types/filters";
 const STORAGE_PREFIX = "mcp-panel:pinned-view:";
 
 const VALID_VIEWS: ReadonlySet<PlansView> = new Set<PlansView>([
-  "all", "active", "finalized", "awaiting_human",
+  "all", "active", "finalized",
   "mine_urgent", "mine_overdue",
 ]);
 

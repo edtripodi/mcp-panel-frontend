@@ -18,17 +18,16 @@ export interface PlansViewTabsProps {
 const TABS: ReadonlyArray<{ view: PlansView; label: string }> = [
   { view: "all", label: "Todos" },
   { view: "active", label: "Activos" },
-  { view: "awaiting_human", label: "Acción pendiente" },
   { view: "finalized", label: "Finalizados" },
   { view: "mine_urgent", label: "Mis urgentes" },
   { view: "mine_overdue", label: "Mis vencidos" },
 ];
 
-/** Segmented control de views (Todos / Activos / Acción pendiente /
- *  Finalizados / Mis urgentes / Mis vencidos). Cada tab cambia el data
- *  source y/o el filtro de la tabla, expone un ícono de pin para fijarla
- *  como vista por defecto, y opcionalmente muestra un contador (badge) al
- *  lado del label. */
+/** Segmented control de views (Todos / Activos / Finalizados / Mis
+ *  urgentes / Mis vencidos). Cada tab cambia el data source y/o el filtro
+ *  de la tabla, expone un ícono de pin para fijarla como vista por
+ *  defecto, y opcionalmente muestra un contador (badge) al lado del
+ *  label. */
 export function PlansViewTabs({
   value, onChange, pinnedView, onTogglePin, counts,
 }: PlansViewTabsProps) {

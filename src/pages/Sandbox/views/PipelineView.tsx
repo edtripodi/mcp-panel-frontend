@@ -10,10 +10,13 @@ import { PipelineActivityTab } from "../../Pipeline/components/PipelineActivityT
 import { PipelineModal } from "../../Pipeline/components/PipelineModal";
 import type { PipelineTab } from "../../Pipeline/components/PipelineTabsNav";
 import type { PipelineModalView } from "../../Pipeline/types/modalView";
+import { useJobBucketCounts } from "../../Pipeline/hooks/useJobBucketCounts";
 import {
   JOB_BUCKET_LABELS, JOB_BUCKET_ORDER, JOB_BUCKET_TOOLTIPS,
   type JobBucket,
 } from "../../Pipeline/utils/jobBuckets";
+import { PlansModal } from "../../Plans/components/PlansModal";
+import type { PlansModalView } from "../../Plans/types/modalView";
 import type { PipelineJob } from "../components/CompactJobCard";
 import type { PipelineDetailVariant } from "../components/PipelineDetailPanel";
 import { PipelineDetailPanel } from "../components/PipelineDetailPanel";
@@ -162,10 +165,20 @@ export function PipelineView({
   const [modalView, setModalView] = useState<PipelineModalView>(null);
   const closeModal = useCallback(() => setModalView(null), []);
 
+  // Modal del plan asociado al job — se abre desde el chip clickeable del
+  // header y desde el `JobPlanSummary`. Vive acá (y no arriba, en la
+  // página) para que el chip funcione igual en /sandbox?view=pipeline (que
+  // no tiene su propio PlansModal).
+  const [planModalView, setPlanModalView] = useState<PlansModalView>(null);
+  const handleOpenPlan = useCallback((planId: number) => {
+    setPlanModalView({ kind: "detail", planId });
+  }, []);
+
   // Bucket UX para separar los jobs por "qué necesita esto". Cinco
   // opciones (Todas / En curso / Esperando respuesta / Necesita humano /
   // Terminadas). Estado local — no viaja a URL: es un filtro de vista.
   const [bucket, setBucket] = useState<JobBucket>("all");
+  const { counts: bucketCounts, approx: bucketCountsApprox } = useJobBucketCounts();
 
   const isActivity = dash.tab === "activity";
   const showActivityTab = !hideActivityTab;
@@ -205,6 +218,8 @@ export function PipelineView({
                 // primero visible del bucket nuevo.
                 patchState({ selectedJobId: null });
               }}
+              counts={bucketCounts}
+              approx={bucketCountsApprox}
             />
           </div>
         )}
@@ -245,6 +260,7 @@ export function PipelineView({
                 selection={selection}
                 onClose={() => patchState({ selectedJobId: null })}
                 onOpenAction={(view) => setModalView(view)}
+                onOpenPlan={handleOpenPlan}
                 variant={variant}
               />
             )}
@@ -256,19 +272,27 @@ export function PipelineView({
         onClose={closeModal}
         onSetView={(next) => setModalView(next)}
       />
+
+      <PlansModal
+        view={planModalView}
+        onClose={() => setPlanModalView(null)}
+        onSetView={(next) => setPlanModalView(next)}
+      />
     </div>
   );
 }
 
-/** Segmented control de los 5 buckets. Wrap en flex — se degrada a dos
- *  líneas en pantallas estrechas sin perder la selección visual. Estado
- *  duro (5 opciones) que probablemente crezca lento; si en el futuro
- *  aparecen más categorías pasamos a Select. */
+/** Segmented control de los 5 buckets con badge de count por bucket. Wrap
+ *  en flex — se degrada a dos líneas en pantallas estrechas sin perder la
+ *  selección visual. Counts cross-etapa (triage + design + feature) via
+ *  `useJobBucketCounts` (FR #1876 = follow-up para count exacto server-side). */
 function BucketBar({
-  value, onChange,
+  value, onChange, counts, approx,
 }: {
   value: JobBucket;
   onChange: (next: JobBucket) => void;
+  counts: Record<JobBucket, number>;
+  approx: boolean;
 }) {
   return (
     <div
@@ -278,15 +302,23 @@ function BucketBar({
     >
       {JOB_BUCKET_ORDER.map((b) => {
         const active = value === b;
+        const count = counts[b];
         return (
-          <Tooltip key={b} content={JOB_BUCKET_TOOLTIPS[b]}>
+          <Tooltip
+            key={b}
+            content={
+              approx
+                ? `${JOB_BUCKET_TOOLTIPS[b]} (count aprox. — FR #1876 pendiente)`
+                : JOB_BUCKET_TOOLTIPS[b]
+            }
+          >
             <button
               type="button"
               role="tab"
               aria-selected={active}
               onClick={() => onChange(b)}
               className={
-                "px-2.5 py-1 rounded-md text-xs transition " + (
+                "px-2.5 py-1 rounded-md text-xs transition inline-flex items-center gap-1.5 " + (
                   active
                     ? "bg-primary/10 text-primary font-medium"
                     : "text-default-500 hover:text-foreground hover:bg-default-100"
@@ -294,6 +326,18 @@ function BucketBar({
               }
             >
               {JOB_BUCKET_LABELS[b]}
+              <span
+                className={
+                  "inline-flex items-center justify-center min-w-[1.25rem] h-4 "
+                  + "px-1 rounded-full text-[10px] font-semibold tabular-nums "
+                  + (active
+                    ? "bg-primary/15 text-primary"
+                    : "bg-default-100 text-default-600")
+                }
+                aria-label={`${count} items`}
+              >
+                {count}
+              </span>
             </button>
           </Tooltip>
         );
