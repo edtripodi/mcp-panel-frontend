@@ -1,9 +1,11 @@
 import { Button } from "@heroui/button";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ExternalLink, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getListarConversaciones } from "../api/chatClient";
+import { postNuevaConversacion } from "../api/chatClient";
+import { chatWs } from "../api/chatWsClient";
+import { getAccessToken } from "../auth/token";
 import { useChatPrefill } from "../contexts/ChatPrefillContext";
 import { ChatJobContextCard } from "../pages/Chat/ChatJobContextCard";
 import { ConversationsList } from "../pages/Chat/ConversationsList";
@@ -18,47 +20,41 @@ type PanelView = "list" | "thread";
 
 /** Panel dockeado a la derecha del body, coexistiendo con el contenido de la
  *  página (no es un Drawer con backdrop). Modelo de navegación **master → detail**:
- *  la vista por default es `"thread"` (auto-resuelve la última conversación
- *  activa del backend); el user vuelve al listado con el back arrow del header
- *  y desde ahí elige otra conversación. Si el auto-resolve no encuentra
- *  ninguna activa, arranca en `"list"` para que el user cree una. No comparte
- *  estado con la página `/chat` — su `cid` es local al panel. */
+ *  la vista por default es `"list"` para que abrir el panel no continúe la
+ *  última conversación por accidente — el user elige explícitamente (crear
+ *  nueva o abrir una existente). Excepción: si viene un `pendingPrefill`
+ *  (ej. "Contestar preguntas" desde el pipeline), auto-creamos una conv
+ *  nueva y saltamos al thread para que el prefill aterrice ahí y no en la
+ *  conversación vieja. No comparte estado con la página `/chat` — su `cid`
+ *  es local al panel. */
 export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
+  const qc = useQueryClient();
   const [cid, setCid] = useState<number | null>(null);
-  const [view, setView] = useState<PanelView>("thread");
+  const [view, setView] = useState<PanelView>("list");
   const [includeObfuscated, setIncludeObfuscated] = useState(true);
   const { activeJobContext, clearJobContext, pendingPrefill } = useChatPrefill();
 
-  const latestActiveQuery = useQuery({
-    queryKey: [
-      "getListarConversaciones",
-      { includeObfuscated: false, limit: 1, hint: "sidepanel-latest" },
-    ],
-    queryFn: () =>
-      getListarConversaciones({ include_obfuscated: false, limit: 1 }),
-    enabled: cid == null,
+  const prefillNewConvMutation = useMutation({
+    mutationFn: postNuevaConversacion,
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
+      qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
+      chatWs.connect(getAccessToken);
+      setCid(created.id);
+      setView("thread");
+    },
   });
 
+  // Guard del prefill: si aparece un `pendingPrefill` sin `cid` seleccionado,
+  // el `ThreadInput` no está montado y el prefill quedaría huérfano. Creamos
+  // una conversación nueva y pivotamos a thread — así el prefill del pipeline
+  // no cae en la conv anterior.
   useEffect(() => {
+    if (!pendingPrefill) return;
     if (cid != null) return;
-    if (!latestActiveQuery.isSuccess) return;
-    const items = latestActiveQuery.data.items ?? [];
-    if (items.length > 0) {
-      setCid(items[0].id);
-    } else {
-      setView("list");
-    }
-  }, [cid, latestActiveQuery.isSuccess, latestActiveQuery.data]);
-
-  // Guard del prefill: si aparece un `pendingPrefill` estando en list view,
-  // el `ThreadInput` no está montado y el prefill quedaría huérfano (nunca
-  // se inyecta). Forzamos el pivot a thread — el auto-resolve del `cid` o
-  // el que ya haya elegido el user resuelve la conversación destino.
-  useEffect(() => {
-    if (pendingPrefill && view === "list") {
-      setView("thread");
-    }
-  }, [pendingPrefill, view]);
+    if (prefillNewConvMutation.isPending) return;
+    prefillNewConvMutation.mutate();
+  }, [pendingPrefill, cid, prefillNewConvMutation]);
 
   // ESC context-aware: dentro de un thread vuelve al listado; en el listado
   // cierra el panel entero. Fase bubble + `!e.defaultPrevented` para respetar
