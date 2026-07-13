@@ -4,7 +4,6 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Braces } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
@@ -14,6 +13,7 @@ import {
 import { mcp } from "../../../api/managementClient";
 import type { AuditEntry, LocalDev } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { Pagination } from "../../../components/Pagination";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import { normalizePaged } from "../../../lib/pagination";
@@ -242,7 +242,7 @@ function renderAuditCellContent(
       );
     case "payload":
       return e.payload_json != null ? (
-        <Tooltip content="Ver payload JSON" placement="left">
+        <AppTooltip variant="action" title="Ver payload JSON" placement="left">
           <Button
             isIconOnly
             size="sm"
@@ -253,7 +253,7 @@ function renderAuditCellContent(
           >
             <Braces size={15} />
           </Button>
-        </Tooltip>
+        </AppTooltip>
       ) : null;
   }
 }

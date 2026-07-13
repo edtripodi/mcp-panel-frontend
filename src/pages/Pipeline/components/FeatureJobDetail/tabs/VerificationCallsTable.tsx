@@ -1,7 +1,7 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { useState } from "react";
 import type { FeatureVerdictCall } from "../../../../../api/types";
+import { AppTooltip } from "../../../../../components/ChartTooltipCard";
 import { formatBytes } from "../../../utils/parseStats";
 
 export interface VerificationCallsTableProps {
@@ -109,9 +109,9 @@ function CallRow({
             )}
             {call.nota && (
               <div className="text-xs bg-warning-50 border border-warning-200 rounded p-1.5">
-                <Tooltip content="Nota del validator">
+                <AppTooltip variant="action" title="Nota del validator">
                   <span className="font-semibold text-warning-700">Nota:</span>
-                </Tooltip>{" "}
+                </AppTooltip>{" "}
                 <span className="text-warning-700">{call.nota}</span>
               </div>
             )}

@@ -4,6 +4,10 @@ import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { Tooltip } from "@heroui/tooltip";
+import {
+  AppTooltip,
+  CHART_TOOLTIP_CLASSES,
+} from "../../../components/ChartTooltipCard";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -211,6 +215,7 @@ function renderCell(item: RowItem, columnKey: string, ctx: CellCtx) {
       }
       return (
         <Tooltip
+          classNames={CHART_TOOLTIP_CLASSES}
           content={<HeadTooltip git={git} />}
           placement="top"
           delay={200}
@@ -252,15 +257,21 @@ function renderCell(item: RowItem, columnKey: string, ctx: CellCtx) {
       );
       const wrappedDelete = item.isCanonical
         ? (
-          <Tooltip content="El worktree canonical no se puede borrar (corre el sandbox)">
+          <AppTooltip
+            variant="action"
+            title="El worktree canonical no se puede borrar (corre el sandbox)"
+          >
             <span>{deleteBtn}</span>
-          </Tooltip>
+          </AppTooltip>
         )
         : !ctx.manageAllowed
           ? (
-            <Tooltip content="Requiere capability manage_worktree">
+            <AppTooltip
+              variant="action"
+              title="Requiere capability manage_worktree"
+            >
               <span>{deleteBtn}</span>
-            </Tooltip>
+            </AppTooltip>
           )
           : deleteBtn;
       return (

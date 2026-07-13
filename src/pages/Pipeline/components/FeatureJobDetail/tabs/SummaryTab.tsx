@@ -7,6 +7,9 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FeatureJob, FeatureVerdictEntry } from "../../../../../api/types";
+import {
+  AppTooltip, CHART_TOOLTIP_CLASSES,
+} from "../../../../../components/ChartTooltipCard";
 import { MarkdownView } from "../../../../../components/MarkdownView";
 import {
   featureVerdictColor, featureVerdictKeyLabel, featureVerdictLabel,
@@ -73,12 +76,12 @@ export function SummaryTab({ job, onOpenPlan, onSelectVerdict }: SummaryTabProps
                 </div>
               )}
               {shortSha && (
-                <Tooltip content={job.result_commit ?? ""}>
+                <AppTooltip variant="action" title={job.result_commit ?? ""}>
                   <div className="flex items-center gap-1.5 text-default-700">
                     <GitCommitHorizontal size={12} className="text-default-400" />
                     <code className="truncate">{shortSha}</code>
                   </div>
-                </Tooltip>
+                </AppTooltip>
               )}
             </div>
           ) : (
@@ -232,6 +235,7 @@ function VerdictChip({ v, onSelect }: VerdictChipProps) {
 
   return (
     <Tooltip
+      classNames={CHART_TOOLTIP_CLASSES}
       placement="top"
       delay={150}
       closeDelay={0}

@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import { Switch } from "@heroui/switch";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { getLocalTimeZone, parseDate } from "@internationalized/date";
 import { useEffect, useMemo, useState } from "react";
@@ -439,8 +439,9 @@ export function PlansFilters({
           ON/OFF no cambiaba el resultado). */}
       <div className="col-span-4 md:col-span-4 xl:col-span-2 flex flex-wrap items-center gap-4">
         {filters.view !== "mine_urgent" && filters.view !== "mine_overdue" && (
-          <Tooltip
-            content={idLocked ? LOCK_TOOLTIP
+          <AppTooltip
+            variant="action"
+            title={idLocked ? LOCK_TOOLTIP
               : "Sólo plans donde soy author o assignee"}
           >
             <div>
@@ -453,10 +454,11 @@ export function PlansFilters({
                 <span className="text-xs">Mine only</span>
               </Switch>
             </div>
-          </Tooltip>
+          </AppTooltip>
         )}
-        <Tooltip
-          content={idLocked ? LOCK_TOOLTIP
+        <AppTooltip
+          variant="action"
+          title={idLocked ? LOCK_TOOLTIP
             : "Excluye sub-plans (parent_plan_id != null)"}
         >
           <div>
@@ -469,7 +471,7 @@ export function PlansFilters({
               <span className="text-xs">Top-level only</span>
             </Switch>
           </div>
-        </Tooltip>
+        </AppTooltip>
       </div>
 
       {/* Rangos de fecha — antes vivían en el popover avanzado; ahora quedan
@@ -596,8 +598,9 @@ function AwaitingChipsRow({
         <span className="text-xs text-default-400">Contando…</span>
       ) : (
         <>
-          <Tooltip
-            content={idLocked ? LOCK_TOOLTIP
+          <AppTooltip
+            variant="action"
+            title={idLocked ? LOCK_TOOLTIP
               : allActive ? "Filtro activo. Click para quitarlo."
               : "Todo con acción humana pendiente"}
           >
@@ -615,14 +618,15 @@ function AwaitingChipsRow({
                 Todos {total}
               </Chip>
             </button>
-          </Tooltip>
+          </AppTooltip>
           {PLAN_PENDING_KIND_VALUES.map((kind) => {
             const active = filters.pending_action === kind;
             const count = counts?.byKind[kind] ?? 0;
             return (
-              <Tooltip
+              <AppTooltip
                 key={kind}
-                content={idLocked ? LOCK_TOOLTIP
+                variant="action"
+                title={idLocked ? LOCK_TOOLTIP
                   : active ? "Filtro activo. Click para quitarlo."
                   : `${PLAN_PENDING_KIND_LABELS[kind]}: ${count}`}
               >
@@ -640,7 +644,7 @@ function AwaitingChipsRow({
                     {PLAN_PENDING_KIND_LABELS[kind]} {count}
                   </Chip>
                 </button>
-              </Tooltip>
+              </AppTooltip>
             );
           })}
         </>
@@ -673,7 +677,7 @@ function AdvancedFiltersIconButton({
 
   return (
     <Popover placement="bottom-end" backdrop="opaque">
-      <Tooltip content={tooltipContent} isDisabled={false}>
+      <AppTooltip variant="action" title={tooltipContent}>
         <div className="inline-flex">
           <PopoverTrigger>
             <button
@@ -705,7 +709,7 @@ function AdvancedFiltersIconButton({
             </button>
           </PopoverTrigger>
         </div>
-      </Tooltip>
+      </AppTooltip>
       <PopoverContent className="p-0 w-[min(90vw,32rem)]">
         <div className="p-4 max-h-[calc(100vh-8rem)] overflow-y-auto w-full">
           <AdvancedFiltersPanel
@@ -971,7 +975,10 @@ function AdvancedFiltersPanel({
             description="ID del plan padre"
             aria-label="Filtrar por parent plan id"
           />
-          <Tooltip content="Incluye descendientes recursivos del parent">
+          <AppTooltip
+            variant="action"
+            title="Incluye descendientes recursivos del parent"
+          >
             <div className="pb-2">
               <Switch
                 size="sm"
@@ -982,7 +989,7 @@ function AdvancedFiltersPanel({
                 <span className="text-xs">Subplans recursivos</span>
               </Switch>
             </div>
-          </Tooltip>
+          </AppTooltip>
         </div>
       </div>
 

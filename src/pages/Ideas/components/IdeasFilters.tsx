@@ -1,11 +1,11 @@
 import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
-import { Tooltip } from "@heroui/tooltip";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { FrontendProjectLite } from "../../../api/types";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import {
   SearchModeSelector, type SearchMode,
 } from "../../../components/SearchModeSelector";
@@ -142,7 +142,7 @@ export function IdeasFilters({
         />
       </div>
 
-      <Tooltip content={LOCK_TOOLTIP} isDisabled={!idLocked}>
+      <AppTooltip variant="action" title={LOCK_TOOLTIP} isDisabled={!idLocked}>
         <div className="col-span-2 md:col-span-2 xl:col-span-2">
           <Select
             size="sm"
@@ -165,9 +165,9 @@ export function IdeasFilters({
             </>
           </Select>
         </div>
-      </Tooltip>
+      </AppTooltip>
 
-      <Tooltip content={LOCK_TOOLTIP} isDisabled={!idLocked}>
+      <AppTooltip variant="action" title={LOCK_TOOLTIP} isDisabled={!idLocked}>
         <div className="col-span-2 md:col-span-2 xl:col-span-2">
           <Selector<FrontendProjectLite>
             query={{
@@ -192,9 +192,9 @@ export function IdeasFilters({
             isDisabled={idLocked}
           />
         </div>
-      </Tooltip>
+      </AppTooltip>
 
-      <Tooltip content={LOCK_TOOLTIP} isDisabled={!idLocked}>
+      <AppTooltip variant="action" title={LOCK_TOOLTIP} isDisabled={!idLocked}>
         <div className="col-span-4 md:col-span-4 xl:col-span-2">
           <SelectTeam
             value={filters.owner_team_role_slug}
@@ -206,7 +206,7 @@ export function IdeasFilters({
             isDisabled={idLocked}
           />
         </div>
-      </Tooltip>
+      </AppTooltip>
 
       <div className="col-span-4 md:col-span-8 xl:col-span-1 flex justify-end">
         {showReset && (

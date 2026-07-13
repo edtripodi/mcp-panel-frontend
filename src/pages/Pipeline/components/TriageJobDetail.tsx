@@ -1,7 +1,6 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Clock } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
@@ -12,6 +11,7 @@ import {
 } from "../../../api/labels";
 import type { TriageJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { CopyButton } from "../../../components/CopyButton";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
@@ -119,22 +119,22 @@ export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailPr
               <span>{job.attempts} intento{job.attempts === 1 ? "" : "s"}</span>
             )}
             {job.requested_at && (
-              <Tooltip content={`Encolado: ${job.requested_at}`}>
+              <AppTooltip variant="action" title={`Encolado: ${job.requested_at}`}>
                 <span className="flex items-center gap-1">
                   <Clock size={12} className="text-default-400" />
                   Encolado {formatDateTime(job.requested_at)}
                 </span>
-              </Tooltip>
+              </AppTooltip>
             )}
             {job.picked_at && (
-              <Tooltip content={`Tomado: ${job.picked_at}`}>
+              <AppTooltip variant="action" title={`Tomado: ${job.picked_at}`}>
                 <span>Tomado {formatDateTime(job.picked_at)}</span>
-              </Tooltip>
+              </AppTooltip>
             )}
             {job.finished_at && (
-              <Tooltip content={`Terminó: ${job.finished_at}`}>
+              <AppTooltip variant="action" title={`Terminó: ${job.finished_at}`}>
                 <span>Terminó {formatDateTime(job.finished_at)}</span>
-              </Tooltip>
+              </AppTooltip>
             )}
             {(() => {
               const secs = durationSeconds(job.picked_at, job.finished_at);

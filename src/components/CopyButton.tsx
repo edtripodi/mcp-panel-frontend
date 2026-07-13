@@ -1,7 +1,7 @@
 import { Button } from "@heroui/button";
-import { Tooltip } from "@heroui/tooltip";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
+import { AppTooltip } from "./ChartTooltipCard";
 
 export interface CopyButtonProps {
   /** Texto que va al clipboard. Si está vacío, el botón queda deshabilitado. */
@@ -56,7 +56,7 @@ export function CopyButton({
   const effectiveLabel = state === "copied" ? "Copiado" : label;
 
   return (
-    <Tooltip content={effectiveTooltip}>
+    <AppTooltip variant="action" title={effectiveTooltip}>
       <Button
         size="sm"
         variant={variant}
@@ -75,6 +75,6 @@ export function CopyButton({
           ? (state === "copied" ? <Check size={14} /> : <Copy size={14} />)
           : effectiveLabel}
       </Button>
-    </Tooltip>
+    </AppTooltip>
   );
 }

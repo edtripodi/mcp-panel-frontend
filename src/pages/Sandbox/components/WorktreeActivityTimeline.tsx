@@ -1,10 +1,6 @@
-import { Tooltip } from "@heroui/tooltip";
 import { useMemo } from "react";
 import type { MountWorktreeItem } from "../../../api/types";
-import {
-  CHART_TOOLTIP_CLASSES,
-  ChartTooltipCard,
-} from "../../../components/ChartTooltipCard";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_WINDOW_MS = 7 * DAY_MS;
@@ -266,26 +262,21 @@ function DotMarker(
     : "";
 
   return (
-    <Tooltip
-      content={
-        <ChartTooltipCard
-          title={dot.wt.label}
-          subtitle={
-            dot.isApplied
-              ? "worktree activo"
-              : dot.kind === "canonical"
-                ? "canonical"
-                : dot.kind === "lease"
-                  ? "lease"
-                  : undefined
-          }
-          rows={tooltipRows}
-          footer={git?.head_subject}
-        />
+    <AppTooltip
+      variant="dense"
+      title={dot.wt.label}
+      subtitle={
+        dot.isApplied
+          ? "worktree activo"
+          : dot.kind === "canonical"
+            ? "canonical"
+            : dot.kind === "lease"
+              ? "lease"
+              : undefined
       }
-      classNames={CHART_TOOLTIP_CLASSES}
+      rows={tooltipRows}
+      footer={git?.head_subject}
       placement="top"
-      delay={150}
     >
       <div
         tabIndex={0}
@@ -336,7 +327,7 @@ function DotMarker(
           </span>
         )}
       </div>
-    </Tooltip>
+    </AppTooltip>
   );
 }
 

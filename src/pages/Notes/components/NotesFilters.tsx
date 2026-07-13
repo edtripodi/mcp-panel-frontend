@@ -1,9 +1,9 @@
 import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
-import { Tooltip } from "@heroui/tooltip";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import {
   SearchModeSelector, type SearchMode,
 } from "../../../components/SearchModeSelector";
@@ -158,7 +158,7 @@ export function NotesFilters({
         />
       </div>
 
-      <Tooltip content={LOCK_TOOLTIP} isDisabled={!idLocked}>
+      <AppTooltip variant="action" title={LOCK_TOOLTIP} isDisabled={!idLocked}>
         <div className="col-span-2 md:col-span-2 xl:col-span-2">
           <Select
             size="sm"
@@ -178,9 +178,9 @@ export function NotesFilters({
             ))}
           </Select>
         </div>
-      </Tooltip>
+      </AppTooltip>
 
-      <Tooltip content={LOCK_TOOLTIP} isDisabled={!idLocked}>
+      <AppTooltip variant="action" title={LOCK_TOOLTIP} isDisabled={!idLocked}>
         <div className="col-span-2 md:col-span-2 xl:col-span-2">
           <SelectPrioridad
             value={filters.priority}
@@ -192,7 +192,7 @@ export function NotesFilters({
             isDisabled={idLocked}
           />
         </div>
-      </Tooltip>
+      </AppTooltip>
 
       <div className="col-span-4 md:col-span-8 xl:col-span-1 flex justify-end">
         {showReset && (

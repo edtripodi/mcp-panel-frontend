@@ -1,12 +1,12 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Archive, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { Note } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 
 export interface NoteActionsProps {
   note: Note;
@@ -48,7 +48,7 @@ export function NoteActions({ note, onAfterAction }: NoteActionsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 mr-auto">
       {canArchive && (
-        <Tooltip content="Archiva la nota (PATCH /notes/{id} con {status: 'archived'}). Archive es one-way.">
+        <AppTooltip variant="action" title="Archiva la nota (PATCH /notes/{id} con {status: 'archived'}). Archive es one-way.">
           <Button
             size="sm"
             variant="flat"
@@ -59,11 +59,11 @@ export function NoteActions({ note, onAfterAction }: NoteActionsProps) {
           >
             Archivar
           </Button>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {!confirmDelete ? (
-        <Tooltip content="Hard delete (DELETE /notes/{id}). No se puede recuperar.">
+        <AppTooltip variant="action" title="Hard delete (DELETE /notes/{id}). No se puede recuperar.">
           <Button
             size="sm"
             variant="flat"
@@ -73,7 +73,7 @@ export function NoteActions({ note, onAfterAction }: NoteActionsProps) {
           >
             Borrar
           </Button>
-        </Tooltip>
+        </AppTooltip>
       ) : (
         <div className="flex items-center gap-2">
           <span className="text-xs text-danger">¿Confirmás borrar?</span>

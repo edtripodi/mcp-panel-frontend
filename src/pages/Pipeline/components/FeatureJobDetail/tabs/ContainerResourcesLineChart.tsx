@@ -1,6 +1,5 @@
-import { Tooltip } from "@heroui/tooltip";
-import { useMemo, useState } from "react";
-import { CHART_TOOLTIP_CLASSES, ChartTooltipCard } from "../../../../../components/ChartTooltipCard";
+import { useMemo } from "react";
+import { AppTooltip } from "../../../../../components/ChartTooltipCard";
 import { formatBytes, type NormalizedSample } from "../../../utils/parseStats";
 import type { ResourceMetric } from "./resourceMetric";
 import { METRIC_LABEL } from "./resourceMetric";
@@ -198,8 +197,10 @@ export function ContainerResourcesLineChart({
           if (!last) return null;
           const isDim = hoveredContainer !== null && hoveredContainer !== c;
           const swatch = FILL_SWATCH[idx % FILL_SWATCH.length];
-          const tooltipContent = (
-            <ChartTooltipCard
+          return (
+            <AppTooltip
+              key={`p-${c}`}
+              variant="dense"
               title={c}
               subtitle={METRIC_LABEL[metric]}
               rows={[
@@ -211,13 +212,6 @@ export function ContainerResourcesLineChart({
                   label: "t final", value: `${last.t.toFixed(0)}s`,
                 },
               ]}
-            />
-          );
-          return (
-            <Tooltip
-              key={`p-${c}`}
-              content={tooltipContent}
-              classNames={CHART_TOOLTIP_CLASSES}
             >
               <circle
                 cx={xScale(last.t)}
@@ -226,7 +220,7 @@ export function ContainerResourcesLineChart({
                 className={swatch + " transition-opacity"}
                 opacity={isDim ? 0.25 : 1}
               />
-            </Tooltip>
+            </AppTooltip>
           );
         })}
       </svg>

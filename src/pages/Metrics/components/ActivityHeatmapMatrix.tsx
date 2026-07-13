@@ -1,10 +1,10 @@
-import { Tooltip } from "@heroui/tooltip";
 import { useState } from "react";
 import type {
   ActivityHeatmap,
   ActivityHeatmapCell,
   ActivityHeatmapDevBreakdown,
 } from "../../../api/types";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { HEATMAP_SCALE, heatmapColor } from "../utils/heatmapColor";
 import { HeatmapDevChips } from "./HeatmapDevChips";
 import { StatCard } from "./StatCard";
@@ -130,19 +130,18 @@ function DayRow({
         const cellHeight = compact ? "h-3" : "h-6";
         const dimClass = isDim ? "opacity-20" : "";
         return (
-          <Tooltip
+          <AppTooltip
             key={`c-${dow}-${h}`}
-            content={tooltipText}
+            variant="action"
+            title={tooltipText}
             placement="top"
-            delay={150}
-            closeDelay={50}
           >
             <div
               role="img"
               aria-label={tooltipText}
               className={`${cellHeight} ${cellClass} ${dimClass} rounded-sm transition-opacity`}
             />
-          </Tooltip>
+          </AppTooltip>
         );
       })}
     </>
@@ -274,11 +273,11 @@ function HeatmapMarginals({
               ? `${devName} · ${pad2(h)}:00 — ${devCount} de ${count} ${eventosLabel}`
               : `${pad2(h)}:00 — ${count} ${eventosLabel}`;
             return (
-              <Tooltip
+              <AppTooltip
                 key={`mhour-${h}`}
-                content={tooltip}
+                variant="action"
+                title={tooltip}
                 placement="top"
-                delay={150}
               >
                 <div className="flex-1 flex flex-col justify-end h-full relative">
                   <div
@@ -295,7 +294,7 @@ function HeatmapMarginals({
                     />
                   )}
                 </div>
-              </Tooltip>
+              </AppTooltip>
             );
           })}
         </div>

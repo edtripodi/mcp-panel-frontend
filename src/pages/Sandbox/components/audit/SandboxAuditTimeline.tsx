@@ -2,7 +2,7 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { useQueries } from "@tanstack/react-query";
 import { ExternalLink, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -279,11 +279,11 @@ function TimelineRow({
             {event.to_label && <code>{event.to_label}</code>}
           </span>
         )}
-        <Tooltip content={formatDateTime(event.at)}>
+        <AppTooltip variant="action" title={formatDateTime(event.at)}>
           <span className="ml-auto text-default-500">
             {formatRelative(event.at)}
           </span>
-        </Tooltip>
+        </AppTooltip>
       </div>
       {event.payload && Object.keys(event.payload).length > 0 && (
         <p className="mt-1 text-[11px] font-mono text-default-500 truncate">

@@ -2,7 +2,7 @@ import { Chip } from "@heroui/chip";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import {
   AlertTriangle, Bot, GitBranch, GitCommitHorizontal, User, Workflow,
 } from "lucide-react";
@@ -231,11 +231,14 @@ function renderCell(
             {item.row.bulk.applied_label}
           </Chip>
           {item.differsFromCanonical === true && (
-            <Tooltip content="El HEAD del worktree corriendo no coincide con canonical (posible delta pendiente de mergear a main).">
+            <AppTooltip
+              variant="action"
+              title="El HEAD del worktree corriendo no coincide con canonical (posible delta pendiente de mergear a main)."
+            >
               <Chip size="sm" variant="bordered" color="warning">
                 ≠ canonical
               </Chip>
-            </Tooltip>
+            </AppTooltip>
           )}
         </div>
       ) : (
@@ -248,11 +251,14 @@ function renderCell(
           <GitBranch size={12} className="text-default-400" />
           <code>{git.ref}</code>
           {git.dirty && (
-            <Tooltip content="git status --porcelain reporta cambios sin commitear.">
+            <AppTooltip
+              variant="action"
+              title="git status --porcelain reporta cambios sin commitear."
+            >
               <Chip size="sm" variant="flat" color="warning">
                 dirty
               </Chip>
-            </Tooltip>
+            </AppTooltip>
           )}
         </span>
       ) : (
@@ -261,8 +267,9 @@ function renderCell(
 
     case "commit":
       return git?.head_short ? (
-        <Tooltip
-          content={
+        <AppTooltip
+          variant="action"
+          title={
             git.head_subject
               ? `${git.head_sha} · ${git.head_subject}`
               : (git.head_sha ?? git.head_short)
@@ -277,7 +284,7 @@ function renderCell(
               </span>
             )}
           </span>
-        </Tooltip>
+        </AppTooltip>
       ) : (
         <span className="text-xs text-default-400">—</span>
       );
@@ -297,11 +304,11 @@ function renderCell(
 
     case "when":
       return git?.head_at ? (
-        <Tooltip content={formatDateTime(git.head_at)}>
+        <AppTooltip variant="action" title={formatDateTime(git.head_at)}>
           <span className="text-xs text-default-500">
             {formatRelative(git.head_at)}
           </span>
-        </Tooltip>
+        </AppTooltip>
       ) : (
         <span className="text-xs text-default-400">—</span>
       );
@@ -335,8 +342,9 @@ function renderCell(
     case "pipeline":
       return item.row.linkedFeatureJob ? (
         <div className="flex flex-wrap items-center gap-1">
-          <Tooltip
-            content={
+          <AppTooltip
+            variant="action"
+            title={
               onOpenPlan
                 ? `feature_job #${item.row.linkedFeatureJob.id} · plan #${item.row.linkedFeatureJob.plan_id} · ${item.row.linkedFeatureJob.status} · click para abrir el detalle del plan`
                 : `feature_job #${item.row.linkedFeatureJob.id} · plan #${item.row.linkedFeatureJob.plan_id} · ${item.row.linkedFeatureJob.status}`
@@ -382,13 +390,16 @@ function renderCell(
                 plan #{item.row.linkedFeatureJob.plan_id}
               </Chip>
             )}
-          </Tooltip>
+          </AppTooltip>
           {item.needsAttention && (
-            <Tooltip content="Autofix + gate humano abierto: contestar / aprobar / mergear / reintentar. Click en el sandbox para deep-link.">
+            <AppTooltip
+              variant="action"
+              title="Autofix + gate humano abierto: contestar / aprobar / mergear / reintentar. Click en el sandbox para deep-link."
+            >
               <Chip size="sm" variant="flat" color="danger">
                 Necesita atención
               </Chip>
-            </Tooltip>
+            </AppTooltip>
           )}
         </div>
       ) : (

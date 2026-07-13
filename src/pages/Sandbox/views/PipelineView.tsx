@@ -1,4 +1,4 @@
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -404,9 +404,10 @@ function BucketBar({
         const active = value === b;
         const count = counts[b];
         return (
-          <Tooltip
+          <AppTooltip
             key={b}
-            content={
+            variant="action"
+            title={
               approx
                 ? `${JOB_BUCKET_TOOLTIPS[b]} (count aprox. — FR #1876 pendiente)`
                 : JOB_BUCKET_TOOLTIPS[b]
@@ -439,7 +440,7 @@ function BucketBar({
                 {count}
               </span>
             </button>
-          </Tooltip>
+          </AppTooltip>
         );
       })}
     </div>

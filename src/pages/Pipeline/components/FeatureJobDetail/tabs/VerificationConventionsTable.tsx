@@ -1,6 +1,6 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import type { FeatureVerdictConventionCheck } from "../../../../../api/types";
+import { AppTooltip } from "../../../../../components/ChartTooltipCard";
 
 export interface VerificationConventionsTableProps {
   checks: FeatureVerdictConventionCheck[];
@@ -59,9 +59,9 @@ export function VerificationConventionsTable({
                 </td>
                 <td className="px-2 py-1 text-default-600">
                   {c.detalle ? (
-                    <Tooltip content={c.detalle}>
+                    <AppTooltip variant="action" title={c.detalle}>
                       <span className="line-clamp-2">{c.detalle}</span>
-                    </Tooltip>
+                    </AppTooltip>
                   ) : (
                     "—"
                   )}

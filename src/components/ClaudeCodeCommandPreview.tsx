@@ -1,7 +1,7 @@
 import { Button } from "@heroui/button";
-import { Tooltip } from "@heroui/tooltip";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
+import { AppTooltip } from "./ChartTooltipCard";
 
 export interface ClaudeCodeCommandPreviewProps {
   command: string;
@@ -37,7 +37,7 @@ export function ClaudeCodeCommandPreview({
         {command}
       </pre>
       <div className="flex items-center gap-2">
-        <Tooltip content="Copia el comando al portapapeles. Pegalo en Claude Code y ejecutalo para aplicar el cambio.">
+        <AppTooltip variant="action" title="Copia el comando al portapapeles. Pegalo en Claude Code y ejecutalo para aplicar el cambio.">
           <Button
             size="sm"
             variant="flat"
@@ -47,7 +47,7 @@ export function ClaudeCodeCommandPreview({
           >
             {copied ? "Copiado" : "Copiar comando para Claude Code"}
           </Button>
-        </Tooltip>
+        </AppTooltip>
         {copied && (
           <span className="text-xs text-default-500">
             Pegalo en Claude Code para ejecutar.

@@ -1,5 +1,6 @@
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
+import { CHART_TOOLTIP_CLASSES } from "./ChartTooltipCard";
 
 export interface ChipsOverflowProps {
   values: string[];
@@ -31,6 +32,7 @@ export function ChipsOverflow({
       ))}
       {hidden.length > 0 && (
         <Tooltip
+          classNames={CHART_TOOLTIP_CLASSES}
           placement="top"
           content={
             <div className="flex flex-col gap-0.5 max-w-xs py-1">

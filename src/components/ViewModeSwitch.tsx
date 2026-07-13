@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
-import { Tooltip } from "@heroui/tooltip";
 import { LayoutGrid, Table as TableIcon } from "lucide-react";
+import { AppTooltip } from "./ChartTooltipCard";
 
 export type ViewMode = "table" | "cards";
 
@@ -64,7 +64,7 @@ export function ViewModeSwitch({ value, onChange }: ViewModeSwitchProps) {
       aria-label="Modo de vista"
       className="inline-flex items-center border border-divider rounded-md overflow-hidden"
     >
-      <Tooltip content="Vista tabla">
+      <AppTooltip variant="action" title="Vista tabla">
         <Button
           size="sm"
           variant={value === "table" ? "flat" : "light"}
@@ -75,8 +75,8 @@ export function ViewModeSwitch({ value, onChange }: ViewModeSwitchProps) {
         >
           <TableIcon size={16} />
         </Button>
-      </Tooltip>
-      <Tooltip content="Vista cards">
+      </AppTooltip>
+      <AppTooltip variant="action" title="Vista cards">
         <Button
           size="sm"
           variant={value === "cards" ? "flat" : "light"}
@@ -87,7 +87,7 @@ export function ViewModeSwitch({ value, onChange }: ViewModeSwitchProps) {
         >
           <LayoutGrid size={16} />
         </Button>
-      </Tooltip>
+      </AppTooltip>
     </div>
   );
 }

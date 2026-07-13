@@ -1,10 +1,10 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { Clock, MessageCircle } from "lucide-react";
 import {
   featureJobStatusColor, featureJobStatusLabel,
 } from "../../../../api/labels";
 import type { FeatureJob } from "../../../../api/types";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { CopyButton } from "../../../../components/CopyButton";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { durationSeconds, formatShortDuration } from "../../utils/jobTiming";
@@ -59,11 +59,11 @@ export function FeatureJobHeader({
           {job.service_slug ? <code>{job.service_slug}</code> : null}
           <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
           {typeof job.design_job_id === "number" && (
-            <Tooltip content={`Diseño de origen: design_job #${job.design_job_id}`}>
+            <AppTooltip variant="action" title={`Diseño de origen: design_job #${job.design_job_id}`}>
               <Chip size="sm" variant="flat" color="secondary">
                 design #{job.design_job_id}
               </Chip>
-            </Tooltip>
+            </AppTooltip>
           )}
           {showFeedback && (
             <span className="flex items-center gap-1">
@@ -72,17 +72,17 @@ export function FeatureJobHeader({
             </span>
           )}
           {job.requested_at && (
-            <Tooltip content={`Encolado: ${job.requested_at}`}>
+            <AppTooltip variant="action" title={`Encolado: ${job.requested_at}`}>
               <span className="flex items-center gap-1">
                 <Clock size={12} className="text-default-400" />
                 Encolado {formatDateTime(job.requested_at)}
               </span>
-            </Tooltip>
+            </AppTooltip>
           )}
           {job.finished_at && (
-            <Tooltip content={`Terminó: ${job.finished_at}`}>
+            <AppTooltip variant="action" title={`Terminó: ${job.finished_at}`}>
               <span>Terminó {formatDateTime(job.finished_at)}</span>
-            </Tooltip>
+            </AppTooltip>
           )}
           {runSeconds != null && (
             <span>Duración {formatShortDuration(runSeconds)}</span>

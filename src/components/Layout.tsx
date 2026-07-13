@@ -3,7 +3,6 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Divider } from "@heroui/divider";
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
-import { Tooltip } from "@heroui/tooltip";
 import {
   BarChart3,
   Bug,
@@ -40,6 +39,7 @@ import {
   useSidebarPendingCounts, type SidebarPendingCounts,
 } from "./hooks/useSidebarPendingCounts";
 import { useThemeMode } from "../lib/theme";
+import { AppTooltip } from "./ChartTooltipCard";
 import { ChatLauncher } from "./ChatLauncher";
 import { ChatSidePanel } from "./ChatSidePanel";
 import { SearchPalette } from "./SearchPalette";
@@ -338,8 +338,9 @@ function LayoutInner() {
               </div>
             </PopoverContent>
           </Popover>
-          <Tooltip
-            content={`Cambiar a modo ${theme === "dark" ? "claro" : "oscuro"}`}
+          <AppTooltip
+            variant="action"
+            title={`Cambiar a modo ${theme === "dark" ? "claro" : "oscuro"}`}
           >
             <Button
               isIconOnly
@@ -351,7 +352,7 @@ function LayoutInner() {
             >
               {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             </Button>
-          </Tooltip>
+          </AppTooltip>
         </div>
       </aside>
 

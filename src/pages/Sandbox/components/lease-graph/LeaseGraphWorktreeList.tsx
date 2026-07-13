@@ -1,6 +1,7 @@
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { Tooltip } from "@heroui/tooltip";
+import { CHART_TOOLTIP_CLASSES } from "../../../../components/ChartTooltipCard";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, GitBranch, Layers } from "lucide-react";
 import { useMemo } from "react";
@@ -145,6 +146,7 @@ export function LeaseGraphWorktreeList(
                       </span>
                     </span>
                     <Tooltip
+                      classNames={CHART_TOOLTIP_CLASSES}
                       content={<WorktreeShaTooltip wt={wt} isApplied={isApplied} />}
                       placement="top"
                       delay={200}

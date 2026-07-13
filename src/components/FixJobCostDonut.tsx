@@ -1,8 +1,7 @@
-import { Tooltip } from "@heroui/tooltip";
 import { useMemo, useState } from "react";
 import type { FixJobCostSummary } from "../api/types";
 import { formatUsd } from "../pages/Metrics/utils/formatDuration";
-import { CHART_TOOLTIP_CLASSES, ChartTooltipCard } from "./ChartTooltipCard";
+import { AppTooltip } from "./ChartTooltipCard";
 
 const TOKEN_FMT = new Intl.NumberFormat("es-AR");
 
@@ -173,29 +172,23 @@ export function FixJobCostDonut({
                 s.endAngle,
               );
               return (
-                <Tooltip
+                <AppTooltip
                   key={s.phase}
-                  content={
-                    <ChartTooltipCard
-                      title={s.label}
-                      subtitle={`${s.count} run${s.count === 1 ? "" : "s"}`}
-                      rows={[
-                        {
-                          label: "Costo",
-                          value: formatUsd(s.cost),
-                          color: s.bg,
-                        },
-                        {
-                          label: "Participación",
-                          value: `${s.pct.toFixed(1)}%`,
-                        },
-                      ]}
-                    />
-                  }
-                  classNames={CHART_TOOLTIP_CLASSES}
+                  variant="dense"
+                  title={s.label}
+                  subtitle={`${s.count} run${s.count === 1 ? "" : "s"}`}
+                  rows={[
+                    {
+                      label: "Costo",
+                      value: formatUsd(s.cost),
+                      color: s.bg,
+                    },
+                    {
+                      label: "Participación",
+                      value: `${s.pct.toFixed(1)}%`,
+                    },
+                  ]}
                   placement="top"
-                  delay={150}
-                  closeDelay={50}
                 >
                   <path
                     d={path}
@@ -212,7 +205,7 @@ export function FixJobCostDonut({
                     tabIndex={0}
                     aria-label={`${s.label}: ${formatUsd(s.cost)} (${s.pct.toFixed(1)}%)`}
                   />
-                </Tooltip>
+                </AppTooltip>
               );
             })}
           </svg>

@@ -2,7 +2,7 @@ import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { Chip } from "@heroui/chip";
 import { Skeleton } from "@heroui/skeleton";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -264,17 +264,17 @@ export function PlansSummaryTable({
                 <th className="text-right font-medium py-1 pl-2 pr-4">Tot</th>
                 <th className="text-left font-medium py-1 pl-4 pr-2">Prioridad</th>
                 <th className="text-right font-medium py-1 pl-2 pr-1">
-                  <Tooltip content="Abiertos / Finalizados" size="sm">
+                  <AppTooltip variant="action" title="Abiertos / Finalizados">
                     <span>Abr / Fin</span>
-                  </Tooltip>
+                  </AppTooltip>
                 </th>
                 <th className="text-left font-medium py-1 pl-3 pr-1">
-                  <Tooltip
-                    content="Acciones humanas pendientes por categoría"
-                    size="sm"
+                  <AppTooltip
+                    variant="action"
+                    title="Acciones humanas pendientes por categoría"
                   >
                     <span>Pend.</span>
-                  </Tooltip>
+                  </AppTooltip>
                 </th>
               </tr>
             </thead>
@@ -442,7 +442,7 @@ function PriorityDot({
   priority, count, label,
 }: { priority: PlanPriority | "none"; count: number; label: string }) {
   return (
-    <Tooltip content={`${label}: ${count}`} size="sm">
+    <AppTooltip variant="action" title={`${label}: ${count}`}>
       <span className="inline-flex items-center gap-1">
         <span
           className={
@@ -452,7 +452,7 @@ function PriorityDot({
         />
         <span className="text-xs tabular-nums text-default-600">{count}</span>
       </span>
-    </Tooltip>
+    </AppTooltip>
   );
 }
 
@@ -460,7 +460,7 @@ function KindDot({
   kind, count, label,
 }: { kind: PlanPendingKind; count: number; label: string }) {
   return (
-    <Tooltip content={`${label}: ${count}`} size="sm">
+    <AppTooltip variant="action" title={`${label}: ${count}`}>
       <span className="inline-flex items-center gap-1">
         <span
           className={
@@ -470,6 +470,6 @@ function KindDot({
         />
         <span className="text-xs tabular-nums text-default-600">{count}</span>
       </span>
-    </Tooltip>
+    </AppTooltip>
   );
 }

@@ -3,7 +3,7 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
@@ -633,13 +633,13 @@ function renderCellContent(
       );
     case "scope":
       return (
-        <Tooltip content={`${p.scope_type}:${p.scope_id}`}>
+        <AppTooltip variant="action" title={`${p.scope_type}:${p.scope_id}`}>
           <code className="text-xs">
             {p.scope_type === "global" ? "global" :
               p.scope_type === "cross" ? `cross:${p.scope_id}` :
               p.scope_id}
           </code>
-        </Tooltip>
+        </AppTooltip>
       );
     case "assignee": {
       const a = assigneeLabel(p, devsById);
@@ -717,7 +717,7 @@ function renderCellContent(
         // `onRowAction` del row (que abre body-tab).
         if (onOpenFlow) {
           return (
-            <Tooltip content={tooltipContent}>
+            <AppTooltip variant="action" title={tooltipContent}>
               <button
                 type="button"
                 onClick={(e) => {
@@ -731,22 +731,27 @@ function renderCellContent(
               >
                 {chip}
               </button>
-            </Tooltip>
+            </AppTooltip>
           );
         }
-        return <Tooltip content={tooltipContent}>{chip}</Tooltip>;
+        return (
+          <AppTooltip variant="action" title={tooltipContent}>
+            {chip}
+          </AppTooltip>
+        );
       }
       // Pipeline abierto sin bloqueo humano: mostramos ese estado
       // "silencioso" — información útil aunque no accionable.
       return (
-        <Tooltip
-          content={
+        <AppTooltip
+          variant="action"
+          title={
             `Job #${pl.job_id} · ${pl.job_status}`
             + (pl.stage ? ` · stage ${pl.stage}` : "")
           }
         >
           <span className="text-default-400 text-xs">Pipeline corriendo</span>
-        </Tooltip>
+        </AppTooltip>
       );
     }
   }

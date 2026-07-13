@@ -1,6 +1,5 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Bug, Edit, Link2, RotateCw, Shuffle, Unlink, UserCog, UserPlus,
@@ -8,6 +7,7 @@ import {
 import { mcp } from "../../../api/managementClient";
 import type { PlanFull } from "../../../api/types";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 
 // Acciones inline del detail de un plan. Claim / start_work / close_plan se
 // disparan desde la terminal (Claude Code) — acá solo quedan los flows que
@@ -94,7 +94,10 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 mr-auto">
       {canClaimOther && (
-        <Tooltip content="Tech-lead: asignar el bug a un miembro del team (requiere capability claim_task_for_others)">
+        <AppTooltip
+          variant="action"
+          title="Tech-lead: asignar el bug a un miembro del team (requiere capability claim_task_for_others)"
+        >
           <Button
             size="sm"
             color="primary"
@@ -104,10 +107,13 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
           >
             Claim a otro
           </Button>
-        </Tooltip>
+        </AppTooltip>
       )}
       {canSetFixed && (
-        <Tooltip content="Marca el bug como fixed con un resumen + commit SHA (set_fixed). Pasa a done.">
+        <AppTooltip
+          variant="action"
+          title="Marca el bug como fixed con un resumen + commit SHA (set_fixed). Pasa a done."
+        >
           <Button
             size="sm"
             variant="flat"
@@ -117,11 +123,14 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
           >
             Marcar fixed
           </Button>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {canReclassify && (
-        <Tooltip content="Reclasifica entre bug y feature_request (override del clasificador automático). Reclasificar a bug encola el auto-fixer directo.">
+        <AppTooltip
+          variant="action"
+          title="Reclasifica entre bug y feature_request (override del clasificador automático). Reclasificar a bug encola el auto-fixer directo."
+        >
           <Button
             size="sm"
             variant="bordered"
@@ -131,11 +140,14 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
           >
             Reclasificar
           </Button>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {canRequeueAutofix && (
-        <Tooltip content="Reencola una corrida fallida del bot de auto-fix. El BE decide si va a triage o al fixer. Requiere capability reopen_bug.">
+        <AppTooltip
+          variant="action"
+          title="Reencola una corrida fallida del bot de auto-fix. El BE decide si va a triage o al fixer. Requiere capability reopen_bug."
+        >
           <Button
             size="sm"
             variant="bordered"
@@ -145,11 +157,14 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
           >
             Reencolar auto-fix
           </Button>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {plan.sprint_id != null ? (
-        <Tooltip content={`Desligar del sprint #${plan.sprint_id}`}>
+        <AppTooltip
+          variant="action"
+          title={`Desligar del sprint #${plan.sprint_id}`}
+        >
           <Button
             size="sm"
             color="warning"
@@ -160,9 +175,12 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
           >
             Desligar sprint
           </Button>
-        </Tooltip>
+        </AppTooltip>
       ) : (
-        <Tooltip content="Asociar el plan a un sprint activo (link_plan_to_sprint)">
+        <AppTooltip
+          variant="action"
+          title="Asociar el plan a un sprint activo (link_plan_to_sprint)"
+        >
           <Button
             size="sm"
             color="default"
@@ -172,10 +190,13 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
           >
             Linkear sprint
           </Button>
-        </Tooltip>
+        </AppTooltip>
       )}
 
-      <Tooltip content="Editar título/body/status/prioridad (update_plan)">
+      <AppTooltip
+        variant="action"
+        title="Editar título/body/status/prioridad (update_plan)"
+      >
         <Button
           size="sm"
           variant="flat"
@@ -185,8 +206,11 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
         >
           Editar
         </Button>
-      </Tooltip>
-      <Tooltip content="Reasignar a otro dev (incluido vos mismo) o team (assign_task)">
+      </AppTooltip>
+      <AppTooltip
+        variant="action"
+        title="Reasignar a otro dev (incluido vos mismo) o team (assign_task)"
+      >
         <Button
           size="sm"
           variant="flat"
@@ -196,7 +220,7 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
         >
           Reasignar
         </Button>
-      </Tooltip>
+      </AppTooltip>
 
       {errorMsg && (
         <Chip size="sm" color="danger" variant="flat">

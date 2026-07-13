@@ -1,5 +1,4 @@
 import { Button } from "@heroui/button";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ExternalLink, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -9,6 +8,7 @@ import { useChatPrefill } from "../contexts/ChatPrefillContext";
 import { ChatJobContextCard } from "../pages/Chat/ChatJobContextCard";
 import { ConversationsList } from "../pages/Chat/ConversationsList";
 import { ConversationThread } from "../pages/Chat/ConversationThread";
+import { AppTooltip } from "./ChartTooltipCard";
 
 export interface ChatSidePanelProps {
   onClose: () => void;
@@ -82,7 +82,7 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
       <div className="flex items-center justify-between gap-2 border-b border-divider px-3 py-2">
         <div className="flex items-center gap-1 min-w-0">
           {view === "thread" && (
-            <Tooltip content="Volver al listado" placement="bottom">
+            <AppTooltip variant="action" title="Volver al listado" placement="bottom">
               <Button
                 isIconOnly
                 size="sm"
@@ -92,14 +92,14 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
               >
                 <ChevronLeft size={16} />
               </Button>
-            </Tooltip>
+            </AppTooltip>
           )}
           <span className="text-base font-semibold truncate">
             {view === "list" ? "Conversaciones" : "Chat IA"}
           </span>
         </div>
         <div className="flex items-center gap-1">
-          <Tooltip content="Abrir pantalla completa" placement="bottom">
+          <AppTooltip variant="action" title="Abrir pantalla completa" placement="bottom">
             <Link
               to={cid != null ? `/chat?cid=${cid}` : "/chat"}
               onClick={onClose}
@@ -108,8 +108,8 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
             >
               <ExternalLink size={14} />
             </Link>
-          </Tooltip>
-          <Tooltip content="Cerrar" placement="bottom">
+          </AppTooltip>
+          <AppTooltip variant="action" title="Cerrar" placement="bottom">
             <Button
               isIconOnly
               size="sm"
@@ -119,7 +119,7 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
             >
               <X size={16} />
             </Button>
-          </Tooltip>
+          </AppTooltip>
         </div>
       </div>
       {activeJobContext && view === "thread" && (

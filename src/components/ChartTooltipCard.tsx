@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { Tooltip } from "@heroui/tooltip";
+import type { ReactElement, ReactNode } from "react";
 
 export interface ChartTooltipRow {
   label: string;
@@ -10,21 +11,42 @@ export interface ChartTooltipRow {
   swatchShape?: "square" | "line";
 }
 
+export type ChartTooltipVariant = "action" | "kpi" | "dense";
+
 export interface ChartTooltipCardProps {
+  /** `action` = solo title (icon-only buttons). `kpi` = title + subtitle + rows
+   *  con UN dato (label:"valor"). `dense` = title + subtitle? + rows[] + footer?
+   *  (breakdown de charts). Default `dense` por compat. */
+  variant?: ChartTooltipVariant;
   title: string;
   subtitle?: string;
-  rows: ChartTooltipRow[];
-  /** Footer opcional para hints o contexto. */
+  rows?: ChartTooltipRow[];
+  /** Footer opcional para hints o contexto. Solo aplica en `dense`. */
   footer?: ReactNode;
 }
 
-/** Card estructurada para usar como `content` de un HeroUI `<Tooltip>`. Pensado
- *  para mostrar el desglose de métricas de una fase/categoría de un chart. El
- *  consumidor debe pasar `classNames.content` con un surface claro (light card)
- *  porque el default de Tooltip es dark bg. */
+/** Card estructurada para usar como `content` de un HeroUI `<Tooltip>`. Tres
+ *  variantes según densidad (§10 "Tooltip — variantes canónicas" del agent
+ *  estructura-ui-ux). El consumidor debe pasar `classNames={CHART_TOOLTIP_CLASSES}`
+ *  para el surface claro — el default de Tooltip es dark bg. */
 export function ChartTooltipCard({
-  title, subtitle, rows, footer,
+  variant = "dense",
+  title,
+  subtitle,
+  rows,
+  footer,
 }: ChartTooltipCardProps) {
+  if (variant === "action") {
+    return (
+      <span className="block max-w-[240px] text-[11px] font-medium text-foreground leading-tight">
+        {title}
+      </span>
+    );
+  }
+
+  const showRows = rows && rows.length > 0;
+  const showFooter = variant === "dense" && footer;
+
   return (
     <div className="min-w-[180px] max-w-[260px] text-xs space-y-1 py-0.5">
       <div className="flex flex-col leading-tight">
@@ -35,9 +57,9 @@ export function ChartTooltipCard({
           <span className="text-[10px] text-default-500">{subtitle}</span>
         )}
       </div>
-      {rows.length > 0 && (
+      {showRows && (
         <div className="border-t border-default-200 pt-1 space-y-0.5">
-          {rows.map((r) => (
+          {rows!.map((r) => (
             <div
               key={r.label}
               className="flex items-center justify-between gap-3"
@@ -62,7 +84,7 @@ export function ChartTooltipCard({
           ))}
         </div>
       )}
-      {footer && (
+      {showFooter && (
         <div className="border-t border-default-200 pt-1 text-[10px] text-default-500">
           {footer}
         </div>
@@ -84,3 +106,52 @@ export const CHART_TOOLTIP_CLASSES = {
     "rounded-md",
   ].join(" "),
 };
+
+export interface AppTooltipProps extends ChartTooltipCardProps {
+  children: ReactElement;
+  /** Override el placement default del Tooltip (top). */
+  placement?:
+    | "top" | "bottom" | "left" | "right"
+    | "top-start" | "top-end"
+    | "bottom-start" | "bottom-end"
+    | "left-start" | "left-end"
+    | "right-start" | "right-end";
+  /** `true` deshabilita el tooltip (útil cuando el `title` es opcional). */
+  isDisabled?: boolean;
+}
+
+/** Wrapper canónico de `<Tooltip>` con las 3 variantes de `<ChartTooltipCard>`.
+ *  Aplica los classNames del surface claro + delays canónicos (150/50). Usar
+ *  este componente en lugar de armar `<Tooltip content={<ChartTooltipCard .../>}>`
+ *  a mano — es la forma corta y garantiza consistencia. */
+export function AppTooltip({
+  children,
+  placement,
+  isDisabled,
+  variant,
+  title,
+  subtitle,
+  rows,
+  footer,
+}: AppTooltipProps) {
+  return (
+    <Tooltip
+      classNames={CHART_TOOLTIP_CLASSES}
+      delay={150}
+      closeDelay={50}
+      placement={placement}
+      isDisabled={isDisabled}
+      content={
+        <ChartTooltipCard
+          variant={variant}
+          title={title}
+          subtitle={subtitle}
+          rows={rows}
+          footer={footer}
+        />
+      }
+    >
+      {children}
+    </Tooltip>
+  );
+}

@@ -1,11 +1,11 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import {
   GitBranch, GitCommitHorizontal, Maximize2, RotateCw,
 } from "lucide-react";
 import type { FixJob, FixJobOutcome, FixJobStatus } from "../api/types";
 import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
+import { AppTooltip } from "./ChartTooltipCard";
 import { FixJobLastErrorChip } from "./FixJobLastErrorChip";
 
 const OUTCOME_LABEL: Record<FixJobOutcome, string> = {
@@ -109,7 +109,7 @@ export function FixJobCard({
         <FixJobLastErrorChip lastError={job.last_error} />
         <div className="ml-auto flex items-center gap-2">
           {onRequeueBug && (job.last_error || job.status === "failed") && (
-            <Tooltip content="Reencolar corrida fallida (requiere reopen_bug).">
+            <AppTooltip variant="action" title="Reencolar corrida fallida (requiere reopen_bug).">
               <Button
                 size="sm"
                 variant="flat"
@@ -120,7 +120,7 @@ export function FixJobCard({
               >
                 <RotateCw size={14} />
               </Button>
-            </Tooltip>
+            </AppTooltip>
           )}
           <Button
             size="sm"
@@ -142,12 +142,12 @@ export function FixJobCard({
           </span>
         )}
         {shortSha && (
-          <Tooltip content={job.result_commit ?? ""}>
+          <AppTooltip variant="action" title={job.result_commit ?? ""}>
             <span className="flex items-center gap-1">
               <GitCommitHorizontal size={12} className="text-default-400" />
               <code>{shortSha}</code>
             </span>
-          </Tooltip>
+          </AppTooltip>
         )}
         {job.picked_at && (
           <span>

@@ -1,12 +1,12 @@
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { PLAN_PRIORITY_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { IdeaLite } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { Pagination } from "../../../components/Pagination";
 import { normalizePaged } from "../../../lib/pagination";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
@@ -142,11 +142,11 @@ function IdeaCard({
       </div>
       <div className="flex items-center gap-2 flex-wrap mt-auto">
         {provenance && provenanceLabel && (
-          <Tooltip content={provenanceLabel}>
+          <AppTooltip variant="action" title={provenanceLabel}>
             <Chip size="sm" variant="flat" color="secondary">
               {idea.client_ref ? "Cliente" : "Demanda"}
             </Chip>
-          </Tooltip>
+          </AppTooltip>
         )}
         <span className="text-xs text-default-500 ml-auto">
           {idea.submitted_by?.name ?? `dev #${idea.submitted_by_dev_id}`}

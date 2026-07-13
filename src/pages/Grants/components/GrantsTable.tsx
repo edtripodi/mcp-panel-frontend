@@ -4,7 +4,6 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
@@ -12,6 +11,7 @@ import { scopeTypeLabel } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { Grant, LocalDev } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { resolveDevLabel } from "../../../components/DevName";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
@@ -223,7 +223,7 @@ function renderGrantsCellContent(
       );
     case "actions":
       return (
-        <Tooltip content="Revocar grant" placement="left">
+        <AppTooltip variant="action" title="Revocar grant" placement="left">
           <Button
             isIconOnly
             size="sm"
@@ -235,7 +235,7 @@ function renderGrantsCellContent(
           >
             <Trash2 size={15} />
           </Button>
-        </Tooltip>
+        </AppTooltip>
       );
   }
 }

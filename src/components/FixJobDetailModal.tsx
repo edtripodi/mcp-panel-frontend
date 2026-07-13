@@ -2,7 +2,6 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Modal, ModalContent } from "@heroui/modal";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDown, ChevronUp, ExternalLink, GitBranch, GitCommitHorizontal,
@@ -16,6 +15,7 @@ import type {
 import { formatUsd } from "../pages/Metrics/utils/formatDuration";
 import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
 import { ApiErrorMessage } from "./ApiErrorMessage";
+import { AppTooltip } from "./ChartTooltipCard";
 import { CopyButton } from "./CopyButton";
 import { FixJobCostDonut } from "./FixJobCostDonut";
 import { FixJobLastErrorBanner } from "./FixJobLastErrorBanner";
@@ -377,7 +377,7 @@ export function FixJobDetailModal({
             <code className="text-xs">{job.service_slug}</code>
           </Chip>
           {job.result_branch && (
-            <Tooltip content={job.result_commit ?? job.result_branch}>
+            <AppTooltip variant="action" title={job.result_commit ?? job.result_branch}>
               <span className="flex items-center gap-1 text-xs text-default-600">
                 <GitBranch size={12} className="text-default-400" />
                 <code className="truncate max-w-[180px]">
@@ -393,11 +393,11 @@ export function FixJobDetailModal({
                   </>
                 )}
               </span>
-            </Tooltip>
+            </AppTooltip>
           )}
           <div className="ml-auto flex items-center gap-2">
             {onRequeueBug && (job.last_error || job.status === "failed") && (
-              <Tooltip content="Reencolar corrida fallida (requiere reopen_bug).">
+              <AppTooltip variant="action" title="Reencolar corrida fallida (requiere reopen_bug).">
                 <Button
                   size="sm"
                   variant="flat"
@@ -407,7 +407,7 @@ export function FixJobDetailModal({
                 >
                   Reencolar
                 </Button>
-              </Tooltip>
+              </AppTooltip>
             )}
             <Button
               size="sm"

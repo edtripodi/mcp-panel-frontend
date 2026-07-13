@@ -2,7 +2,6 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -14,6 +13,7 @@ import type {
   FixJob, FixJobStatus, FixJobsListResponse, ServiceLite,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { FixJobCard } from "../../../components/FixJobCard";
 import { FixJobDetailModal } from "../../../components/FixJobDetailModal";
 import { Selector } from "../../../components/Selector";
@@ -231,9 +231,10 @@ export function BugsAutoFixTab({
                 const active = filtros.lastError === entry.slug;
                 if (!entry.filterable) {
                   return (
-                    <Tooltip
+                    <AppTooltip
                       key={entry.slug}
-                      content={`${entry.count} en la vista actual. Filtro server-side no disponible para este error todavía (el BE lo guarda con detalle; pendiente match por prefijo).`}
+                      variant="action"
+                      title={`${entry.count} en la vista actual. Filtro server-side no disponible para este error todavía (el BE lo guarda con detalle; pendiente match por prefijo).`}
                     >
                       <Chip
                         size="sm"
@@ -243,13 +244,14 @@ export function BugsAutoFixTab({
                       >
                         {entry.count} {entry.label.toLowerCase()}
                       </Chip>
-                    </Tooltip>
+                    </AppTooltip>
                   );
                 }
                 return (
-                  <Tooltip
+                  <AppTooltip
                     key={entry.slug}
-                    content={
+                    variant="action"
+                    title={
                       active
                         ? "Filtro activo. Click para quitarlo."
                         : `Click para filtrar server-side por este error. ${entry.count} en la vista actual.`
@@ -271,7 +273,7 @@ export function BugsAutoFixTab({
                         {entry.count} {entry.label.toLowerCase()}
                       </Chip>
                     </button>
-                  </Tooltip>
+                  </AppTooltip>
                 );
               })}
             </div>

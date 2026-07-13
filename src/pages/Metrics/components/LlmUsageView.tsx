@@ -3,12 +3,12 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { LlmUsageGlobal } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
@@ -239,11 +239,12 @@ function renderLlmUsageCellContent(
       return <code className="text-xs">{formatUsd(r.spend)}</code>;
     case "cap":
       return r.max_budget != null ? (
-        <Tooltip
-          content={`Cap ${r.budget_duration ?? "30d"}`}
+        <AppTooltip
+          variant="action"
+          title={`Cap ${r.budget_duration ?? "30d"}`}
         >
           <code className="text-xs">{formatUsd(r.max_budget)}</code>
-        </Tooltip>
+        </AppTooltip>
       ) : (
         <span className="text-default-400 text-xs">Sin cap</span>
       );

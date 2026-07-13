@@ -1,6 +1,6 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import type { FeatureVerdictBlastEntry } from "../../../../../api/types";
+import { AppTooltip } from "../../../../../components/ChartTooltipCard";
 
 export interface VerificationBlastRadiusTableProps {
   entries: FeatureVerdictBlastEntry[];
@@ -58,9 +58,9 @@ export function VerificationBlastRadiusTable({
                 </td>
                 <td className="px-2 py-1 text-default-700">{e.candidato}</td>
                 <td className="px-2 py-1 text-default-600">
-                  <Tooltip content={e.justificacion}>
+                  <AppTooltip variant="action" title={e.justificacion}>
                     <span className="line-clamp-2">{e.justificacion}</span>
-                  </Tooltip>
+                  </AppTooltip>
                 </td>
               </tr>
             ))}

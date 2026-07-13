@@ -1,7 +1,6 @@
 import { Button } from "@heroui/button";
 import { Spinner } from "@heroui/spinner";
 import { Tab, Tabs } from "@heroui/tabs";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import {
   GitMerge, MessageSquare, RotateCw,
@@ -10,6 +9,7 @@ import { useMemo, useState } from "react";
 import { mcp } from "../../../../api/managementClient";
 import type { FeatureJob } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { useChatPrefill } from "../../../../contexts/ChatPrefillContext";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../../types/modalView";
@@ -249,12 +249,12 @@ function GatedDecisionButton({
     );
   }
   return (
-    <Tooltip content="Requiere ser staff del backend del slug o admin.">
+    <AppTooltip variant="action" title="Requiere ser staff del backend del slug o admin.">
       <span>
         <Button size="sm" color={color} isDisabled startContent={icon}>
           {label}
         </Button>
       </span>
-    </Tooltip>
+    </AppTooltip>
   );
 }

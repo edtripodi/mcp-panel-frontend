@@ -1,7 +1,7 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { Timer } from "lucide-react";
 import type { LocalDev, MountQueueItem } from "../../../api/types";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { DevName } from "../../../components/DevName";
 import { mountPriorityLabel } from "../../../api/labels";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
@@ -40,12 +40,15 @@ export function MountQueueList({ queue, devsById }: MountQueueListProps) {
             )}
           </div>
           {item.requested_at && (
-            <Tooltip content={`Encolado: ${formatDateTime(item.requested_at)}`}>
+            <AppTooltip
+              variant="action"
+              title={`Encolado: ${formatDateTime(item.requested_at)}`}
+            >
               <span className="inline-flex items-center gap-1 text-[11px] text-default-500 tabular-nums">
                 <Timer size={12} />
                 {formatRelative(item.requested_at)}
               </span>
-            </Tooltip>
+            </AppTooltip>
           )}
           <PriorityChip item={item} />
         </li>

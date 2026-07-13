@@ -3,13 +3,13 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import { teamKindLabel, useTeamKinds } from "../../../api/teamKinds";
 import type { Team, TeamKind } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
@@ -136,11 +136,11 @@ function renderTeamsCellContent(
       return t.name ?? "Team sin nombre";
     case "kind":
       return (
-        <Tooltip content={`slug: ${t.kind}`} placement="top">
+        <AppTooltip variant="action" title={`slug: ${t.kind}`} placement="top">
           <Chip size="sm" variant="flat" color="default">
             {teamKindLabel(kinds, t.kind)}
           </Chip>
-        </Tooltip>
+        </AppTooltip>
       );
     case "members":
       return (

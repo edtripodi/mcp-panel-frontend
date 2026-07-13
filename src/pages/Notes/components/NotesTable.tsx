@@ -3,7 +3,6 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
@@ -11,6 +10,7 @@ import { PLAN_PRIORITY_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { Note } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { Pagination } from "../../../components/Pagination";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import { normalizePaged } from "../../../lib/pagination";
@@ -240,7 +240,7 @@ function renderNotesCellContent(
     case "remind_at":
       return n.remind_at ? (
         <div className="flex flex-col gap-1">
-          <Tooltip content={n.remind_at}>
+          <AppTooltip variant="action" title={n.remind_at}>
             <span className={
               n.is_overdue
                 ? "text-xs text-danger font-medium"
@@ -248,7 +248,7 @@ function renderNotesCellContent(
             }>
               {formatDateTime(n.remind_at)}
             </span>
-          </Tooltip>
+          </AppTooltip>
           {n.is_overdue && (
             <Chip
               size="sm"

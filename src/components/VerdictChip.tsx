@@ -1,9 +1,9 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import {
   featureVerdictColor, featureVerdictKeyLabel, featureVerdictLabel,
 } from "../api/labels";
 import type { FeatureVerdict } from "../api/types";
+import { AppTooltip } from "./ChartTooltipCard";
 
 export interface VerdictChipProps {
   /** Slug del validator del executor (`diff`, `conventions`,
@@ -33,10 +33,10 @@ export function VerdictChip({
     ? `${tooltipBase}\n${detail.trim()}`
     : tooltipBase;
   return (
-    <Tooltip content={tooltipContent}>
+    <AppTooltip variant="action" title={tooltipContent}>
       <Chip size="sm" variant="flat" color={featureVerdictColor(state)}>
         {label}: {stateLabel}
       </Chip>
-    </Tooltip>
+    </AppTooltip>
   );
 }

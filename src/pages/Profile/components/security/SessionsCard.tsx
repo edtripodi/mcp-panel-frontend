@@ -10,12 +10,12 @@ import {
   TableHeader,
   TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut, Monitor, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuthApi } from "../../../../auth/useAuthApi";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { TableColumnsMenu } from "../../../../components/TableColumnsMenu";
 import {
   getStoredVisibility,
@@ -155,8 +155,9 @@ export function SessionsCard() {
               value={visibility}
               onChange={handleVisibility}
             />
-            <Tooltip
-              content={
+            <AppTooltip
+              variant="action"
+              title={
                 others.length === 0
                   ? "No hay otras sesiones para cerrar."
                   : `Cierra ${others.length} sesión${others.length === 1 ? "" : "es"}.`
@@ -174,7 +175,7 @@ export function SessionsCard() {
                   Cerrar otras
                 </Button>
               </span>
-            </Tooltip>
+            </AppTooltip>
           </div>
         </div>
         <p className="text-xs text-default-500">

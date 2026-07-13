@@ -1,6 +1,5 @@
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Clock } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -8,6 +7,7 @@ import { PLAN_PRIORITY_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { Note } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { Pagination } from "../../../components/Pagination";
 import { normalizePaged } from "../../../lib/pagination";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
@@ -156,7 +156,7 @@ function NoteCard({
       )}
       <div className="flex items-center gap-1.5 flex-wrap mt-auto">
         {note.remind_at ? (
-          <Tooltip content={note.remind_at}>
+          <AppTooltip variant="action" title={note.remind_at}>
             <span className={
               "inline-flex items-center gap-1 text-xs "
               + (note.is_overdue
@@ -166,7 +166,7 @@ function NoteCard({
               <Clock size={12} />
               {formatDateTime(note.remind_at)}
             </span>
-          </Tooltip>
+          </AppTooltip>
         ) : (
           <span className="text-default-400 text-xs">Sin recordatorio</span>
         )}

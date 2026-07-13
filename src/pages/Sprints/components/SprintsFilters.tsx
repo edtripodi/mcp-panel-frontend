@@ -1,10 +1,10 @@
 import { Button } from "@heroui/button";
 import { Select, SelectItem } from "@heroui/select";
 import { Switch } from "@heroui/switch";
-import { Tooltip } from "@heroui/tooltip";
 import { RotateCcw } from "lucide-react";
 import { SPRINT_STATUS_LABELS } from "../../../api/labels";
 import type { SprintStatus } from "../../../api/types";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { SelectScope } from "../../../components/SelectScope";
 import { SelectTeam } from "../../../components/SelectTeam";
 import {
@@ -68,8 +68,9 @@ export function SprintsFilters({
         />
       </div>
       <div className="flex flex-wrap items-center gap-3 md:ml-auto md:pt-2">
-        <Tooltip
-          content="Solo sprints donde sos miembro del owner team y están activos"
+        <AppTooltip
+          variant="action"
+          title="Solo sprints donde sos miembro del owner team y están activos"
           placement="top"
         >
           <div>
@@ -81,7 +82,7 @@ export function SprintsFilters({
               <span className="text-xs">Solo míos</span>
             </Switch>
           </div>
-        </Tooltip>
+        </AppTooltip>
         <Button
           size="sm"
           variant="light"

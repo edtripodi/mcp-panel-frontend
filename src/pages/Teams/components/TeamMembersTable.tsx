@@ -3,7 +3,6 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import {
   useMutation, useQuery, useQueryClient, type UseMutationResult,
 } from "@tanstack/react-query";
@@ -12,6 +11,7 @@ import React, { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { Membership } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
@@ -166,8 +166,9 @@ function renderTeamMembersCellContent(
       );
     case "action":
       return (
-        <Tooltip
-          content="Quitar del team en este scope"
+        <AppTooltip
+          variant="action"
+          title="Quitar del team en este scope"
           placement="left"
         >
           <Button
@@ -185,7 +186,7 @@ function renderTeamMembersCellContent(
           >
             <UserMinus size={16} />
           </Button>
-        </Tooltip>
+        </AppTooltip>
       );
   }
 }

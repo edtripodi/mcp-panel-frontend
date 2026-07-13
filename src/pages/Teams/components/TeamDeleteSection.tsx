@@ -1,11 +1,11 @@
 import { Button } from "@heroui/button";
 import { Switch } from "@heroui/switch";
-import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 
 export interface TeamDeleteSectionProps {
   teamSlug: string;
@@ -35,8 +35,9 @@ export function TeamDeleteSection({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <Tooltip
-          content={memberCount > 0
+        <AppTooltip
+          variant="action"
+          title={memberCount > 0
             ? `force=true es obligatorio porque hay ${memberCount} member(s). Sin force, el server rechaza la deleción.`
             : "force no es necesario si el team no tiene members."}
         >
@@ -49,7 +50,7 @@ export function TeamDeleteSection({
               <span className="text-xs">force=true</span>
             </Switch>
           </div>
-        </Tooltip>
+        </AppTooltip>
         <Button
           size="sm"
           color="danger"

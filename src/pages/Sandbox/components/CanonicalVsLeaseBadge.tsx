@@ -1,7 +1,7 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { ArrowRight } from "lucide-react";
 import { CANONICAL_WORKTREE_LABEL } from "../../../api/types";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 
 export interface CanonicalDiff {
   ahead: number;
@@ -48,18 +48,19 @@ export function CanonicalVsLeaseBadge(
         <code className="text-xs">{applied}</code>
       </Chip>
       {diff && (diff.ahead > 0 || diff.behind > 0) && (
-        <Tooltip
-          content={
-            <span className="text-xs">
-              Applied está <b>{diff.ahead}</b> commit(s) adelante y{" "}
-              <b>{diff.behind}</b> commit(s) atrás de canonical.
-            </span>
-          }
+        <AppTooltip
+          variant="dense"
+          title="Applied vs canonical"
+          subtitle="Diff en commits"
+          rows={[
+            { label: "adelante", value: String(diff.ahead) },
+            { label: "atrás", value: String(diff.behind) },
+          ]}
         >
           <Chip size="sm" variant="flat" color="primary">
             +{diff.ahead} / -{diff.behind}
           </Chip>
-        </Tooltip>
+        </AppTooltip>
       )}
     </div>
   );

@@ -1,7 +1,6 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2, ChevronRight, ExternalLink, Layers, Trash2, Wand2,
@@ -12,6 +11,7 @@ import { PLAN_PRIORITY_LABELS, PLAN_STATUS_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { IdeaFull, IdeaEvent, IdeaFeature } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { CopyButton } from "../../../components/CopyButton";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
@@ -147,8 +147,9 @@ export function IdeaDetailModal({
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
         {(data.status === "raw" || data.status === "triaging") && (
           <>
-            <Tooltip
-              content="Requiere la capability manage_ideas (Product)"
+            <AppTooltip
+              variant="action"
+              title="Requiere la capability manage_ideas (Product)"
               isDisabled={canManage}
             >
               <Button
@@ -161,9 +162,10 @@ export function IdeaDetailModal({
               >
                 Promover
               </Button>
-            </Tooltip>
-            <Tooltip
-              content="Requiere la capability manage_ideas (Product)"
+            </AppTooltip>
+            <AppTooltip
+              variant="action"
+              title="Requiere la capability manage_ideas (Product)"
               isDisabled={canManage}
             >
               <Button
@@ -176,9 +178,10 @@ export function IdeaDetailModal({
               >
                 Marcar duplicada
               </Button>
-            </Tooltip>
-            <Tooltip
-              content="Requiere la capability manage_ideas (Product)"
+            </AppTooltip>
+            <AppTooltip
+              variant="action"
+              title="Requiere la capability manage_ideas (Product)"
               isDisabled={canManage}
             >
               <Button
@@ -191,7 +194,7 @@ export function IdeaDetailModal({
               >
                 Descartar
               </Button>
-            </Tooltip>
+            </AppTooltip>
           </>
         )}
         {isPromoted && (

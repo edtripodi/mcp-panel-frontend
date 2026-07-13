@@ -2,7 +2,7 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Modal, ModalContent } from "@heroui/modal";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2, GitMerge, MessageSquare, RotateCw,
@@ -411,12 +411,15 @@ function GatedDecisionButton({
     );
   }
   return (
-    <Tooltip content="Requiere ser staff del backend del slug o admin.">
+    <AppTooltip
+      variant="action"
+      title="Requiere ser staff del backend del slug o admin."
+    >
       <span>
         <Button size="sm" color={color} isDisabled startContent={icon}>
           {label}
         </Button>
       </span>
-    </Tooltip>
+    </AppTooltip>
   );
 }

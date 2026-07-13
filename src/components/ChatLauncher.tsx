@@ -1,8 +1,8 @@
 import { Button } from "@heroui/button";
-import { Tooltip } from "@heroui/tooltip";
 import { MessageSquare } from "lucide-react";
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { AppTooltip } from "./ChartTooltipCard";
 
 const SHORTCUT_HINT =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -42,7 +42,11 @@ export function ChatLauncher({ isOpen, onToggle }: ChatLauncherProps) {
   if (isOnChatRoute || isOpen) return null;
 
   return (
-    <Tooltip content={`Chat IA (${SHORTCUT_HINT})`} placement="left">
+    <AppTooltip
+      variant="action"
+      title={`Chat IA (${SHORTCUT_HINT})`}
+      placement="left"
+    >
       <Button
         isIconOnly
         size="lg"
@@ -54,6 +58,6 @@ export function ChatLauncher({ isOpen, onToggle }: ChatLauncherProps) {
       >
         <MessageSquare size={20} />
       </Button>
-    </Tooltip>
+    </AppTooltip>
   );
 }

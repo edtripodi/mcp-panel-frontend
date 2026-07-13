@@ -1,9 +1,9 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
-import { Tooltip } from "@heroui/tooltip";
 import { MessageSquare, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { AppTooltip } from "../../components/ChartTooltipCard";
 import {
   ViewModeSwitch, parseViewMode, readStoredViewMode, writeStoredViewMode,
   type ViewMode,
@@ -109,8 +109,9 @@ export function IdeasPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Tooltip
-            content="Necesitás la capability create_idea para cargar ideas"
+          <AppTooltip
+            variant="action"
+            title="Necesitás la capability create_idea para cargar ideas"
             isDisabled={canCreate}
           >
             <Button
@@ -123,9 +124,10 @@ export function IdeasPage() {
             >
               Cargar con IA
             </Button>
-          </Tooltip>
-          <Tooltip
-            content="Necesitás la capability create_idea para cargar ideas"
+          </AppTooltip>
+          <AppTooltip
+            variant="action"
+            title="Necesitás la capability create_idea para cargar ideas"
             isDisabled={canCreate}
           >
             <Button
@@ -138,7 +140,7 @@ export function IdeasPage() {
             >
               Nueva idea
             </Button>
-          </Tooltip>
+          </AppTooltip>
         </div>
       </header>
 

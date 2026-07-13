@@ -4,6 +4,7 @@ import {
   featureVerdictColor, featureVerdictKeyLabel, featureVerdictLabel,
 } from "../../../../../api/labels";
 import type { FeatureVerdictEntry } from "../../../../../api/types";
+import { CHART_TOOLTIP_CLASSES } from "../../../../../components/ChartTooltipCard";
 import {
   distinctRounds, distinctValidators, findVerdict, verdictCounts,
 } from "../../../utils/verdictCounts";
@@ -117,7 +118,11 @@ export function VerdictHistoryHeatmap({
                   </span>
                 );
                 return (
-                  <Tooltip key={`c-${r}-${key}`} content={tooltip}>
+                  <Tooltip
+                    key={`c-${r}-${key}`}
+                    classNames={CHART_TOOLTIP_CLASSES}
+                    content={tooltip}
+                  >
                     <rect
                       x={x}
                       y={yRow}

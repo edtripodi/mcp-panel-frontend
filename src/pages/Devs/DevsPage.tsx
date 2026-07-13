@@ -11,11 +11,11 @@ import { Switch } from "@heroui/switch";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Power, PowerOff, Server, UserPlus } from "lucide-react";
 import { mcp } from "../../api/managementClient";
 import { HostAccount, LocalDev } from "../../api/types";
+import { AppTooltip } from "../../components/ChartTooltipCard";
 import { SSOUsersPicker } from "../../components/SSOUsersPicker";
 import { TableColumnsMenu } from "../../components/TableColumnsMenu";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
@@ -227,7 +227,7 @@ function LocalDevsTable({
             <span className="text-xs">Mostrar deshabilitados</span>
           </Switch>
           {serviceAccounts.length > 0 && (
-            <Tooltip content="Service accounts: cuentas técnicas que usan los backends Django para correr `mcp_sync`. Por default ocultas porque no son humanos.">
+            <AppTooltip variant="action" title="Service accounts: cuentas técnicas que usan los backends Django para correr `mcp_sync`. Por default ocultas porque no son humanos.">
               <div>
                 <Switch
                   size="sm"
@@ -237,7 +237,7 @@ function LocalDevsTable({
                   <span className="text-xs">Mostrar service accounts</span>
                 </Switch>
               </div>
-            </Tooltip>
+            </AppTooltip>
           )}
         </div>
         <div className="flex items-center gap-3 flex-wrap">
@@ -369,8 +369,9 @@ function renderDevsCellContent(
             {hostChip(d.host_account).label}
           </Chip>
           {canManageDevs && (
-            <Tooltip
-              content="Gestionar cuenta de host (.19): crear/editar dev_user + clave pública"
+            <AppTooltip
+              variant="action"
+              title="Gestionar cuenta de host (.19): crear/editar dev_user + clave pública"
               placement="left"
             >
               <Button
@@ -383,7 +384,7 @@ function renderDevsCellContent(
               >
                 <Server size={15} />
               </Button>
-            </Tooltip>
+            </AppTooltip>
           )}
         </div>
       );
@@ -572,8 +573,9 @@ function AgregarDevModal({
               );
               if (!local) {
                 return (
-                  <Tooltip
-                    content="Crear el dev local con is_enabled=true. Al próximo login SSO entra al MCP."
+                  <AppTooltip
+                    variant="action"
+                    title="Crear el dev local con is_enabled=true. Al próximo login SSO entra al MCP."
                     placement="left"
                   >
                     <Button
@@ -594,7 +596,7 @@ function AgregarDevModal({
                     >
                       Agregar
                     </Button>
-                  </Tooltip>
+                  </AppTooltip>
                 );
               }
               if (!local.is_enabled) {
@@ -648,7 +650,7 @@ function ToggleEnableButton({
     ? `Deshabilitar — el bearer del dev ${dev.name} dejará de pasar el gate del SSO.`
     : `Habilitar — autorizar el acceso al MCP a ${dev.name}.`;
   return (
-    <Tooltip content={tooltip} placement="left">
+    <AppTooltip variant="action" title={tooltip} placement="left">
       <Button
         isIconOnly
         size="sm"
@@ -661,6 +663,6 @@ function ToggleEnableButton({
       >
         {dev.is_enabled ? <PowerOff size={16} /> : <Power size={16} />}
       </Button>
-    </Tooltip>
+    </AppTooltip>
   );
 }

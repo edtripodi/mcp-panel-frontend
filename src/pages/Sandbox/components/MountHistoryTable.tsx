@@ -3,7 +3,7 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -444,25 +444,21 @@ interface EventDotProps {
 }
 
 function EventDot({ x, y, kind, color, lane }: EventDotProps) {
-  const tooltipContent = (
-    <span className="text-xs">
-      Lane: <code>{lane}</code>
-    </span>
-  );
+  const tooltipTitle = `Lane: ${lane}`;
 
   if (kind === "created") {
     return (
-      <Tooltip content={tooltipContent} placement="right">
+      <AppTooltip variant="action" title={tooltipTitle} placement="right">
         <g>
           <circle cx={x} cy={y} r={DOT_RADIUS + 1.5} fill={color} opacity={0.2} />
           <circle cx={x} cy={y} r={DOT_RADIUS} fill={color} />
         </g>
-      </Tooltip>
+      </AppTooltip>
     );
   }
   if (kind === "removed") {
     return (
-      <Tooltip content={tooltipContent} placement="right">
+      <AppTooltip variant="action" title={tooltipTitle} placement="right">
         <g>
           <circle cx={x} cy={y} r={DOT_RADIUS} fill={color} opacity={0.25} />
           <line
@@ -476,25 +472,25 @@ function EventDot({ x, y, kind, color, lane }: EventDotProps) {
             stroke={color} strokeWidth={0.9}
           />
         </g>
-      </Tooltip>
+      </AppTooltip>
     );
   }
   if (kind === "hollow") {
     return (
-      <Tooltip content={tooltipContent} placement="right">
+      <AppTooltip variant="action" title={tooltipTitle} placement="right">
         <circle
           cx={x} cy={y} r={DOT_RADIUS}
           fill="var(--heroui-content1, white)"
           stroke={color}
           strokeWidth={0.9}
         />
-      </Tooltip>
+      </AppTooltip>
     );
   }
   return (
-    <Tooltip content={tooltipContent} placement="right">
+    <AppTooltip variant="action" title={tooltipTitle} placement="right">
       <circle cx={x} cy={y} r={DOT_RADIUS} fill={color} />
-    </Tooltip>
+    </AppTooltip>
   );
 }
 

@@ -1,13 +1,13 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Clock, MessageSquare } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import { designJobStatusColor, designJobStatusLabel } from "../../../api/labels";
 import type { DesignJob } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { CopyButton } from "../../../components/CopyButton";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { useChatPrefill } from "../../../contexts/ChatPrefillContext";
@@ -117,17 +117,17 @@ export function DesignJobDetail({
             {serviceSlug ? <code>{serviceSlug}</code> : null}
             <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
             {job.requested_at && (
-              <Tooltip content={`Encolado: ${job.requested_at}`}>
+              <AppTooltip variant="action" title={`Encolado: ${job.requested_at}`}>
                 <span className="flex items-center gap-1">
                   <Clock size={12} className="text-default-400" />
                   Encolado {formatDateTime(job.requested_at)}
                 </span>
-              </Tooltip>
+              </AppTooltip>
             )}
             {job.finished_at && (
-              <Tooltip content={`Terminó: ${job.finished_at}`}>
+              <AppTooltip variant="action" title={`Terminó: ${job.finished_at}`}>
                 <span>Terminó {formatDateTime(job.finished_at)}</span>
-              </Tooltip>
+              </AppTooltip>
             )}
             {(() => {
               const secs = durationSeconds(job.requested_at, job.finished_at);
@@ -221,7 +221,7 @@ export function DesignJobDetail({
               Revisar / aprobar
             </Button>
           ) : (
-            <Tooltip content="Requiere ser staff del backend del slug o admin.">
+            <AppTooltip variant="action" title="Requiere ser staff del backend del slug o admin.">
               <span>
                 <Button
                   size="sm"
@@ -232,7 +232,7 @@ export function DesignJobDetail({
                   Revisar / aprobar
                 </Button>
               </span>
-            </Tooltip>
+            </AppTooltip>
           )
         )}
         <Button size="sm" variant="light" onPress={onClose}>Cerrar</Button>

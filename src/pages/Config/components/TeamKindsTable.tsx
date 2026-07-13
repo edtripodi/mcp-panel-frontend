@@ -4,11 +4,11 @@ import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { Tooltip } from "@heroui/tooltip";
 import { Pencil, Trash2 } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { useTeamKinds } from "../../../api/teamKinds";
 import type { TeamKind } from "../../../api/types";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
@@ -174,7 +174,7 @@ function renderTeamKindsCellContent(
     case "actions":
       return (
         <div className="flex items-center gap-1">
-          <Tooltip content="Editar nombre / descripción / caps" placement="left">
+          <AppTooltip variant="action" title="Editar nombre / descripción / caps" placement="left">
             <Button
               isIconOnly
               size="sm"
@@ -185,9 +185,10 @@ function renderTeamKindsCellContent(
             >
               <Pencil size={15} />
             </Button>
-          </Tooltip>
-          <Tooltip
-            content={k.is_builtin
+          </AppTooltip>
+          <AppTooltip
+            variant="action"
+            title={k.is_builtin
               ? "Los builtin no se pueden borrar."
               : "Borrar team kind"}
             placement="left"
@@ -206,7 +207,7 @@ function renderTeamKindsCellContent(
                 <Trash2 size={15} />
               </Button>
             </span>
-          </Tooltip>
+          </AppTooltip>
         </div>
       );
   }

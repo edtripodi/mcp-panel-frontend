@@ -1,7 +1,7 @@
 import { Button } from "@heroui/button";
 import { Input, Textarea } from "@heroui/input";
 import { Switch } from "@heroui/switch";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useMemo, useState } from "react";
 import type {
   PlanKind, PlanPriority, ScopeType,
@@ -115,7 +115,10 @@ export function PlanCreateForm({ onClose }: PlanCreateFormProps) {
             para ejecutarlo. Los campos vacíos no se incluyen.
           </p>
         </div>
-        <Tooltip content="Habilita campos extra: assignee, sub-plan padre, sprint, branch de git.">
+        <AppTooltip
+          variant="action"
+          title="Habilita campos extra: assignee, sub-plan padre, sprint, branch de git."
+        >
           <div>
             <Switch
               size="sm"
@@ -125,7 +128,7 @@ export function PlanCreateForm({ onClose }: PlanCreateFormProps) {
               <span className="text-xs">Modo avanzado</span>
             </Switch>
           </div>
-        </Tooltip>
+        </AppTooltip>
       </header>
 
       <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">

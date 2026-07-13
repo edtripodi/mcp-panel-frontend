@@ -1,10 +1,12 @@
-import { Tooltip } from "@heroui/tooltip";
 import { useMemo, useState } from "react";
 import type { FixJobPhase } from "../api/types";
 import {
   formatDurationSeconds,
 } from "../pages/Metrics/utils/formatDuration";
-import { CHART_TOOLTIP_CLASSES, ChartTooltipCard } from "./ChartTooltipCard";
+import {
+  AppTooltip,
+  type ChartTooltipRow,
+} from "./ChartTooltipCard";
 
 const NUM_FMT = new Intl.NumberFormat("es-AR");
 
@@ -193,38 +195,32 @@ export function FixJobPhaseMetricsChart({
     .map((d, i) => `${xCenter(i)},${lineY(d.output_tokens)}`)
     .join(" ");
 
-  const buildTooltip = (d: Aggregated) => (
-    <ChartTooltipCard
-      title={d.label}
-      subtitle={d.count > 1 ? `${d.count} runs` : undefined}
-      rows={[
-        {
-          label: "Duración",
-          value: formatDurationSeconds(d.duration_s),
-          color: "bg-primary",
-          swatchShape: "square",
-        },
-        {
-          label: "Turnos",
-          value: NUM_FMT.format(d.num_turns),
-          color: "bg-primary-300",
-          swatchShape: "square",
-        },
-        {
-          label: "Tokens in",
-          value: NUM_FMT.format(d.input_tokens),
-          color: BG_CLASS[inputTokensColor],
-          swatchShape: "line",
-        },
-        {
-          label: "Tokens out",
-          value: NUM_FMT.format(d.output_tokens),
-          color: BG_CLASS[outputTokensColor],
-          swatchShape: "line",
-        },
-      ]}
-    />
-  );
+  const buildTooltipRows = (d: Aggregated): ChartTooltipRow[] => [
+    {
+      label: "Duración",
+      value: formatDurationSeconds(d.duration_s),
+      color: "bg-primary",
+      swatchShape: "square",
+    },
+    {
+      label: "Turnos",
+      value: NUM_FMT.format(d.num_turns),
+      color: "bg-primary-300",
+      swatchShape: "square",
+    },
+    {
+      label: "Tokens in",
+      value: NUM_FMT.format(d.input_tokens),
+      color: BG_CLASS[inputTokensColor],
+      swatchShape: "line",
+    },
+    {
+      label: "Tokens out",
+      value: NUM_FMT.format(d.output_tokens),
+      color: BG_CLASS[outputTokensColor],
+      swatchShape: "line",
+    },
+  ];
 
   return (
     <div className="space-y-3">
@@ -457,20 +453,20 @@ export function FixJobPhaseMetricsChart({
         aria-hidden
       >
         {data.map((d) => (
-          <Tooltip
+          <AppTooltip
             key={`hover-${d.phase}`}
-            content={buildTooltip(d)}
-            classNames={CHART_TOOLTIP_CLASSES}
+            variant="dense"
+            title={d.label}
+            subtitle={d.count > 1 ? `${d.count} runs` : undefined}
+            rows={buildTooltipRows(d)}
             placement="top"
-            delay={150}
-            closeDelay={50}
           >
             <div
               className="flex-1 cursor-default"
               onMouseEnter={() => setHovered(d.phase)}
               onMouseLeave={() => setHovered(null)}
             />
-          </Tooltip>
+          </AppTooltip>
         ))}
       </div>
       </div>

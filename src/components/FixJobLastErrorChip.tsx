@@ -1,8 +1,8 @@
 import { Chip, type ChipProps } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { AlertTriangle } from "lucide-react";
 import { fixJobLastErrorMeta } from "../api/labels";
 import type { FixJobLastError } from "../api/types";
+import { AppTooltip } from "./ChartTooltipCard";
 
 export interface FixJobLastErrorChipProps
   extends Omit<ChipProps, "color" | "variant" | "children"> {
@@ -19,12 +19,7 @@ export function FixJobLastErrorChip({
   const meta = fixJobLastErrorMeta(lastError);
   if (!meta) return null;
   return (
-    <Tooltip
-      content={meta.tooltip}
-      classNames={{
-        content: "max-w-xs whitespace-pre-line break-words text-xs",
-      }}
-    >
+    <AppTooltip variant="action" title={meta.tooltip}>
       <Chip
         size="sm"
         variant="flat"
@@ -34,6 +29,6 @@ export function FixJobLastErrorChip({
       >
         {meta.label}
       </Chip>
-    </Tooltip>
+    </AppTooltip>
   );
 }

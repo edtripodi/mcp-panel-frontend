@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, Eye, Sparkles, UserCog } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -83,7 +83,10 @@ export function PlanDetailHeader({
     <header className="px-4 md:px-6 py-4 border-b border-divider space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <code className="text-xs text-default-500">#{plan.id}</code>
-        <Tooltip content="Copia el ID al portapapeles para usarlo desde Claude Code">
+        <AppTooltip
+          variant="action"
+          title="Copia el ID al portapapeles para usarlo desde Claude Code"
+        >
           <Button
             size="sm"
             variant="flat"
@@ -94,7 +97,7 @@ export function PlanDetailHeader({
           >
             {copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}
           </Button>
-        </Tooltip>
+        </AppTooltip>
         {copyState === "error" && (
           <Chip size="sm" color="danger" variant="flat">
             No se pudo copiar al portapapeles
@@ -104,13 +107,16 @@ export function PlanDetailHeader({
           {PLAN_KIND_LABELS[plan.kind] ?? plan.kind}
         </Chip>
         {plan.status === "triaging" ? (
-          <Tooltip content="El bot/team todavía no clasificó este reporte. Vos como autor mantenés visibilidad sobre el plan en cualquier status (#1421).">
+          <AppTooltip
+            variant="action"
+            title="El bot/team todavía no clasificó este reporte. Vos como autor mantenés visibilidad sobre el plan en cualquier status (#1421)."
+          >
             <div>
               <Chip size="sm" {...statusChipProps(plan.status)}>
                 {PLAN_STATUS_LABELS[plan.status] ?? plan.status}
               </Chip>
             </div>
-          </Tooltip>
+          </AppTooltip>
         ) : (
           <Chip size="sm" {...statusChipProps(plan.status)}>
             {PLAN_STATUS_LABELS[plan.status] ?? plan.status}

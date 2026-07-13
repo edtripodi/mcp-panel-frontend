@@ -1,6 +1,5 @@
-import { Tooltip } from "@heroui/tooltip";
 import type { FixJobDiffStat } from "../api/types";
-import { CHART_TOOLTIP_CLASSES, ChartTooltipCard } from "./ChartTooltipCard";
+import { AppTooltip } from "./ChartTooltipCard";
 
 const NUM_FMT = new Intl.NumberFormat("es-AR");
 
@@ -59,52 +58,40 @@ export function FixJobDiffChart({
           role="img"
           aria-label={`Total: ${NUM_FMT.format(totalAdded)} agregadas, ${NUM_FMT.format(totalRemoved)} removidas`}
         >
-          <Tooltip
-            content={
-              <ChartTooltipCard
-                title="Líneas agregadas"
-                rows={[
-                  {
-                    label: "Total",
-                    value: NUM_FMT.format(totalAdded),
-                    color: "bg-success",
-                  },
-                  { label: "Participación", value: `${addPct.toFixed(1)}%` },
-                ]}
-              />
-            }
-            classNames={CHART_TOOLTIP_CLASSES}
-            placement="top"
-            delay={150}
+          <AppTooltip
+            variant="dense"
+            title="Líneas agregadas"
+            rows={[
+              {
+                label: "Total",
+                value: NUM_FMT.format(totalAdded),
+                color: "bg-success",
+              },
+              { label: "Participación", value: `${addPct.toFixed(1)}%` },
+            ]}
           >
             <div
               className="bg-success h-full"
               style={{ width: `${addPct}%` }}
             />
-          </Tooltip>
-          <Tooltip
-            content={
-              <ChartTooltipCard
-                title="Líneas removidas"
-                rows={[
-                  {
-                    label: "Total",
-                    value: NUM_FMT.format(totalRemoved),
-                    color: "bg-danger",
-                  },
-                  { label: "Participación", value: `${removePct.toFixed(1)}%` },
-                ]}
-              />
-            }
-            classNames={CHART_TOOLTIP_CLASSES}
-            placement="top"
-            delay={150}
+          </AppTooltip>
+          <AppTooltip
+            variant="dense"
+            title="Líneas removidas"
+            rows={[
+              {
+                label: "Total",
+                value: NUM_FMT.format(totalRemoved),
+                color: "bg-danger",
+              },
+              { label: "Participación", value: `${removePct.toFixed(1)}%` },
+            ]}
           >
             <div
               className="bg-danger h-full"
               style={{ width: `${removePct}%` }}
             />
-          </Tooltip>
+          </AppTooltip>
         </div>
         <div className="flex justify-between text-xs tabular-nums">
           <span className="text-success-700">
@@ -131,8 +118,10 @@ export function FixJobDiffChart({
                 : 0;
               const addInner = change > 0 ? (added / change) * widthPct : 0;
               const removeInner = change > 0 ? (removed / change) * widthPct : 0;
-              const tooltipContent = (
-                <ChartTooltipCard
+              return (
+                <AppTooltip
+                  key={f.path}
+                  variant="dense"
                   title={f.path}
                   subtitle={`status: ${f.status}`}
                   rows={f.binary
@@ -149,15 +138,6 @@ export function FixJobDiffChart({
                         color: "bg-danger",
                       },
                     ]}
-                />
-              );
-              return (
-                <Tooltip
-                  key={f.path}
-                  content={tooltipContent}
-                  classNames={CHART_TOOLTIP_CLASSES}
-                  placement="top"
-                  delay={150}
                 >
                   <li className="space-y-0.5 cursor-default">
                     <div className="flex items-baseline gap-2">
@@ -189,7 +169,7 @@ export function FixJobDiffChart({
                       </div>
                     )}
                   </li>
-                </Tooltip>
+                </AppTooltip>
               );
             })}
           </ul>

@@ -1,9 +1,9 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import {
   AlertTriangle, Bot, GitBranch, Server,
   Timer, Users, Workflow,
 } from "lucide-react";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import type { AuditMetrics } from "../../utils/auditMetrics";
 
 export interface SandboxAuditKpiStripProps {
@@ -27,7 +27,12 @@ export function SandboxAuditKpiStrip({
       // hacia la izquierda cuando el aside del detalle achica el ancho.
       // Horizontal scroll cuando no caben todos.
     >
-      <Tooltip content="Total de sandboxes visibles (post-ACL + filtros).">
+      <AppTooltip
+        variant="kpi"
+        title="Total sandboxes"
+        subtitle="Sandboxes visibles post-ACL + filtros"
+        rows={[{ label: "valor", value: String(metrics.total) }]}
+      >
         <Chip
           size="sm"
           variant="flat"
@@ -36,12 +41,17 @@ export function SandboxAuditKpiStrip({
         >
           {metrics.total} sandboxes
         </Chip>
-      </Tooltip>
+      </AppTooltip>
 
-      <Tooltip
-        content={
-          `${metrics.withLease} con lease activo · ${metrics.heldByDev} devs · ${metrics.heldByAutofix} auto-fixer`
-        }
+      <AppTooltip
+        variant="dense"
+        title="Con lease activo"
+        subtitle="Sandboxes con un holder vivo"
+        rows={[
+          { label: "con lease", value: String(metrics.withLease) },
+          { label: "devs", value: String(metrics.heldByDev) },
+          { label: "auto-fixer", value: String(metrics.heldByAutofix) },
+        ]}
       >
         <Chip
           size="sm"
@@ -51,10 +61,15 @@ export function SandboxAuditKpiStrip({
         >
           {metrics.withLease} con lease
         </Chip>
-      </Tooltip>
+      </AppTooltip>
 
       {metrics.heldByAutofix > 0 && (
-        <Tooltip content="Leases tomados por el auto-fixer (feature/design workers).">
+        <AppTooltip
+          variant="kpi"
+          title="Autofix"
+          subtitle="Leases tomados por el auto-fixer (feature/design workers)"
+          rows={[{ label: "valor", value: String(metrics.heldByAutofix) }]}
+        >
           <Chip
             size="sm"
             variant="flat"
@@ -63,11 +78,16 @@ export function SandboxAuditKpiStrip({
           >
             {metrics.heldByAutofix} autofix
           </Chip>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {metrics.withQueue > 0 && (
-        <Tooltip content="Sandboxes con al menos un dev/worker esperando el mount.">
+        <AppTooltip
+          variant="kpi"
+          title="En cola"
+          subtitle="Sandboxes con al menos un dev/worker esperando el mount"
+          rows={[{ label: "valor", value: String(metrics.withQueue) }]}
+        >
           <Chip
             size="sm"
             variant="flat"
@@ -76,11 +96,16 @@ export function SandboxAuditKpiStrip({
           >
             {metrics.withQueue} en cola
           </Chip>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {metrics.withDirty > 0 && (
-        <Tooltip content="Sandboxes cuyo worktree corriendo tiene cambios sin commitear.">
+        <AppTooltip
+          variant="kpi"
+          title="Dirty"
+          subtitle="Sandboxes cuyo worktree corriendo tiene cambios sin commitear"
+          rows={[{ label: "valor", value: String(metrics.withDirty) }]}
+        >
           <Chip
             size="sm"
             variant="flat"
@@ -89,11 +114,16 @@ export function SandboxAuditKpiStrip({
           >
             {metrics.withDirty} dirty
           </Chip>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {metrics.withPipeline > 0 && (
-        <Tooltip content="Sandboxes con un feature_job vivo apuntando al service (cross-link con /bugs y /feature-requests).">
+        <AppTooltip
+          variant="kpi"
+          title="Con pipeline"
+          subtitle="Sandboxes con un feature_job vivo apuntando al service (cross-link con /bugs y /feature-requests)"
+          rows={[{ label: "valor", value: String(metrics.withPipeline) }]}
+        >
           <Chip
             size="sm"
             variant="flat"
@@ -102,11 +132,16 @@ export function SandboxAuditKpiStrip({
           >
             {metrics.withPipeline} con pipeline
           </Chip>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {metrics.expiringSoon > 0 && (
-        <Tooltip content="Leases con TTL ≤ 60s. Si el holder no renueva, se libera.">
+        <AppTooltip
+          variant="kpi"
+          title="Vence pronto"
+          subtitle="Leases con TTL ≤ 60s. Si el holder no renueva, se libera."
+          rows={[{ label: "valor", value: String(metrics.expiringSoon) }]}
+        >
           <Chip
             size="sm"
             variant="flat"
@@ -115,11 +150,16 @@ export function SandboxAuditKpiStrip({
           >
             {metrics.expiringSoon} vence pronto
           </Chip>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {metrics.needsAttention > 0 && (
-        <Tooltip content="Sandbox tomado por el auto-fixer + pipeline esperando decisión humana (contestar / aprobar / reintentar).">
+        <AppTooltip
+          variant="kpi"
+          title="Necesita atención"
+          subtitle="Sandbox tomado por el auto-fixer + pipeline esperando decisión humana (contestar / aprobar / reintentar)"
+          rows={[{ label: "valor", value: String(metrics.needsAttention) }]}
+        >
           <Chip
             size="sm"
             variant="flat"
@@ -128,7 +168,7 @@ export function SandboxAuditKpiStrip({
           >
             {metrics.needsAttention} necesita atención
           </Chip>
-        </Tooltip>
+        </AppTooltip>
       )}
 
       {isFetching && (

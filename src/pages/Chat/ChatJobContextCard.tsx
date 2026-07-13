@@ -1,10 +1,10 @@
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { Clock, MessageCircleQuestion, X } from "lucide-react";
 import {
   designJobStatusColor, designJobStatusLabel,
   featureJobStatusColor, featureJobStatusLabel,
 } from "../../api/labels";
+import { AppTooltip } from "../../components/ChartTooltipCard";
 import type { JobContextCard } from "../../contexts/ChatPrefillContext";
 import { formatDateTime } from "../Plans/utils/formatDateTime";
 
@@ -80,17 +80,17 @@ export function ChatJobContextCard({ context, onDismiss }: ChatJobContextCardPro
       {(requestedAt || finishedAt) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-default-500">
           {requestedAt && (
-            <Tooltip content={`Encolado: ${requestedAt}`}>
+            <AppTooltip variant="action" title={`Encolado: ${requestedAt}`}>
               <span className="flex items-center gap-1">
                 <Clock size={10} className="text-default-400" />
                 Encolado {formatDateTime(requestedAt)}
               </span>
-            </Tooltip>
+            </AppTooltip>
           )}
           {finishedAt && (
-            <Tooltip content={`Terminó: ${finishedAt}`}>
+            <AppTooltip variant="action" title={`Terminó: ${finishedAt}`}>
               <span>Terminó {formatDateTime(finishedAt)}</span>
-            </Tooltip>
+            </AppTooltip>
           )}
         </div>
       )}

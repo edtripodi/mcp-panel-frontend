@@ -13,6 +13,7 @@ import { PLAN_STATUS_LABELS } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
 import type { PlanLite, PlanStatus, SprintLite } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { CHART_TOOLTIP_CLASSES } from "../../../components/ChartTooltipCard";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import { statusChipProps } from "../../Plans/utils/planChipColors";
@@ -230,6 +231,7 @@ function LinkedPlansCompact({ sprintId }: { sprintId: number }) {
       {visible.map((p) => (
         <Tooltip
           key={p.id}
+          classNames={CHART_TOOLTIP_CLASSES}
           placement="top"
           content={
             <div className="text-xs max-w-xs">
@@ -248,6 +250,7 @@ function LinkedPlansCompact({ sprintId }: { sprintId: number }) {
       ))}
       {hidden.length > 0 && (
         <Tooltip
+          classNames={CHART_TOOLTIP_CLASSES}
           placement="top"
           content={
             <div className="flex flex-col gap-0.5 max-w-xs py-1">

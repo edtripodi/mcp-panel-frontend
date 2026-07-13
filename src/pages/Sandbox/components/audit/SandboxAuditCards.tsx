@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import {
   AlertTriangle, Bot, GitBranch, GitCommitHorizontal, KeyRound,
   MessageSquare, Settings2, ShieldCheck, Timer, User, Users, Workflow,
@@ -243,11 +243,14 @@ function SandboxAuditCard({
                 {row.bulk.applied_label}
               </Chip>
               {differsFromCanonical === true && (
-                <Tooltip content="El HEAD del worktree corriendo no coincide con canonical.">
+                <AppTooltip
+                  variant="action"
+                  title="El HEAD del worktree corriendo no coincide con canonical."
+                >
                   <Chip size="sm" variant="bordered" color="warning">
                     ≠ canonical
                   </Chip>
-                </Tooltip>
+                </AppTooltip>
               )}
             </>
           ) : (
@@ -274,8 +277,9 @@ function SandboxAuditCard({
         <div className="flex items-center gap-1 text-default-700 min-w-0">
           <GitCommitHorizontal size={12} className="text-default-400 flex-shrink-0" />
           {git?.head_short ? (
-            <Tooltip
-              content={
+            <AppTooltip
+              variant="action"
+              title={
                 git.head_subject
                   ? `${git.head_sha} · ${git.head_subject}`
                   : (git.head_sha ?? git.head_short)
@@ -289,7 +293,7 @@ function SandboxAuditCard({
                   </span>
                 )}
               </span>
-            </Tooltip>
+            </AppTooltip>
           ) : (
             <span className="text-default-400">sin commit</span>
           )}
@@ -301,11 +305,11 @@ function SandboxAuditCard({
             <span title={git.head_author_email ?? undefined} className="truncate">
               {git.head_author}
               {git.head_at && (
-                <Tooltip content={formatDateTime(git.head_at)}>
+                <AppTooltip variant="action" title={formatDateTime(git.head_at)}>
                   <span className="text-default-400 ml-1">
                     · {formatRelative(git.head_at)}
                   </span>
-                </Tooltip>
+                </AppTooltip>
               )}
             </span>
           ) : (
@@ -370,8 +374,9 @@ function SandboxAuditCard({
           callback queda como chip informativo con tooltip. */}
       {row.linkedFeatureJob && (
         <div className="px-3 py-2 border-t border-divider">
-          <Tooltip
-            content={
+          <AppTooltip
+            variant="action"
+            title={
               onOpenPlan
                 ? `feature_job #${row.linkedFeatureJob.id} · plan #${row.linkedFeatureJob.plan_id} · ${row.linkedFeatureJob.status} · click para abrir el detalle del plan`
                 : `feature_job #${row.linkedFeatureJob.id} · plan #${row.linkedFeatureJob.plan_id} · ${row.linkedFeatureJob.status}`
@@ -412,7 +417,7 @@ function SandboxAuditCard({
                 plan #{row.linkedFeatureJob.plan_id} · {row.linkedFeatureJob.status}
               </Chip>
             )}
-          </Tooltip>
+          </AppTooltip>
         </div>
       )}
 
@@ -427,7 +432,10 @@ function SandboxAuditCard({
         >
           Ver detalle
         </Button>
-        <Tooltip content="Ir a Sandbox → Services para request / release / worktrees.">
+        <AppTooltip
+          variant="action"
+          title="Ir a Sandbox → Services para request / release / worktrees."
+        >
           <Button
             as={Link}
             to={`/sandbox?view=services&slug=${encodeURIComponent(row.service.slug)}`}
@@ -438,9 +446,9 @@ function SandboxAuditCard({
           >
             <Settings2 size={14} />
           </Button>
-        </Tooltip>
+        </AppTooltip>
         {isFree && canRequestMount && (
-          <Tooltip content="Pedir el lease de este sandbox.">
+          <AppTooltip variant="action" title="Pedir el lease de este sandbox.">
             <Button
               size="sm"
               variant="flat"
@@ -450,7 +458,7 @@ function SandboxAuditCard({
             >
               Pedir mount
             </Button>
-          </Tooltip>
+          </AppTooltip>
         )}
       </footer>
     </article>
@@ -504,10 +512,10 @@ function FrPendingBlock({ slug, summary }: FrPendingBlockProps) {
             const count = byKind[k] ?? 0;
             if (count === 0) return null;
             return (
-              <Tooltip
+              <AppTooltip
                 key={k}
-                content={`${PLAN_PENDING_KIND_LABELS[k]}: ${count}`}
-                size="sm"
+                variant="action"
+                title={`${PLAN_PENDING_KIND_LABELS[k]}: ${count}`}
               >
                 <Link
                   to={`/feature-requests?${scopeQuery}&awaiting=1&pending=${k}`}
@@ -523,7 +531,7 @@ function FrPendingBlock({ slug, summary }: FrPendingBlockProps) {
                     {PLAN_PENDING_KIND_LABELS[k]} · {count}
                   </Chip>
                 </Link>
-              </Tooltip>
+              </AppTooltip>
             );
           })}
         </div>
@@ -559,7 +567,7 @@ function PriorityDot({
   className, count, label,
 }: { className: string; count: number; label: string }) {
   return (
-    <Tooltip content={`${label}: ${count}`} size="sm">
+    <AppTooltip variant="action" title={`${label}: ${count}`}>
       <span className="inline-flex items-center gap-1">
         <span
           className={
@@ -568,6 +576,6 @@ function PriorityDot({
         />
         <span className="tabular-nums">{count}</span>
       </span>
-    </Tooltip>
+    </AppTooltip>
   );
 }

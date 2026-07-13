@@ -1,6 +1,6 @@
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { useMemo } from "react";
@@ -260,7 +260,7 @@ function PipelineCardChip({
     );
     if (onOpenFlow) {
       return (
-        <Tooltip content={tooltipContent}>
+        <AppTooltip variant="action" title={tooltipContent}>
           <span
             role="button"
             tabIndex={0}
@@ -280,19 +280,24 @@ function PipelineCardChip({
           >
             {chip}
           </span>
-        </Tooltip>
+        </AppTooltip>
       );
     }
-    return <Tooltip content={tooltipContent}>{chip}</Tooltip>;
+    return (
+      <AppTooltip variant="action" title={tooltipContent}>
+        {chip}
+      </AppTooltip>
+    );
   }
   return (
-    <Tooltip
-      content={
+    <AppTooltip
+      variant="action"
+      title={
         `Job #${pl.job_id} · ${pl.job_status}`
         + (pl.stage ? ` · stage ${pl.stage}` : "")
       }
     >
       <span className="text-default-400 text-xs">Pipeline corriendo</span>
-    </Tooltip>
+    </AppTooltip>
   );
 }

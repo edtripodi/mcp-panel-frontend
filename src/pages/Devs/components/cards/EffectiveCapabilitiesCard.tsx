@@ -1,7 +1,6 @@
 import { Card, CardBody, CardHeader } from "@heroui/card";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useCapabilities } from "../../../../api/capabilities";
@@ -9,6 +8,7 @@ import { scopeTypeLabel } from "../../../../api/labels";
 import { mcp } from "../../../../api/managementClient";
 import type { DevCapability } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 
 export interface EffectiveCapabilitiesCardProps {
   devId: number;
@@ -96,9 +96,10 @@ export function EffectiveCapabilitiesCard({
                     (info?.description ?? "Sin descripción en catálogo.") +
                     (c.source ? `\nOrigen: ${c.source}` : "");
                   return (
-                    <Tooltip
+                    <AppTooltip
                       key={`${c.capability}-${idx}`}
-                      content={tooltipText}
+                      variant="action"
+                      title={tooltipText}
                       placement="top"
                     >
                       <Chip
@@ -108,7 +109,7 @@ export function EffectiveCapabilitiesCard({
                       >
                         {c.capability}
                       </Chip>
-                    </Tooltip>
+                    </AppTooltip>
                   );
                 })}
               </div>
