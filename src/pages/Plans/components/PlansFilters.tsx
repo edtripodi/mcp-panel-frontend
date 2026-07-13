@@ -7,18 +7,17 @@ import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import { Switch } from "@heroui/switch";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
+import { CriteriaSearchBar, type CriteriaToggle } from "../../../components/CriteriaSearchBar";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { getLocalTimeZone, parseDate } from "@internationalized/date";
 import { useEffect, useMemo, useState } from "react";
-import { Download, Filter, X } from "lucide-react";
-import { SearchModeSelector, type SearchMode } from "../../../components/SearchModeSelector";
+import { Download, Filter } from "lucide-react";
+import { type SearchMode } from "../../../components/SearchModeSelector";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import { SelectScope } from "../../../components/SelectScope";
 import { SelectSprint } from "./SelectSprint";
 import { SelectState } from "../../../components/SelectState";
 import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
-import SelectorRangoFechas from "../../../components/SelectorRangoFechas/SelectorRangoFechas";
 import { mcp } from "../../../api/managementClient";
 import {
   PLAN_PENDING_KIND_COLOR, PLAN_PENDING_KIND_LABELS,
@@ -35,32 +34,21 @@ import {
   filtersToServerParams, filtersToSummaryParams,
 } from "../utils/serializeFilters";
 
-const SEARCH_MODES: readonly SearchMode[] = ["id", "q", "slug"];
+const SEARCH_MODES: readonly SearchMode[] = [
+  "id", "q", "slug", "created", "deadline",
+];
 const SEARCH_MODE_LABELS: Partial<Record<SearchMode, string>> = {
   id: "ID", q: "Título", slug: "Slug",
+  created: "Creado", deadline: "Deadline",
 };
-
-// Date helpers: ISO-8601 UTC (con timestamp) ⇄ YYYY-MM-DD. El BE persiste
-// full timestamps, pero SelectorRangoFechas trabaja en date-only. `since` se
-// ancla al inicio del día local; `until` al final del día (inclusivo).
-function isoToYmd(iso: string): string {
-  if (!iso) return "";
-  return iso.slice(0, 10);
-}
-function ymdToIsoSince(ymd: string): string {
-  if (!ymd) return "";
-  try {
-    return parseDate(ymd).toDate(getLocalTimeZone()).toISOString();
-  } catch { return ""; }
-}
-function ymdToIsoUntil(ymd: string): string {
-  if (!ymd) return "";
-  try {
-    const d = parseDate(ymd).toDate(getLocalTimeZone());
-    d.setHours(23, 59, 59, 999);
-    return d.toISOString();
-  } catch { return ""; }
-}
+const SEARCH_MODE_PLACEHOLDERS: Partial<Record<SearchMode, string>> = {
+  id: "ID exacto (ej. 1409) — Enter para buscar",
+  q: "Buscar planes por título — Enter para aplicar",
+};
+const SEARCH_MODE_ARIA_LABELS: Partial<Record<SearchMode, string>> = {
+  id: "Salto directo por ID de plan",
+  q: "Buscar planes por título",
+};
 
 interface ProgressLogsReportResponse {
   /** URL presigned al XLSX en S3 (TTL corto). */
@@ -208,12 +196,12 @@ function useAwaitingCounts(
 
 const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican";
 
-/** Barra de filtros: ID (#1409), búsqueda por título, switches básicos +
- *  popover de avanzados. Cuando hay `id` activo, todo lo demás queda
- *  bloqueado visualmente con Tooltip explicativo. Grid 4/8/12 (regla 22).
- *  En `compact=true` colapsa a una fila inline — pensado para meterlo en la
- *  misma fila que los view-tabs de la página; los filtros que en el grid
- *  viven fuera del popover (fechas + switches) se mudan al popover. */
+/** Barra de filtros: multi-criterio (ID / Título / Slug / Creado / Deadline)
+ *  con toggles binarios (Mine only / Top-level only) como Checkbox hermanos
+ *  y popover de filtros avanzados. Cuando hay `id` activo, todo lo demás
+ *  queda bloqueado visualmente con Tooltip explicativo.
+ *  En `compact=true` colapsa la fila hermana para calzar al lado de los
+ *  view-tabs sin comer altura extra. */
 export function PlansFilters({
   filters, onPatch, onReset, showKindFilter = true,
   showXlsxExport = true,
@@ -235,163 +223,171 @@ export function PlansFilters({
     awaitingEnabled,
   );
 
-  // Modo del input combinado: ID (salto directo, numérico), Título (búsqueda
-  // por texto) o Slug (selección exacta de una lista del catálogo — services
-  // + frontend_projects). Default 'id'. Se reconcilia con la URL: si entra
-  // un `q`/`scope_id` desde fuera (link copiado, browser back) sin `id`,
-  // forzamos el modo consistente.
-  const initialMode: SearchMode = filters.id
-    ? "id"
-    : filters.q
-      ? "q"
-      : (filters.scope_id && !filters.scope_type)
-        ? "slug"
-        : "id";
-  const [searchMode, setSearchMode] = useState<SearchMode>(initialMode);
+  // Modo del selector combinado: ID (salto directo, numérico) / Título /
+  // Slug (catálogo) / Creado / Deadline. Default 'id'. Se reconcilia con la
+  // URL: si viene un valor asociado a un modo distinto (link copiado, browser
+  // back), forzamos el modo consistente. Prioridad de detección:
+  //   id → q → slug → created (rango) → deadline (rango) → id.
+  const detectMode = (f: PlansFilters): SearchMode => {
+    if (f.id) return "id";
+    if (f.q) return "q";
+    if (f.scope_id && !f.scope_type) return "slug";
+    if (f.created_since || f.created_until) return "created";
+    if (f.deadline_since || f.deadline_until) return "deadline";
+    return "id";
+  };
+  const [searchMode, setSearchMode] = useState<SearchMode>(
+    () => detectMode(filters),
+  );
   useEffect(() => {
-    if (filters.id && searchMode !== "id") setSearchMode("id");
-    else if (filters.q && !filters.id && searchMode !== "q") setSearchMode("q");
-    else if (filters.scope_id && !filters.scope_type && !filters.q && !filters.id
-      && searchMode !== "slug") setSearchMode("slug");
-  }, [filters.id, filters.q, filters.scope_id, filters.scope_type, searchMode]);
+    // Solo reconciliamos si el modo actual no matchea con datos externos —
+    // así el user puede quedarse en "created" con rango vacío mientras
+    // configura, sin ser rebotado al modo con datos.
+    const filled: SearchMode | null =
+      filters.id ? "id"
+      : filters.q ? "q"
+      : (filters.scope_id && !filters.scope_type) ? "slug"
+      : (filters.created_since || filters.created_until) ? "created"
+      : (filters.deadline_since || filters.deadline_until) ? "deadline"
+      : null;
+    if (filled && filled !== searchMode) {
+      // Solo forzamos si el modo actual está "vacío" (no tiene valor propio).
+      const currentEmpty =
+        (searchMode === "id" && !filters.id)
+        || (searchMode === "q" && !filters.q)
+        || (searchMode === "slug" && !(filters.scope_id && !filters.scope_type))
+        || (searchMode === "created" && !filters.created_since && !filters.created_until)
+        || (searchMode === "deadline" && !filters.deadline_since && !filters.deadline_until)
+        || (searchMode === "general");
+      if (currentEmpty) setSearchMode(filled);
+    }
+  }, [
+    filters.id, filters.q, filters.scope_id, filters.scope_type,
+    filters.created_since, filters.created_until,
+    filters.deadline_since, filters.deadline_until,
+    searchMode,
+  ]);
 
-  // Valor "committed" del input (source of truth de la URL) para modos id/q.
-  // El modo slug usa SlugSearchAutocomplete que gestiona su propio typeahead.
-  const committedValue = searchMode === "id" ? filters.id : filters.q;
+  // Valor "committed" para modos texto (id / q). Slug y date modes manejan
+  // su propio widget/estado.
+  const committedTextValue = searchMode === "id"
+    ? filters.id
+    : searchMode === "q" ? filters.q : "";
 
-  // Estado local del input: se actualiza en cada keystroke sin arrastrar el
-  // pipeline URL→useSearchParams→re-render (que bajo tipeo rápido reconcilía
-  // el DOM controlado a un value prop stale y come caracteres). Se commitea
-  // a la URL con Enter o al blur. Sincronizamos cuando la URL cambia por
-  // afuera (browser back, deep link, reset, cambio de modo).
-  const [inputText, setInputText] = useState<string>(committedValue);
-  useEffect(() => {
-    setInputText(committedValue);
-  }, [committedValue]);
-
-  const commitSearch = (v: string) => {
-    if (searchMode === "id") onPatch({ id: v.replace(/\D/g, ""), q: "" });
-    else onPatch({ q: v, id: "" });
+  const handleTextCommit = (mode: SearchMode, v: string) => {
+    if (mode === "id") onPatch({ id: v.replace(/\D/g, ""), q: "" });
+    else if (mode === "q") onPatch({ q: v, id: "" });
   };
 
   const handleChangeMode = (mode: SearchMode) => {
     if (mode === searchMode) return;
+    // Modo saliente: limpiamos su valor específico solo si es texto o slug.
+    // Los rangos de fecha son additivos — persisten aunque cambies de modo.
+    const patch: Partial<PlansFilters> = {};
+    if (searchMode === "id" || searchMode === "q") {
+      patch.id = ""; patch.q = "";
+    } else if (searchMode === "slug" && !filters.scope_type) {
+      patch.scope_id = "";
+    }
     setSearchMode(mode);
-    setInputText("");
-    // Switching mode limpia los campos del modo saliente: el valor previo no
-    // aplica al nuevo criterio (un ID numérico no tiene sentido como búsqueda
-    // de título, ni un slug del catálogo como texto libre). `scope_id` solo
-    // se limpia si viene del modo slug (no queremos pisar un scope_id fijado
-    // por el SelectScope en el popover avanzado).
-    const patch: Partial<PlansFilters> = { id: "", q: "" };
-    if (searchMode === "slug" && !filters.scope_type) patch.scope_id = "";
-    onPatch(patch);
+    if (Object.keys(patch).length > 0) onPatch(patch);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitSearch(inputText);
-    }
-  };
-  const handleBlur = () => {
-    if (inputText !== committedValue) commitSearch(inputText);
-  };
-
-  const hasSearchValue = searchMode === "slug"
-    ? Boolean(filters.scope_id)
-    : inputText !== "";
-  const isDirty = searchMode !== "slug" && inputText !== committedValue;
-
-  const handleClearSearch = () => {
-    if (searchMode === "slug") {
-      onPatch({ scope_id: "" });
-    } else {
-      setInputText("");
-      onPatch({ id: "", q: "" });
-    }
-  };
   const handleSelectSlug = (slug: string) => {
     // El modo slug siempre limpia id/q y setea scope_id sin fijar scope_type
     // (el BE resuelve por slug puro).
     onPatch({ scope_id: slug, id: "", q: "" });
   };
 
-  // Input compartido entre el grid y la fila compact. El endContent siempre
-  // trae la X para limpiar (si corresponde) y el trigger del popover avanzado —
-  // en compact ese popover suma fechas + switches (que en el grid viven fuera).
-  const searchEndContent = (
-    <div className="flex items-center gap-1">
-      {hasSearchValue && (
-        <button
-          type="button"
-          aria-label={searchMode === "slug" ? "Limpiar slug" : "Limpiar búsqueda"}
-          onClick={handleClearSearch}
-          className="text-default-400 hover:text-foreground"
-        >
-          <X size={14} />
-        </button>
-      )}
-      <AdvancedFiltersIconButton
-        filters={filters}
-        onPatch={onPatch}
-        showKindFilter={showKindFilter}
-        advancedCount={advancedCount}
-        idLocked={idLocked}
-        includeQuickFilters={compact}
-      />
-    </div>
-  );
-  const searchStartContent = (
-    <SearchModeSelector
-      value={searchMode}
-      onChange={handleChangeMode}
-      labels={SEARCH_MODE_LABELS}
-      modes={SEARCH_MODES}
+  // Toggles hermanos del input principal: Mine only + Top-level only. En las
+  // vistas mine_urgent / mine_overdue ocultamos Mine only (implicit).
+  const toggles: CriteriaToggle[] = [
+    {
+      key: "mine_only",
+      label: "Mine only",
+      checked: filters.mine_only,
+      onChange: (v) => onPatch({ mine_only: v }),
+      tooltip: "Sólo plans donde soy author o assignee",
+      hidden:
+        filters.view === "mine_urgent" || filters.view === "mine_overdue",
+      isDisabled: idLocked,
+    },
+    {
+      key: "only_top_level",
+      label: "Top-level only",
+      checked: filters.only_top_level,
+      onChange: (v) => onPatch({ only_top_level: v }),
+      tooltip: "Excluye sub-plans (parent_plan_id != null)",
+      isDisabled: idLocked,
+    },
+  ];
+
+  const advancedTrigger = (
+    <AdvancedFiltersIconButton
+      filters={filters}
+      onPatch={onPatch}
+      showKindFilter={showKindFilter}
+      advancedCount={advancedCount}
+      idLocked={idLocked}
     />
   );
 
-  const searchField = searchMode === "slug" ? (
-    <SlugSearchAutocomplete
-      value={filters.scope_id}
-      onChange={handleSelectSlug}
-      startContent={searchStartContent}
-      endContent={searchEndContent}
-      isDisabled={idLocked}
-    />
-  ) : (
-    <Input
-      size="sm"
-      variant="bordered"
-      label=""
-      startContent={searchStartContent}
-      endContent={searchEndContent}
-      value={inputText}
-      onValueChange={(v) => setInputText(
-        searchMode === "id" ? v.replace(/\D/g, "") : v,
+  const extraActions =
+    showXlsxExport && canExport ? <ExportXlsxButton filters={filters} /> : null;
+
+  // En compact la fila hermana muestra sólo los toggles (Mine only /
+  // Top-level only) debajo del input — export/reset y chips awaiting viven
+  // en el flex-wrap del contenedor externo, no dentro del CriteriaSearchBar.
+  // En no-compact toda la telemetría de acciones va agrupada en la sibling
+  // row (toggles + export + reset).
+  const searchBar = (
+    <CriteriaSearchBar
+      modes={SEARCH_MODES}
+      modeLabels={SEARCH_MODE_LABELS}
+      mode={searchMode}
+      onModeChange={handleChangeMode}
+      textValue={committedTextValue}
+      onTextCommit={handleTextCommit}
+      textPlaceholders={SEARCH_MODE_PLACEHOLDERS}
+      textAriaLabels={SEARCH_MODE_ARIA_LABELS}
+      slugRenderer={({ startContent, endContent, isDisabled }) => (
+        <SlugSearchAutocomplete
+          value={filters.scope_id}
+          onChange={handleSelectSlug}
+          startContent={startContent}
+          endContent={endContent}
+          isDisabled={isDisabled}
+        />
       )}
-      onKeyDown={handleKeyDown}
-      onBlur={handleBlur}
-      placeholder={searchMode === "id"
-        ? "ID exacto (ej. 1409) — Enter para buscar"
-        : "Buscar planes por título — Enter para aplicar"}
-      inputMode={searchMode === "id" ? "numeric" : "text"}
-      aria-label={searchMode === "id"
-        ? "Salto directo por ID de plan"
-        : "Buscar planes por título"}
-      description={compact ? undefined : (isDirty
-        ? "Enter o click afuera para aplicar la búsqueda"
-        : undefined)}
-      color={idLocked ? "primary" : isDirty ? "warning" : "default"}
+      hasSlugValue={Boolean(filters.scope_id)}
+      onSlugClear={() => onPatch({ scope_id: "" })}
+      createdRange={{
+        since: filters.created_since,
+        until: filters.created_until,
+        onChange: (since, until) =>
+          onPatch({ created_since: since, created_until: until }),
+        onReset: () =>
+          onPatch({ created_since: "", created_until: "" }),
+      }}
+      deadlineRange={{
+        since: filters.deadline_since,
+        until: filters.deadline_until,
+        onChange: (since, until) =>
+          onPatch({ deadline_since: since, deadline_until: until }),
+        onReset: () =>
+          onPatch({ deadline_since: "", deadline_until: "" }),
+      }}
+      isLocked={idLocked}
+      lockedTooltip={LOCK_TOOLTIP}
+      toggles={toggles}
+      advancedTrigger={advancedTrigger}
+      extraActions={compact ? null : extraActions}
+      showReset={compact ? false : showReset}
+      onReset={onReset}
     />
   );
 
   if (compact) {
-    // Layout inline pensado para meterse pegado al borde derecho de una fila
-    // que tiene los view-tabs a la izquierda. Los chips "Pendientes" y las
-    // acciones (export / limpiar) vienen primero; la barra de búsqueda queda
-    // al final para que caiga en el extremo derecho. En viewports estrechos
-    // el `flex-wrap` deja que la fila se parta sin romper el layout.
     return (
       <div className="flex flex-wrap items-center justify-end gap-2 min-w-0">
         {awaitingConfig && (
@@ -404,129 +400,25 @@ export function PlansFilters({
             inline
           />
         )}
-        {showXlsxExport && canExport && <ExportXlsxButton filters={filters} />}
+        {extraActions}
         {showReset && (
           <Button
             size="sm"
             variant="light"
             color="default"
-            startContent={<X size={14} />}
             onPress={onReset}
           >
             Limpiar
           </Button>
         )}
-        <div className="min-w-[220px] max-w-xs">
-          {searchField}
-        </div>
+        <div className="min-w-[260px] max-w-sm">{searchBar}</div>
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
-      {/* Búsqueda combinada — selector de criterio (ID / Título) en startContent,
-          y en endContent: X para limpiar (cuando hay valor) + IconButton de
-          filtros avanzados (Popover). Cuando el modo es ID, el campo se
-          comporta como salto directo (#1409) y bloquea el resto de los
-          filtros via idLocked. */}
-      <div className="col-span-4 md:col-span-4 xl:col-span-4">
-        {searchField}
-      </div>
-
-      {/* Switches — basic. El "Mine only" se oculta en mis-urgentes/mis-vencidos
-          porque esas views ya implican mine semantics (toggle visible confundía:
-          ON/OFF no cambiaba el resultado). */}
-      <div className="col-span-4 md:col-span-4 xl:col-span-2 flex flex-wrap items-center gap-4">
-        {filters.view !== "mine_urgent" && filters.view !== "mine_overdue" && (
-          <AppTooltip
-            variant="action"
-            title={idLocked ? LOCK_TOOLTIP
-              : "Sólo plans donde soy author o assignee"}
-          >
-            <div>
-              <Switch
-                size="sm"
-                isSelected={filters.mine_only}
-                onValueChange={(v) => onPatch({ mine_only: v })}
-                isDisabled={idLocked}
-              >
-                <span className="text-xs">Mine only</span>
-              </Switch>
-            </div>
-          </AppTooltip>
-        )}
-        <AppTooltip
-          variant="action"
-          title={idLocked ? LOCK_TOOLTIP
-            : "Excluye sub-plans (parent_plan_id != null)"}
-        >
-          <div>
-            <Switch
-              size="sm"
-              isSelected={filters.only_top_level}
-              onValueChange={(v) => onPatch({ only_top_level: v })}
-              isDisabled={idLocked}
-            >
-              <span className="text-xs">Top-level only</span>
-            </Switch>
-          </div>
-        </AppTooltip>
-      </div>
-
-      {/* Rangos de fecha — antes vivían en el popover avanzado; ahora quedan
-          en la barra principal porque son de uso frecuente y su altura
-          desbordaba el viewport dentro del popover. */}
-      <div className="col-span-2 md:col-span-4 xl:col-span-2">
-        <SelectorRangoFechas
-          label="Creado"
-          desde={isoToYmd(filters.created_since)}
-          hasta={isoToYmd(filters.created_until)}
-          onChange={(desde, hasta) =>
-            onPatch({
-              created_since: ymdToIsoSince(desde),
-              created_until: ymdToIsoUntil(hasta),
-            })}
-          onReset={() =>
-            onPatch({ created_since: "", created_until: "" })}
-        />
-      </div>
-      <div className="col-span-2 md:col-span-4 xl:col-span-2">
-        <SelectorRangoFechas
-          label="Deadline"
-          desde={isoToYmd(filters.deadline_since)}
-          hasta={isoToYmd(filters.deadline_until)}
-          onChange={(desde, hasta) =>
-            onPatch({
-              deadline_since: ymdToIsoSince(desde),
-              deadline_until: ymdToIsoUntil(hasta),
-            })}
-          onReset={() =>
-            onPatch({ deadline_since: "", deadline_until: "" })}
-        />
-      </div>
-
-      {/* Acciones — export (opcional) + limpiar */}
-      <div className="col-span-4 md:col-span-8 xl:col-span-2 flex flex-wrap items-center justify-end gap-2">
-        {showXlsxExport && canExport && <ExportXlsxButton filters={filters} />}
-
-        {showReset && (
-          <Button
-            size="sm"
-            variant="light"
-            color="default"
-            startContent={<X size={14} />}
-            onPress={onReset}
-          >
-            Limpiar
-          </Button>
-        )}
-      </div>
-
-      {/* Chips server-side "Pendientes" — sólo en secciones con pipeline
-          (bug / feature_request). Comparten conteos con PlansSummaryTable
-          via /plans/summary_by_scope (query aparte con filtros neutralizados
-          en awaiting_* para que los counts no muten al togglear). */}
+    <div className="flex flex-col gap-3">
+      {searchBar}
       {awaitingConfig && (
         <AwaitingChipsRow
           filters={filters}
@@ -534,6 +426,7 @@ export function PlansFilters({
           counts={awaiting.data}
           isLoading={awaiting.isLoading}
           idLocked={idLocked}
+          inline
         />
       )}
     </div>
@@ -657,16 +550,12 @@ function AwaitingChipsRow({
 
 function AdvancedFiltersIconButton({
   filters, onPatch, showKindFilter, advancedCount, idLocked,
-  includeQuickFilters = false,
 }: {
   filters: PlansFilters;
   onPatch: (patch: Partial<PlansFilters>) => void;
   showKindFilter: boolean;
   advancedCount: number;
   idLocked: boolean;
-  /** En modo compact, mete fechas + switches al tope del popover — en el
-   *  grid esos filtros viven fuera del popover y esto queda en false. */
-  includeQuickFilters?: boolean;
 }) {
   const hasActive = advancedCount > 0;
   const tooltipContent = idLocked
@@ -716,7 +605,6 @@ function AdvancedFiltersIconButton({
             filters={filters}
             onPatch={onPatch}
             showKindFilter={showKindFilter}
-            includeQuickFilters={includeQuickFilters}
           />
         </div>
       </PopoverContent>
@@ -815,69 +703,13 @@ function AdvancedFiltersPanel({
   filters,
   onPatch,
   showKindFilter,
-  includeQuickFilters = false,
 }: {
   filters: PlansFilters;
   onPatch: (patch: Partial<PlansFilters>) => void;
   showKindFilter: boolean;
-  /** Cuando la barra corre en `compact`, los filtros que en el grid viven
-   *  fuera del popover (rangos de fecha + switches) se mudan acá al tope. */
-  includeQuickFilters?: boolean;
 }) {
-  const idLocked = filters.id !== "";
   return (
     <div className="space-y-3 w-full">
-      {includeQuickFilters && (
-        <div className="space-y-3 pb-3 border-b border-divider">
-          <div className="grid grid-cols-2 gap-2">
-            <SelectorRangoFechas
-              label="Creado"
-              desde={isoToYmd(filters.created_since)}
-              hasta={isoToYmd(filters.created_until)}
-              onChange={(desde, hasta) =>
-                onPatch({
-                  created_since: ymdToIsoSince(desde),
-                  created_until: ymdToIsoUntil(hasta),
-                })}
-              onReset={() =>
-                onPatch({ created_since: "", created_until: "" })}
-            />
-            <SelectorRangoFechas
-              label="Deadline"
-              desde={isoToYmd(filters.deadline_since)}
-              hasta={isoToYmd(filters.deadline_until)}
-              onChange={(desde, hasta) =>
-                onPatch({
-                  deadline_since: ymdToIsoSince(desde),
-                  deadline_until: ymdToIsoUntil(hasta),
-                })}
-              onReset={() =>
-                onPatch({ deadline_since: "", deadline_until: "" })}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            {filters.view !== "mine_urgent" && filters.view !== "mine_overdue" && (
-              <Switch
-                size="sm"
-                isSelected={filters.mine_only}
-                onValueChange={(v) => onPatch({ mine_only: v })}
-                isDisabled={idLocked}
-              >
-                <span className="text-xs">Mine only</span>
-              </Switch>
-            )}
-            <Switch
-              size="sm"
-              isSelected={filters.only_top_level}
-              onValueChange={(v) => onPatch({ only_top_level: v })}
-              isDisabled={idLocked}
-            >
-              <span className="text-xs">Top-level only</span>
-            </Switch>
-          </div>
-        </div>
-      )}
-
       <p className="text-xs font-semibold text-default-500 uppercase">
         Filtros avanzados
       </p>

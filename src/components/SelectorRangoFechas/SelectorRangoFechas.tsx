@@ -24,6 +24,16 @@ interface Props {
   label?: string;
   /** Oculta ciertas opciones del preset (ej. si no aplican al dominio). */
   opcionesOcultas?: PeriodoKey[];
+  /** Variante inline: omite el header (label + botón "Reiniciar") y renderiza
+   *  sólo el Select. Pensado para embeberlo en una barra de búsqueda donde
+   *  el reset/label vive afuera. */
+  inline?: boolean;
+  /** Override del startContent del Select (default: ícono `CalendarDays`).
+   *  En modo inline lo usa la CriteriaSearchBar para meter el ModeSelector. */
+  startContent?: React.ReactNode;
+  /** Contenido adicional al final del Select — típicamente clear X + trigger
+   *  de filtros avanzados cuando se usa inline. */
+  endContent?: React.ReactNode;
 }
 
 const SelectorRangoFechas: React.FC<Props> = ({
@@ -33,6 +43,9 @@ const SelectorRangoFechas: React.FC<Props> = ({
   onReset,
   label = "Periodo",
   opcionesOcultas = [],
+  inline = false,
+  startContent,
+  endContent,
 }) => {
   const [periodoKey, setPeriodoKey] = useState<PeriodoKey>("custom");
   const [isSelectOpen, setIsSelectOpen] = useState(false);
@@ -84,26 +97,28 @@ const SelectorRangoFechas: React.FC<Props> = ({
       >
         <PopoverTrigger>
           <div className="w-full flex flex-col gap-1">
-            <div className="flex justify-between items-center px-1">
-              <label className="text-xs font-bold text-default-500 uppercase">
-                {label}
-              </label>
-              {hasValue && (
-                <Button
-                  variant="light"
-                  size="sm"
-                  color="danger"
-                  onPress={() => {
-                    setPeriodoKey("custom");
-                    setIsCustomPopoverOpen(false);
-                    onReset();
-                  }}
-                  startContent={<RotateCcw size={12} />}
-                >
-                  Reiniciar
-                </Button>
-              )}
-            </div>
+            {!inline && (
+              <div className="flex justify-between items-center px-1">
+                <label className="text-xs font-bold text-default-500 uppercase">
+                  {label}
+                </label>
+                {hasValue && (
+                  <Button
+                    variant="light"
+                    size="sm"
+                    color="danger"
+                    onPress={() => {
+                      setPeriodoKey("custom");
+                      setIsCustomPopoverOpen(false);
+                      onReset();
+                    }}
+                    startContent={<RotateCcw size={12} />}
+                  >
+                    Reiniciar
+                  </Button>
+                )}
+              </div>
+            )}
 
             <Select
               aria-label={`Seleccione ${label.toLowerCase()}`}
@@ -125,9 +140,10 @@ const SelectorRangoFechas: React.FC<Props> = ({
                   return item.textValue;
                 });
               }}
-              startContent={
+              startContent={startContent ?? (
                 <CalendarDays size={16} className="text-default-400" />
-              }
+              )}
+              endContent={endContent}
             >
               {opcionesVisibles.map((p) => (
                 <SelectItem key={p.id} textValue={p.label}>

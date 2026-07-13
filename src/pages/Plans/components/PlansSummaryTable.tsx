@@ -121,6 +121,12 @@ export interface PlansSummaryTableProps {
    *  directives/feature-requests) mantengan caches independientes en
    *  TanStack Query aunque los filtros coincidan. */
   cacheNamespace: string;
+  /** Contenido opcional en la fila del header (a la derecha del label
+   *  "Resumen por scope", antes del chip de totales). Se usa para slotear
+   *  la barra de búsqueda / filtros compact de la página. El header se
+   *  renderiza SIEMPRE — aún sin scopes ni durante loading — para que el
+   *  slot no desaparezca del layout. */
+  rightSlot?: React.ReactNode;
 }
 
 /** Card con tabla de resumen agregado por scope-slug. Fetch aparte del
@@ -130,7 +136,7 @@ export interface PlansSummaryTableProps {
  *  60s` para no acoplarse al paginado de la tabla. Renderiza todos los
  *  scopes al mismo tiempo (una fila por scope). Ordenados por total desc. */
 export function PlansSummaryTable({
-  filters, kinds, unitLabel, cacheNamespace,
+  filters, kinds, unitLabel, cacheNamespace, rightSlot,
 }: PlansSummaryTableProps) {
   const kindsKey = kinds.join(",");
   const { data, isLoading, error } = useQuery({
@@ -201,16 +207,7 @@ export function PlansSummaryTable({
     open: false, tab: "", page: 0,
   });
 
-  if (isLoading && !data) {
-    return (
-      <Skeleton className="rounded-lg">
-        <div className="h-32" />
-      </Skeleton>
-    );
-  }
-  if (error) return <ApiErrorMessage error={error} />;
-  if (scopes.length === 0) return null;
-
+  const hasScopes = scopes.length > 0;
   const activeType = groups.some((g) => g.type === view.tab)
     ? view.tab
     : (groups[0]?.type ?? "");
@@ -219,36 +216,57 @@ export function PlansSummaryTable({
   const page = Math.min(view.page, pageCount - 1);
   const pageItems = activeItems.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
 
+  // Header + rightSlot se muestran SIEMPRE (aún sin scopes o durante loading)
+  // así el slot de filtros no desaparece del layout. El body es el que
+  // varía según estado.
+  const headerLeft = hasScopes ? (
+    <button
+      type="button"
+      onClick={() => setView((v) => ({ ...v, open: !v.open }))}
+      aria-expanded={view.open}
+      className="flex items-center gap-1.5 min-w-0 group"
+    >
+      <ChevronDown
+        className={
+          "w-3.5 h-3.5 text-default-400 transition-transform "
+          + (view.open ? "" : "-rotate-90")
+        }
+      />
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-default-500 group-hover:text-default-600">
+        Resumen por scope
+      </span>
+    </button>
+  ) : (
+    <span className="text-[11px] font-semibold uppercase tracking-wide text-default-400">
+      Resumen por scope
+    </span>
+  );
+
   return (
     <Card shadow="sm">
       <CardBody className="p-2 flex flex-col gap-1.5">
-        <header className="flex items-center justify-between gap-2 px-1 flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => setView((v) => ({ ...v, open: !v.open }))}
-            aria-expanded={view.open}
-            className="flex items-center gap-1.5 min-w-0 group"
-          >
-            <ChevronDown
-              className={
-                "w-3.5 h-3.5 text-default-400 transition-transform "
-                + (view.open ? "" : "-rotate-90")
-              }
-            />
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-default-500 group-hover:text-default-600">
-              Resumen por scope
-            </span>
-          </button>
-          <div className="flex items-center gap-2 min-w-0">
+        <header className="flex items-center gap-3 px-1 flex-shrink-0 flex-wrap">
+          {headerLeft}
+          {rightSlot && (
+            <div className="flex-1 min-w-0 flex justify-end">{rightSlot}</div>
+          )}
+          {hasScopes && (
             <div className="flex-shrink-0">
               <Chip size="sm" variant="flat" color="primary">
                 {totalItems} {unitLabel}
               </Chip>
             </div>
-          </div>
+          )}
         </header>
 
-        {view.open && (
+        {isLoading && !data && (
+          <Skeleton className="rounded-lg">
+            <div className="h-24" />
+          </Skeleton>
+        )}
+        {error && <ApiErrorMessage error={error} />}
+
+        {hasScopes && view.open && (
         <div>
           <table className="w-full table-fixed text-xs">
             <colgroup>

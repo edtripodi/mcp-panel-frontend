@@ -1,14 +1,12 @@
 import { Button } from "@heroui/button";
-import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import type { FrontendProjectLite } from "../../../api/types";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
-import {
-  SearchModeSelector, type SearchMode,
-} from "../../../components/SearchModeSelector";
+import { CriteriaSearchBar } from "../../../components/CriteriaSearchBar";
+import { type SearchMode } from "../../../components/SearchModeSelector";
 import { SelectTeam } from "../../../components/SelectTeam";
 import { Selector } from "../../../components/Selector";
 import {
@@ -31,6 +29,16 @@ const SEARCH_MODE_LABELS: Partial<Record<SearchMode, string>> = {
   id: "ID",
   q: "Título",
 };
+const SEARCH_MODE_PLACEHOLDERS: Partial<Record<SearchMode, string>> = {
+  id: "ID exacto (ej. 57) — Enter para buscar",
+  q: "Buscar por título — Enter para aplicar",
+  general: "Buscar por ID o título — Enter para aplicar",
+};
+const SEARCH_MODE_ARIA_LABELS: Partial<Record<SearchMode, string>> = {
+  id: "Salto directo por ID de idea",
+  q: "Búsqueda por título de la idea",
+  general: "Búsqueda por ID o título",
+};
 
 /** Filtros de Ideas. Búsqueda unificada (id + título) + status + fe_project +
  *  team dueño + reset. Cuando hay `id` activo, el resto queda bloqueado con
@@ -44,23 +52,24 @@ export function IdeasFilters({
   const initialMode: SearchMode =
     filters.q && /^\d+$/.test(filters.q) ? "q" : "general";
   const [searchMode, setSearchMode] = useState<SearchMode>(initialMode);
+  useEffect(() => {
+    if (filters.id && searchMode !== "id" && searchMode !== "general") {
+      setSearchMode("id");
+    } else if (filters.q && !filters.id
+      && searchMode !== "q" && searchMode !== "general") {
+      setSearchMode("q");
+    }
+  }, [filters.id, filters.q, searchMode]);
 
-  const committedValue =
+  const committedTextValue =
     searchMode === "id" ? filters.id
       : searchMode === "q" ? filters.q
         : (filters.id || filters.q);
 
-  // Estado local del input + commit en Enter/blur (evita el bug de pérdida de
-  // caracteres del pipeline URL→useSearchParams→re-render, ver CLAUDE.md §5).
-  const [inputText, setInputText] = useState<string>(committedValue);
-  useEffect(() => {
-    setInputText(committedValue);
-  }, [committedValue]);
-
-  const commitSearch = (v: string) => {
-    if (searchMode === "id") {
+  const handleTextCommit = (mode: SearchMode, v: string) => {
+    if (mode === "id") {
       onPatch({ id: v.replace(/\D/g, ""), q: "" });
-    } else if (searchMode === "q") {
+    } else if (mode === "q") {
       onPatch({ q: v, id: "" });
     } else {
       if (v === "") onPatch({ id: "", q: "" });
@@ -72,73 +81,24 @@ export function IdeasFilters({
   const handleChangeMode = (mode: SearchMode) => {
     if (mode === searchMode) return;
     setSearchMode(mode);
-    setInputText("");
     onPatch({ id: "", q: "" });
   };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitSearch(inputText);
-    }
-  };
-  const handleBlur = () => {
-    if (inputText !== committedValue) commitSearch(inputText);
-  };
-  const handleClearSearch = () => {
-    setInputText("");
-    onPatch({ id: "", q: "" });
-  };
-
-  const hasSearchValue = inputText !== "";
-  const isDirty = inputText !== committedValue;
 
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
       <div className="col-span-4 md:col-span-4 xl:col-span-5">
-        <Input
-          size="sm"
-          variant="bordered"
-          label=""
-          startContent={
-            <SearchModeSelector
-              value={searchMode}
-              onChange={handleChangeMode}
-              labels={SEARCH_MODE_LABELS}
-              modes={SEARCH_MODES}
-            />
-          }
-          endContent={hasSearchValue ? (
-            <button
-              type="button"
-              aria-label="Limpiar búsqueda"
-              onClick={handleClearSearch}
-              className="text-default-400 hover:text-foreground"
-            >
-              <X size={14} />
-            </button>
-          ) : undefined}
-          value={inputText}
-          onValueChange={(v) => setInputText(
-            searchMode === "id" ? v.replace(/\D/g, "") : v,
-          )}
-          onKeyDown={handleKeyDown}
-          onBlur={handleBlur}
-          placeholder={searchMode === "id"
-            ? "ID exacto (ej. 57) — Enter para buscar"
-            : searchMode === "q"
-              ? "Buscar por título — Enter para aplicar"
-              : "Buscar por ID o título — Enter para aplicar"}
-          inputMode={searchMode === "id" ? "numeric" : "text"}
-          aria-label={searchMode === "id"
-            ? "Salto directo por ID de idea"
-            : searchMode === "q"
-              ? "Búsqueda por título de la idea"
-              : "Búsqueda por ID o título"}
-          description={isDirty
-            ? "Enter o click afuera para aplicar la búsqueda"
-            : undefined}
-          color={idLocked ? "primary" : isDirty ? "warning" : "default"}
+        <CriteriaSearchBar
+          modes={SEARCH_MODES}
+          modeLabels={SEARCH_MODE_LABELS}
+          mode={searchMode}
+          onModeChange={handleChangeMode}
+          textValue={committedTextValue}
+          onTextCommit={handleTextCommit}
+          textPlaceholders={SEARCH_MODE_PLACEHOLDERS}
+          textAriaLabels={SEARCH_MODE_ARIA_LABELS}
+          isLocked={idLocked}
+          lockedTooltip={LOCK_TOOLTIP}
+          showSiblingRow={false}
         />
       </div>
 

@@ -220,6 +220,20 @@ export function FeatureRequestsPage() {
                   kinds={FEATURE_REQUEST_ONLY}
                   unitLabel="FR"
                   cacheNamespace="feature_requests"
+                  rightSlot={
+                    <PlansFilters
+                      filters={filters}
+                      onPatch={handlePatchFilters}
+                      onReset={handleResetFilters}
+                      showKindFilter={false}
+                      showXlsxExport={false}
+                      awaitingConfig={{
+                        kinds: FEATURE_REQUEST_ONLY,
+                        cacheNamespace: "feature_requests",
+                      }}
+                      compact
+                    />
+                  }
                 />
               </div>
               <div className="flex-shrink-0 flex items-center justify-between gap-3 flex-wrap">
@@ -230,21 +244,7 @@ export function FeatureRequestsPage() {
                   onTogglePin={handleTogglePin}
                   counts={tabCounts}
                 />
-                <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
-                  <PlansFilters
-                    filters={filters}
-                    onPatch={handlePatchFilters}
-                    onReset={handleResetFilters}
-                    showKindFilter={false}
-                    showXlsxExport={false}
-                    awaitingConfig={{
-                      kinds: FEATURE_REQUEST_ONLY,
-                      cacheNamespace: "feature_requests",
-                    }}
-                    compact
-                  />
-                  <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
-                </div>
+                <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
               </div>
               <div className="flex-1 min-h-0">
                 {viewMode === "table" ? (

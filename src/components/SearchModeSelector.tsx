@@ -1,7 +1,9 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { ChevronDown } from "lucide-react";
 
-export type SearchMode = "id" | "q" | "slug" | "general";
+export type SearchMode =
+  | "id" | "q" | "slug" | "general"
+  | "created" | "deadline";
 
 export interface SearchModeSelectorProps {
   value: SearchMode;

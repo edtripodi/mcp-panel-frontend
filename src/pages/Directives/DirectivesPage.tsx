@@ -188,6 +188,15 @@ export function DirectivesPage() {
                   kinds={DIRECTIVE_ONLY}
                   unitLabel="Directivas"
                   cacheNamespace="directives"
+                  rightSlot={
+                    <PlansFilters
+                      filters={filters}
+                      onPatch={handlePatchFilters}
+                      onReset={handleResetFilters}
+                      showKindFilter={false}
+                      compact
+                    />
+                  }
                 />
               </div>
               <div className="flex-shrink-0 flex items-center justify-between gap-3 flex-wrap">
@@ -198,16 +207,7 @@ export function DirectivesPage() {
                   onTogglePin={handleTogglePin}
                   counts={tabCounts}
                 />
-                <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
-                  <PlansFilters
-                    filters={filters}
-                    onPatch={handlePatchFilters}
-                    onReset={handleResetFilters}
-                    showKindFilter={false}
-                    compact
-                  />
-                  <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
-                </div>
+                <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
               </div>
               <div className="flex-1 min-h-0">
                 {viewMode === "table" ? (

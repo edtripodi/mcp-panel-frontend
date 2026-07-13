@@ -1,12 +1,10 @@
 import { Button } from "@heroui/button";
-import { Input } from "@heroui/input";
 import { Select, SelectItem } from "@heroui/select";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
-import {
-  SearchModeSelector, type SearchMode,
-} from "../../../components/SearchModeSelector";
+import { CriteriaSearchBar } from "../../../components/CriteriaSearchBar";
+import { type SearchMode } from "../../../components/SearchModeSelector";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
 import {
   hasActiveFilters, NOTES_VIEW_LABELS, NOTES_VIEW_VALUES,
@@ -27,6 +25,16 @@ const SEARCH_MODE_LABELS: Partial<Record<SearchMode, string>> = {
   id: "ID",
   q: "Contenido",
 };
+const SEARCH_MODE_PLACEHOLDERS: Partial<Record<SearchMode, string>> = {
+  id: "ID exacto (ej. 1409) — Enter para buscar",
+  q: "Buscar en el contenido — Enter para aplicar",
+  general: "Buscar por ID o contenido — Enter para aplicar",
+};
+const SEARCH_MODE_ARIA_LABELS: Partial<Record<SearchMode, string>> = {
+  id: "Salto directo por ID de nota",
+  q: "Búsqueda por contenido de la nota",
+  general: "Búsqueda por ID o contenido",
+};
 
 /** En modo General el input rutea automáticamente al param apropiado:
  *  string solo-dígitos → `?id=` (salto directo); cualquier otra cosa → `?q=`
@@ -43,35 +51,35 @@ export function NotesFilters({
   const showReset = hasActiveFilters(filters);
   const idLocked = filters.id !== "";
 
-  // Modo del input: General (default, smart routing), ID (fuerza numeric
-  // → `?id=`) o Contenido (fuerza texto → `?q=`, incluso si es all-digits).
-  // Mode inicial: si la URL trae `?q=` con contenido solo-dígitos, asumimos
+  // Modo inicial: si la URL trae `?q=` con contenido solo-dígitos, asumimos
   // Contenido explícito (General habría ruteado a id); en cualquier otro
   // caso, arrancamos en General.
   const initialMode: SearchMode =
     filters.q && /^\d+$/.test(filters.q) ? "q" : "general";
   const [searchMode, setSearchMode] = useState<SearchMode>(initialMode);
+  useEffect(() => {
+    // Reconciliación defensiva ante deep-links / browser-back con id o q
+    // seteado que no matchea el modo actual.
+    if (filters.id && searchMode !== "id" && searchMode !== "general") {
+      setSearchMode("id");
+    } else if (filters.q && !filters.id
+      && searchMode !== "q" && searchMode !== "general") {
+      setSearchMode("q");
+    }
+  }, [filters.id, filters.q, searchMode]);
 
-  // Valor "committed" derivado de la URL (source of truth).
-  const committedValue =
+  // Valor "committed" derivado de la URL (source of truth). General muestra
+  // lo que haya seteado (id o q); ID muestra filters.id; Contenido muestra
+  // filters.q.
+  const committedTextValue =
     searchMode === "id" ? filters.id
       : searchMode === "q" ? filters.q
-        : (filters.id || filters.q); // General muestra lo que haya seteado.
+        : (filters.id || filters.q);
 
-  // Estado local del input: se actualiza en cada keystroke sin arrastrar el
-  // pipeline URL→useSearchParams→re-render (que bajo tipeo rápido reconcilía
-  // el DOM controlado a un value prop stale y come caracteres). Se commitea
-  // a la URL con Enter o al blur. Sincronizamos cuando la URL cambia por
-  // afuera (browser back, deep link, reset, cambio de modo).
-  const [inputText, setInputText] = useState<string>(committedValue);
-  useEffect(() => {
-    setInputText(committedValue);
-  }, [committedValue]);
-
-  const commitSearch = (v: string) => {
-    if (searchMode === "id") {
+  const handleTextCommit = (mode: SearchMode, v: string) => {
+    if (mode === "id") {
       onPatch({ id: v.replace(/\D/g, ""), q: "" });
-    } else if (searchMode === "q") {
+    } else if (mode === "q") {
       onPatch({ q: v, id: "" });
     } else {
       // General: solo-dígitos → id (salto directo), resto → q (contenido).
@@ -84,77 +92,24 @@ export function NotesFilters({
   const handleChangeMode = (mode: SearchMode) => {
     if (mode === searchMode) return;
     setSearchMode(mode);
-    setInputText("");
     onPatch({ id: "", q: "" });
   };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitSearch(inputText);
-    }
-  };
-  const handleBlur = () => {
-    if (inputText !== committedValue) commitSearch(inputText);
-  };
-  const handleClearSearch = () => {
-    setInputText("");
-    onPatch({ id: "", q: "" });
-  };
-
-  const hasSearchValue = inputText !== "";
-  const isDirty = inputText !== committedValue;
 
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end">
-      {/* Búsqueda combinada — selector de criterio (ID / Contenido) en
-          startContent + un único input. Cuando el modo es ID, el campo se
-          comporta como salto directo y bloquea el resto de los filtros via
-          idLocked. */}
       <div className="col-span-4 md:col-span-4 xl:col-span-7">
-        <Input
-          size="sm"
-          variant="bordered"
-          label=""
-          startContent={
-            <SearchModeSelector
-              value={searchMode}
-              onChange={handleChangeMode}
-              labels={SEARCH_MODE_LABELS}
-              modes={SEARCH_MODES}
-            />
-          }
-          endContent={hasSearchValue ? (
-            <button
-              type="button"
-              aria-label="Limpiar búsqueda"
-              onClick={handleClearSearch}
-              className="text-default-400 hover:text-foreground"
-            >
-              <X size={14} />
-            </button>
-          ) : undefined}
-          value={inputText}
-          onValueChange={(v) => setInputText(
-            searchMode === "id" ? v.replace(/\D/g, "") : v,
-          )}
-          onKeyDown={handleKeyDown}
-          onBlur={handleBlur}
-          placeholder={searchMode === "id"
-            ? "ID exacto (ej. 1409) — Enter para buscar"
-            : searchMode === "q"
-              ? "Buscar en el contenido — Enter para aplicar"
-              : "Buscar por ID o contenido — Enter para aplicar"}
-          inputMode={searchMode === "id" ? "numeric" : "text"}
-          aria-label={searchMode === "id"
-            ? "Salto directo por ID de nota"
-            : searchMode === "q"
-              ? "Búsqueda por contenido de la nota"
-              : "Búsqueda por ID o contenido"}
-          description={isDirty
-            ? "Enter o click afuera para aplicar la búsqueda"
-            : undefined}
-          color={idLocked ? "primary" : isDirty ? "warning" : "default"}
+        <CriteriaSearchBar
+          modes={SEARCH_MODES}
+          modeLabels={SEARCH_MODE_LABELS}
+          mode={searchMode}
+          onModeChange={handleChangeMode}
+          textValue={committedTextValue}
+          onTextCommit={handleTextCommit}
+          textPlaceholders={SEARCH_MODE_PLACEHOLDERS}
+          textAriaLabels={SEARCH_MODE_ARIA_LABELS}
+          isLocked={idLocked}
+          lockedTooltip={LOCK_TOOLTIP}
+          showSiblingRow={false}
         />
       </div>
 

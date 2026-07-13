@@ -227,6 +227,14 @@ export function PlansPage() {
                   kinds={kindsOverride}
                   unitLabel="Plans"
                   cacheNamespace="plans"
+                  rightSlot={
+                    <PlansFilters
+                      filters={filters}
+                      onPatch={handlePatchFilters}
+                      onReset={handleResetFilters}
+                      compact
+                    />
+                  }
                 />
               </div>
               <div className="flex-shrink-0 flex items-center justify-between gap-3 flex-wrap">
@@ -237,15 +245,7 @@ export function PlansPage() {
                   onTogglePin={handleTogglePin}
                   counts={tabCounts}
                 />
-                <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
-                  <PlansFilters
-                    filters={filters}
-                    onPatch={handlePatchFilters}
-                    onReset={handleResetFilters}
-                    compact
-                  />
-                  <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
-                </div>
+                <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
               </div>
               <div className="flex-1 min-h-0">
                 {viewMode === "table" ? (
