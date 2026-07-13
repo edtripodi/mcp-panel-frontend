@@ -94,6 +94,14 @@ Páginas de listado (`/plans`, `/bugs`, `/directives`, `/feature-requests`): `xl
 
 → Detalle: `estructura-logica` §15.
 
+### 11. Tablas — header sticky obligatorio
+
+Todo `<Table>` con `removeWrapper` dentro de un contenedor scrolleable tiene el `<thead>` fijo al top. Se aplica vía el slot `th` de `classNames`: `sticky top-0 z-10 text-left bg-default-100 …` (el `bg-default-100` en `th` es la superficie opaca del sticky). Aplica en Plans, Bugs, FR, Directivas, Devs, Teams, Grants, Catalog, Audit, Sandbox, Metrics, Profile, Time, Notes, Ideas, Config y `SSOUsersPicker`. Excepción registrada: `MountHistoryTable` usa `top-[var(--history-tb-h,48px)]` porque hay otro chrome sticky ancestral que ocupa el `top: 0`.
+
+Al crear una tabla nueva, copiá el `TABLE_CLASS_NAMES` de la tabla homóloga (`PLANS_TABLE_CLASS_NAMES` para Plans/Notes/Ideas, o el local de `TeamsTable`/`DevsPage`/etc.). Nunca omitir el `sticky top-0 z-10` "porque el listado es corto".
+
+→ Detalle: `estructura-ui-ux` §10 (tablas — header sticky).
+
 ---
 
 ## Agents — source of truth

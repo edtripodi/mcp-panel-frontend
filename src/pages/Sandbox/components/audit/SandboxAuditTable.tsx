@@ -68,8 +68,9 @@ export const SANDBOX_AUDIT_TABLE_ID = "sandbox-audit-table";
 
 const TABLE_CLASS_NAMES = {
   th:
-    "text-left bg-default-100 text-default-700 font-semibold uppercase "
-    + "text-xs tracking-wide first:rounded-l-md last:rounded-r-md",
+    "sticky top-0 z-10 text-left bg-default-100 text-default-700 "
+    + "font-semibold uppercase text-xs tracking-wide "
+    + "first:rounded-l-md last:rounded-r-md",
   td: "text-left py-1 align-middle",
   tr: "border-b border-default-200 last:border-b-0 cursor-pointer",
 };

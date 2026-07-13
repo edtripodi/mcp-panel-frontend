@@ -147,8 +147,9 @@ export function TimeTodaySection() {
                   aria-label="Sesiones de hoy"
                   removeWrapper
                   classNames={{
-                    th: "text-left bg-default-100 text-default-700 font-semibold "
-                      + "uppercase text-xs tracking-wide",
+                    th: "sticky top-0 z-10 text-left bg-default-100 "
+                      + "text-default-700 font-semibold uppercase "
+                      + "text-xs tracking-wide",
                     td: "text-left py-2",
                     tr: "border-b border-default-200 last:border-b-0",
                   }}

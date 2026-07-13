@@ -12,8 +12,9 @@ import { mcp } from "../api/managementClient";
 import { SSOUser, SSOUsersPage } from "../api/types";
 
 const TABLE_CLASS_NAMES = {
-  th: "text-left bg-default-100 text-default-700 font-semibold uppercase " +
-      "text-xs tracking-wide first:rounded-l-md last:rounded-r-md",
+  th: "sticky top-0 z-10 text-left bg-default-100 text-default-700 " +
+      "font-semibold uppercase text-xs tracking-wide " +
+      "first:rounded-l-md last:rounded-r-md",
   td: "text-left py-3",
   tr: "border-b border-default-200 last:border-b-0",
 };
