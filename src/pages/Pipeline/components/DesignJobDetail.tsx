@@ -77,12 +77,14 @@ export function DesignJobDetail({
   });
   const job: DesignJob | undefined = data ? { ...lite, ...data } : undefined;
 
-  // Gate del approve: staff backend del slug o admin (nota 387). Proxy
-  // staff-signal: `create_plan` sobre el service — los readers puros no lo
-  // tienen; el server revalida igual.
+  // Gate del approve: admin, capability `approve_design` sobre el service, o
+  // staff backend (proxy staff-signal `create_plan`, nota 387). El server
+  // revalida igual; esto es sólo para no mostrar un botón que va a rebotar.
   const serviceSlug = job?.service_slug ?? lite.service_slug ?? "";
+  const scope = { type: "service", id: serviceSlug } as const;
   const canApprove = isAdmin
-    || (!!serviceSlug && has("create_plan", { type: "service", id: serviceSlug }));
+    || (!!serviceSlug
+      && (has("approve_design", scope) || has("create_plan", scope)));
 
   // answer: gate read_public → cualquiera que vea el job puede contestar.
   const canAnswer = job?.status === "awaiting_answers";

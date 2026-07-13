@@ -116,12 +116,17 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
   const verdicts = latestVerdicts(feature?.verdicts);
 
   // Gate compartido de las decisiones (approve_design / approve_merge /
-  // requeue): staff backend del slug o admin. Proxy staff-signal
-  // `create_plan` sobre el service — mismo criterio que FeatureJobDetail.
+  // requeue): admin, capabilities del pipeline sobre el service (approve_design
+  // → aprobar/merge; answer_design → requeue), o staff backend (proxy
+  // staff-signal `create_plan`). El server revalida cada acción.
   // `service_slug` puede venir de cualquiera de las dos etapas (idénticos).
   const serviceSlug = design?.service_slug ?? feature?.service_slug ?? "";
+  const scope = { type: "service", id: serviceSlug } as const;
   const canDecide = isAdmin
-    || (!!serviceSlug && has("create_plan", { type: "service", id: serviceSlug }));
+    || (!!serviceSlug
+      && (has("approve_design", scope)
+        || has("answer_design", scope)
+        || has("create_plan", scope)));
 
   const canAnswerDesign = design?.status === "awaiting_answers";
   const canApproveDesign = design?.status === "ready";

@@ -101,11 +101,16 @@ export function FeatureJobDetail({
   // Precomputamos la cuenta de verdicts sólo para el badge de la tab.
   const latestCount = latestVerdicts(job?.verdicts).length;
 
-  // Gate de las decisiones (nota 387): staff backend del slug o admin. Proxy
-  // staff-signal `create_plan` sobre el service; el server revalida igual.
+  // Gate de las decisiones (nota 387): admin, capabilities del pipeline sobre
+  // el service (approve_design → merge; answer_design → requeue), o staff
+  // backend (proxy staff-signal `create_plan`). El server revalida cada acción.
   const serviceSlug = job?.service_slug ?? lite.service_slug ?? "";
+  const scope = { type: "service", id: serviceSlug } as const;
   const canDecide = isAdmin
-    || (!!serviceSlug && has("create_plan", { type: "service", id: serviceSlug }));
+    || (!!serviceSlug
+      && (has("approve_design", scope)
+        || has("answer_design", scope)
+        || has("create_plan", scope)));
 
   const canAnswer = job?.status === "awaiting_answers";
   const canMerge = job?.status === "ready_review";
