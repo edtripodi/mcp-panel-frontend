@@ -1,6 +1,7 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { Chip } from "@heroui/chip";
+import { Divider } from "@heroui/divider";
 import { Skeleton } from "@heroui/skeleton";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useQuery } from "@tanstack/react-query";
@@ -249,6 +250,12 @@ export function PlansSummaryTable({
           {headerLeft}
           {rightSlot && (
             <div className="flex-1 min-w-0 flex justify-end">{rightSlot}</div>
+          )}
+          {rightSlot && hasScopes && (
+            <Divider
+              orientation="vertical"
+              className="h-6 flex-shrink-0 bg-divider"
+            />
           )}
           {hasScopes && (
             <div className="flex-shrink-0">
