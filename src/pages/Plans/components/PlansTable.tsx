@@ -711,9 +711,10 @@ function renderCellContent(
           + (pl.stage ? ` · stage ${pl.stage}` : "")
           + (onOpenFlow ? " · click para resolver" : "");
         // Cuando el consumer proveyó `onOpenFlow`, el chip pasa a ser un
-        // atajo accionable al detail del plan pre-abierto en la tab
-        // Feature-flow. `stopPropagation` evita que el click también
-        // dispare el `onRowAction` del row (que abre body-tab).
+        // atajo accionable a la tab Pipeline top-level de la página (con el
+        // plan focuseado por PipelineView vía `focusPlanId`).
+        // `stopPropagation` evita que el click también dispare el
+        // `onRowAction` del row (que abre body-tab).
         if (onOpenFlow) {
           return (
             <Tooltip content={tooltipContent}>

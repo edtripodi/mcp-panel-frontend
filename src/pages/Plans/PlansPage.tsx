@@ -164,6 +164,18 @@ export function PlansPage() {
     setSp(nextSp, { replace: true });
   }, [sp, setSp]);
 
+  // Chip Pipeline del listado → tab Pipeline top-level con el plan focuseado
+  // (PipelineView lo resuelve al sub-tab correcto vía `focusPlanId`). Antes
+  // abría un modal sobre "Feature-flow", que no aplica a bugs/tasks.
+  const handleOpenPipelineForPlan = useCallback((planId: number) => {
+    setSp((prev) => {
+      const params = new URLSearchParams(prev);
+      params.set("tab", "pipeline");
+      params.set("id", String(planId));
+      return params;
+    }, { replace: true });
+  }, [setSp]);
+
   const { counts: listCounters } = usePlansTabCounters(
     EMPTY_FILTERS, PLAN_KINDS_ONLY, "plans-tabs",
   );
@@ -242,10 +254,7 @@ export function PlansPage() {
                     kindsOverride={kindsOverride}
                     onSelectPlan={(id) =>
                       setKey("modalView", { kind: "detail", planId: id })}
-                    onOpenFlow={(id) =>
-                      setKey("modalView", {
-                        kind: "detail", planId: id, initialTab: "featureflow",
-                      })}
+                    onOpenFlow={handleOpenPipelineForPlan}
                   />
                 ) : (
                   <PlansCards
@@ -253,10 +262,7 @@ export function PlansPage() {
                     kindsOverride={kindsOverride}
                     onSelectPlan={(id) =>
                       setKey("modalView", { kind: "detail", planId: id })}
-                    onOpenFlow={(id) =>
-                      setKey("modalView", {
-                        kind: "detail", planId: id, initialTab: "featureflow",
-                      })}
+                    onOpenFlow={handleOpenPipelineForPlan}
                   />
                 )}
               </div>

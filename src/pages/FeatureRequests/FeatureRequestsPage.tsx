@@ -148,6 +148,17 @@ export function FeatureRequestsPage() {
     setSp(nextSp, { replace: true });
   }, [sp, setSp]);
 
+  // Chip Pipeline del listado → tab Pipeline top-level con el FR focuseado
+  // (PipelineView lo resuelve al sub-tab correcto vía `focusPlanId`).
+  const handleOpenPipelineForPlan = useCallback((planId: number) => {
+    setSp((prev) => {
+      const params = new URLSearchParams(prev);
+      params.set("tab", "pipeline");
+      params.set("id", String(planId));
+      return params;
+    }, { replace: true });
+  }, [setSp]);
+
   // Counters de las 2 tabs. `list` = FRs activos (open, no finalizados).
   // `pipeline` = pipeline jobs cross-etapa no terminales (bucket "en curso" +
   // "esperando respuesta" + "necesita humano"). Client-side hasta que cierre
@@ -242,10 +253,7 @@ export function FeatureRequestsPage() {
                     kindsOverride={FEATURE_REQUEST_ONLY}
                     onSelectPlan={(id) =>
                       setKey("modalView", { kind: "detail", planId: id })}
-                    onOpenFlow={(id) =>
-                      setKey("modalView", {
-                        kind: "detail", planId: id, initialTab: "featureflow",
-                      })}
+                    onOpenFlow={handleOpenPipelineForPlan}
                     tableId="feature-requests-table"
                     columnDefaultOverrides={{ created_at: true, pipeline: true }}
                   />
@@ -255,10 +263,7 @@ export function FeatureRequestsPage() {
                     kindsOverride={FEATURE_REQUEST_ONLY}
                     onSelectPlan={(id) =>
                       setKey("modalView", { kind: "detail", planId: id })}
-                    onOpenFlow={(id) =>
-                      setKey("modalView", {
-                        kind: "detail", planId: id, initialTab: "featureflow",
-                      })}
+                    onOpenFlow={handleOpenPipelineForPlan}
                   />
                 )}
               </div>

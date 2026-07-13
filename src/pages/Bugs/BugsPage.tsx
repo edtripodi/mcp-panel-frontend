@@ -59,10 +59,18 @@ export function BugsPage() {
   const openDetail = (planId: number) =>
     setKey("modalView", { kind: "detail", planId });
 
-  const openFlow = (planId: number) =>
-    setKey("modalView", {
-      kind: "detail", planId, initialTab: "featureflow",
-    });
+  // Chip Pipeline del listado → tab Pipeline con el bug focuseado
+  // (PipelineView lo resuelve al sub-tab correcto vía `focusPlanId`). El tab
+  // de esta página vive en state local, así que lo cambiamos por setKey y
+  // seteamos `?id=` en la URL para que `filters.id` alimente el focus.
+  const openFlow = (planId: number) => {
+    setKey("tab", "pipeline");
+    setSp((prev) => {
+      const params = new URLSearchParams(prev);
+      params.set("id", String(planId));
+      return params;
+    }, { replace: true });
+  };
 
   // Resuelve `PlanFull` (usando el cache de la tab si ya lo leyó) para abrir
   // el modal de re-encolado. El `staleTime` matchea el del PlanDetail para
