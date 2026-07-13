@@ -22,6 +22,7 @@ import { DevsPage } from "./pages/Devs/DevsPage";
 import { DirectivesPage } from "./pages/Directives/DirectivesPage";
 import { FeatureRequestsPage } from "./pages/FeatureRequests/FeatureRequestsPage";
 import { GrantsPage } from "./pages/Grants/GrantsPage";
+import { IdeasPage } from "./pages/Ideas/IdeasPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
 import { PipelinePage } from "./pages/Pipeline/PipelinePage";
@@ -64,6 +65,7 @@ function AppInner() {
                     element={<FeatureRequestsPage />}
                   />
                   <Route path="/directives" element={<DirectivesPage />} />
+                  <Route path="/ideas" element={<IdeasPage />} />
                   <Route path="/pipeline" element={<PipelinePage />} />
                   <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />

@@ -1731,3 +1731,144 @@ export interface MeActivityListResponse {
   count: number;
   next_cursor: string | null;
 }
+
+// ---- Ideas ----------------------------------------------------------
+//
+// Pileta de descubrimiento del MCP (epic backend #1902, live 2026-07-12).
+// Endpoints REST bajo `/api/management/ideas*` (EndpointDocs 2650-2655,
+// ViewContainer `ideas` id 415). Gates: `create_idea` (intake, self por
+// default) + `manage_ideas` (triage: promote/discard/duplicate).
+//
+// Lifecycle:
+//   raw → triaging → promoted | discarded | duplicate
+//
+// Promote genera un GRUPO de N feature_requests (FE+BE) con grafo de
+// dependencias — las FE con `depends_on: [índices service]` nacen
+// `status='blocked'` y el server las libera al cerrar el BE upstream
+// (release secuenciado).
+
+export type IdeaStatus =
+  | "raw" | "triaging" | "promoted" | "discarded" | "duplicate";
+
+export const IDEA_STATUS_VALUES: IdeaStatus[] = [
+  "raw", "triaging", "promoted", "discarded", "duplicate",
+];
+
+/** Shape lite — devuelto por `GET /api/management/ideas` (listado). El BE
+ *  documenta el minimum garantizado; `demand`, `pain_today`, timestamps y
+ *  otros vienen best-effort — los declaramos opcionales para no rompernos
+ *  si el contrato se afina. */
+export interface IdeaLite {
+  id: number;
+  fe_project_slug: string;
+  title: string;
+  status: IdeaStatus;
+  priority: PlanPriority | null;
+  client_ref: string | null;
+  demand: string | null;
+  owner_team_role_slug: string | null;
+  submitted_by_dev_id: number;
+  /** Autor enriquecido si el BE lo expone. Fallback: renderizar dev_id crudo. */
+  submitted_by?: PlanActor | null;
+  /** Campos del intake — el BE los devuelve como parte del modelo Idea.
+   *  Opcionales acá porque el listado lite puede no expandirlos. */
+  what?: string | null;
+  who_and_goal?: string | null;
+  pain_today?: string | null;
+  example?: string | null;
+  commercial_urgency?: string | null;
+  screen_hint?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Kind de evento en el audit log de una idea. Set no cerrado (el BE puede
+ *  emitir más kinds); string permisivo para renderizar unknown como fallback. */
+export type IdeaEventKind =
+  | "created" | "status_changed" | "promoted" | "discarded"
+  | "marked_duplicate" | string;
+
+/** Fila del audit log de la idea. `payload_json` varía por kind y se
+ *  renderiza con `<FriendlyPayloadTable>` cuando no matchea un shape conocido. */
+export interface IdeaEvent {
+  id?: number;
+  kind: IdeaEventKind;
+  actor_dev_id?: number | null;
+  actor?: PlanActor | null;
+  payload_json?: Record<string, unknown> | null;
+  created_at?: string;
+}
+
+/** Feature promovida — cada una es (o será) un plan MCP. Poblado en el detail
+ *  cuando `status='promoted'`. La forma que devuelve el BE es
+ *  `{id, scope_type, scope_id, status}` como mínimo; el resto es defensivo. */
+export interface IdeaFeature {
+  /** Plan_id del feature generado. */
+  id: number;
+  scope_type: ScopeType;
+  scope_id: string;
+  title?: string;
+  status?: PlanStatus;
+  /** Sólo poblado cuando el promote incluyó criterios; el detail puede
+   *  no traerlos si el plan ya evolucionó. */
+  acceptance_criteria?: string[] | null;
+  /** IDs de otros IdeaFeature del mismo grupo — poblado cuando el server
+   *  materializa el grafo del release secuenciado. */
+  depends_on?: number[] | null;
+}
+
+/** Shape full — devuelto por `GET /api/management/ideas/{id}`. */
+export interface IdeaFull extends IdeaLite {
+  /** ID de la idea canónica cuando `status='duplicate'`. */
+  duplicate_of_id?: number | null;
+  events: IdeaEvent[];
+  /** Poblado solo cuando `status='promoted'`. */
+  features: IdeaFeature[];
+}
+
+/** Body de `POST /api/management/ideas`. `fe_project_slug`, `title`, `what`,
+ *  `who_and_goal` son requeridos por el BE; al menos uno de `client_ref` |
+ *  `demand` debe venir (400 `missing_provenance` si no). */
+export interface IdeaCreatePayload {
+  fe_project_slug: string;
+  title: string;
+  what: string;
+  who_and_goal: string;
+  client_ref?: string;
+  demand?: string;
+  pain_today?: string;
+  example?: string;
+  commercial_urgency?: string;
+  screen_hint?: string;
+  priority?: PlanPriority;
+}
+
+/** Una feature del batch de `POST /api/management/ideas/{id}/promote`.
+ *  `depends_on` = índices posicionales 0-based de otras features `service`
+ *  del mismo array. Feature FE con hermanos BE REQUIERE `depends_on` (≥1)
+ *  o `no_depende_de_be=true`. */
+export interface PromoteFeaturePayload {
+  scope_type: ScopeType;
+  scope_id: string;
+  title: string;
+  problem_value: string;
+  acceptance_criteria: string[];
+  depends_on?: number[];
+  no_depende_de_be?: boolean;
+}
+
+/** Body de `POST /api/management/ideas/{id}/promote`. */
+export interface IdeaPromotePayload {
+  features: PromoteFeaturePayload[];
+}
+
+/** Body de `POST /api/management/ideas/{id}/discard`. `reason` requerido. */
+export interface IdeaDiscardPayload {
+  reason: string;
+}
+
+/** Body de `POST /api/management/ideas/{id}/duplicate`. `duplicate_of_id` !=
+ *  idea_id; 404 si el canónico no existe. */
+export interface IdeaDuplicatePayload {
+  duplicate_of_id: number;
+}
