@@ -12,6 +12,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { IdeasCards } from "./components/IdeasCards";
 import { IdeasFilters } from "./components/IdeasFilters";
 import { IdeasModal } from "./components/IdeasModal";
+import { IdeasSummaryStrip } from "./components/IdeasSummaryStrip";
 import { IdeasTable } from "./components/IdeasTable";
 import type { IdeaModalView } from "./types/modalView";
 import {
@@ -31,8 +32,9 @@ interface PageState {
 /** Página `/ideas` — Pileta de descubrimiento (directiva #1912).
  *
  *  Layout patrón NotesPage: cabecera fija con CTAs + card `flex-1 min-h-0`
- *  que envuelve filtros + summary strip + view (tabla/cards). Sin summary
- *  lateral porque el BE no expone `summary_by_scope` para ideas. */
+ *  que envuelve filtros + summary strip + view (tabla/cards). El strip
+ *  consume `GET /ideas/summary_by_status` (FR MCP #1936) — chips por status
+ *  clickeables que aplican el filter `status` en URL. */
 export function IdeasPage() {
   const { workspace } = useWorkspace();
   // El intake requiere elegir `fe_project_slug` en el form; la cap `create_idea`
@@ -156,6 +158,11 @@ export function IdeasPage() {
             </div>
             <ViewModeSwitch value={viewMode} onChange={handleSetViewMode} />
           </div>
+
+          <IdeasSummaryStrip
+            filters={filters}
+            onPatch={handlePatchFilters}
+          />
 
           <div className="flex-1 min-h-0">
             {viewMode === "table" ? (

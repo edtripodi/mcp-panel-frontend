@@ -1826,6 +1826,23 @@ export interface IdeaFull extends IdeaLite {
   features: IdeaFeature[];
 }
 
+/** Respuesta de `GET /api/management/ideas/summary_by_status` (FR MCP #1936).
+ *  Counts agregados en 1 request para alimentar el strip de chips clickeables
+ *  del módulo /ideas — reemplaza el fan-out de 5 queries
+ *  `?status=<x>&page_size=1`. El BE NO acepta `status` como filter (cuenta
+ *  todos); sí acepta `fe_project_slug` y `owner_team_role_slug` opcionales
+ *  para reflejar el contexto de filtros del listado. Visibilidad = misma que
+ *  `list_ideas` (admin/`manage_ideas` cuentan TODAS; el resto solo las que
+ *  cargó). */
+export interface IdeasSummaryByStatus {
+  raw: number;
+  triaging: number;
+  promoted: number;
+  discarded: number;
+  duplicate: number;
+  total: number;
+}
+
 /** Body de `POST /api/management/ideas`. `fe_project_slug`, `title`, `what`,
  *  `who_and_goal` son requeridos por el BE; al menos uno de `client_ref` |
  *  `demand` debe venir (400 `missing_provenance` si no). */

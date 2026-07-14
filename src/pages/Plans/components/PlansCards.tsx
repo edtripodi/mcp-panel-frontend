@@ -146,7 +146,7 @@ function PlanCard({
   const preview = plan.body_preview?.trim();
 
   // Densidad media: fila 1 = id + chips estado; fila 2 = título (line-clamp-2);
-  // fila 3 = body_preview del BE (line-clamp-3, hidden hasta FR MCP #1888);
+  // fila 3 = body_preview del BE (line-clamp-3, oculta cuando es null);
   // fila 4 = assignee · deadline · pipeline.
   //
   // Usamos <div role="button"> en vez de <button> porque el chip de pipeline
