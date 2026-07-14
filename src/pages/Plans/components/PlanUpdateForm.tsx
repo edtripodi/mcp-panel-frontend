@@ -20,13 +20,19 @@ interface FormState {
 export interface PlanUpdateFormProps {
   plan: PlanFull;
   onClose: () => void;
+  /** Estado con el que arranca el form. Usado por atajos como "Cancelar plan"
+   *  que abren el update pre-seteado. Si se omite, arranca con el status
+   *  actual del plan. */
+  presetStatus?: PlanStatus;
 }
 
-export function PlanUpdateForm({ plan, onClose }: PlanUpdateFormProps) {
+export function PlanUpdateForm({
+  plan, onClose, presetStatus,
+}: PlanUpdateFormProps) {
   const [form, setForm] = useState<FormState>(() => ({
     title: plan.title ?? "",
     body_md: plan.body_md ?? "",
-    status: plan.status,
+    status: presetStatus ?? plan.status,
     priority: plan.priority ?? "med",
     git_branch: plan.git_branch ?? "",
   }));

@@ -17,4 +17,16 @@ export type PlansModalView =
   | { kind: "reclassify"; plan: PlanFull }
   | { kind: "requeue_autofix"; plan: PlanFull }
   | { kind: "requeue_autofix_success"; plan: PlanFull; resp: PostRequeueAutofixResponse }
+  // Fase 1 — lifecycle universal (CLI-generator para pegar en Claude Code).
+  | { kind: "close"; plan: PlanFull }
+  | { kind: "start_work"; plan: PlanFull }
+  | { kind: "set_priority"; plan: PlanFull }
+  | { kind: "set_deadline"; plan: PlanFull }
+  // "cancel" reusa PlanUpdateForm con status preseteado en cancelled.
+  | { kind: "cancel"; plan: PlanFull }
+  // Fase 2 — específicos de bug (CLI-generator).
+  | { kind: "mark_duplicate"; plan: PlanFull }
+  | { kind: "reopen_bug"; plan: PlanFull }
+  | { kind: "derivate_bug"; plan: PlanFull }
+  | { kind: "bug_history"; plan: PlanFull }
   | null;

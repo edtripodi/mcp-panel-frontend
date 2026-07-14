@@ -4,16 +4,24 @@ import type { PlansModalView } from "../types/modalView";
 import { PlanActions } from "./PlanActions";
 import { PlanAssignForm } from "./PlanAssignForm";
 import { FeatureRequestCreateForm } from "./FeatureRequestCreateForm";
+import { PlanBugHistoryForm } from "./PlanBugHistoryForm";
 import { PlanClaimOtherForm } from "./PlanClaimOtherForm";
+import { PlanCloseForm } from "./PlanCloseForm";
 import { PlanCreateForm } from "./PlanCreateForm";
+import { PlanDerivateBugForm } from "./PlanDerivateBugForm";
 import { PlanDetail } from "./PlanDetail";
 import { PlanLinkSprintForm } from "./PlanLinkSprintForm";
+import { PlanMarkDuplicateForm } from "./PlanMarkDuplicateForm";
 import { PlanReclassifyForm } from "./PlanReclassifyForm";
+import { PlanReopenBugForm } from "./PlanReopenBugForm";
 import { PlanReportBugForm } from "./PlanReportBugForm";
 import {
   PlanRequeueAutofixForm, PlanRequeueAutofixSuccess,
 } from "./PlanRequeueAutofixForm";
+import { PlanSetDeadlineForm } from "./PlanSetDeadlineForm";
 import { PlanSetFixedForm } from "./PlanSetFixedForm";
+import { PlanSetPriorityForm } from "./PlanSetPriorityForm";
+import { PlanStartWorkForm } from "./PlanStartWorkForm";
 import { PlanUpdateForm } from "./PlanUpdateForm";
 
 // Modal único de Plans — switchea contenido según `view.kind`
@@ -34,7 +42,12 @@ function getSize(view: PlansModalView): "lg" | "2xl" | "3xl" {
     case "create": return "2xl";
     case "create_feature_request": return "2xl";
     case "update": return "2xl";
+    case "cancel": return "2xl";
     case "report_bug": return "2xl";
+    case "close": return "2xl";
+    case "mark_duplicate": return "2xl";
+    case "derivate_bug": return "2xl";
+    case "reopen_bug": return "2xl";
     default: return "lg";
   }
 }
@@ -149,6 +162,61 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
             plan={view.plan}
             resp={view.resp}
             onDone={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "close" && (
+          <PlanCloseForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "start_work" && (
+          <PlanStartWorkForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "set_priority" && (
+          <PlanSetPriorityForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "set_deadline" && (
+          <PlanSetDeadlineForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "cancel" && (
+          <PlanUpdateForm
+            plan={view.plan}
+            presetStatus="cancelled"
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "mark_duplicate" && (
+          <PlanMarkDuplicateForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "reopen_bug" && (
+          <PlanReopenBugForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "derivate_bug" && (
+          <PlanDerivateBugForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "bug_history" && (
+          <PlanBugHistoryForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
           />
         )}
       </ModalContent>

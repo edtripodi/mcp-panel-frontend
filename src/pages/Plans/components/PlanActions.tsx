@@ -2,16 +2,19 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Bug, Edit, Link2, RotateCw, Shuffle, Unlink, UserCog, UserPlus,
+  Bug, Calendar, CheckCircle2, Copy, Edit, Flag, History, Link2, Play,
+  RotateCcw, RotateCw, Shuffle, Unlink, UserCog, UserPlus, Users, XCircle,
 } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import type { PlanFull } from "../../../api/types";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 
-// Acciones inline del detail de un plan. Claim / start_work / close_plan se
-// disparan desde la terminal (Claude Code) — acá solo quedan los flows que
-// requieren UI: reasignar, linkear sprint, reclasificar, set_fixed.
+// Acciones inline del detail de un plan. Todas las editoriales generan
+// comandos MCP para pegar en Claude Code (CLAUDE.md regla FE: el panel solo
+// consume /api/management/*, la ejecución vive en Claude Code). Las
+// administrativas (link_sprint, claim, reclassify, requeue_autofix) usan
+// REST directo cuando el backend expone el endpoint.
 
 export type PlanActionKind =
   | "update"
@@ -20,7 +23,16 @@ export type PlanActionKind =
   | "set_fixed"
   | "claim_other"
   | "reclassify"
-  | "requeue_autofix";
+  | "requeue_autofix"
+  | "close"
+  | "start_work"
+  | "set_priority"
+  | "set_deadline"
+  | "cancel"
+  | "mark_duplicate"
+  | "reopen_bug"
+  | "derivate_bug"
+  | "bug_history";
 
 export interface PlanActionsProps {
   plan: PlanFull;
@@ -78,6 +90,44 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
       id: plan.scope_id,
     });
 
+  // Gates de lifecycle universal (Fase 1). Todos generan comandos para
+  // pegar en Claude Code; los checks son client-side para evitar botones
+  // no operables — el server valida las capabilities de nuevo.
+  const isTerminalStatus =
+    plan.status === "done" ||
+    plan.status === "cancelled" ||
+    plan.status === "fixed";
+  // close_plan hace gates E2E + docs status: aplica solo a plan/task
+  // (bugs cierran con set_fixed; directives con update_plan status=done;
+  // feature_requests con el pipeline de merge).
+  const canClose =
+    (plan.kind === "plan" || plan.kind === "task") && !isTerminalStatus;
+  // start_work: emitir el evento started_work para métrica de work-time.
+  // Solo tiene sentido si el plan es del caller y aún no entró a in_progress
+  // (el server es idempotente pero evitamos ruido en el timeline).
+  const canStartWork =
+    plan.assignee?.is_self === true &&
+    (plan.status === "draft" ||
+      plan.status === "triaging" ||
+      plan.status === "open");
+  const canSetPriority = !isTerminalStatus;
+  const canSetDeadline = !isTerminalStatus;
+  const canCancel = !isTerminalStatus;
+
+  // Fase 2 — específicos de bug. bug_history es read-only (aplica siempre
+  // sobre bugs). reopen solo sobre bugs cerrados (done/fixed/cancelled/answered).
+  // mark_duplicate y derivate aplican sobre bugs no terminales.
+  const isBug = plan.kind === "bug";
+  const canMarkDuplicate = isBug && !isTerminalStatus;
+  const canDerivateBug = isBug && !isTerminalStatus;
+  const canReopenBug =
+    isBug &&
+    (plan.status === "done" ||
+      plan.status === "fixed" ||
+      plan.status === "cancelled" ||
+      plan.status === "answered");
+  const canBugHistory = isBug;
+
   const unlinkSprint = useMutation({
     mutationFn: async () =>
       (await mcp.delete(`/api/management/plans/${plan.id}/sprint`)).data,
@@ -93,6 +143,22 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2 mr-auto">
+      {canStartWork && (
+        <AppTooltip
+          variant="action"
+          title="Emitir start_work: registra que arrancaste a trabajar el plan. Necesario para la métrica de work-time."
+        >
+          <Button
+            size="sm"
+            color="primary"
+            variant="flat"
+            startContent={<Play size={14} />}
+            onPress={() => onOpenAction("start_work")}
+          >
+            Empezar
+          </Button>
+        </AppTooltip>
+      )}
       {canClaimOther && (
         <AppTooltip
           variant="action"
@@ -122,6 +188,38 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
             onPress={() => onOpenAction("set_fixed")}
           >
             Marcar fixed
+          </Button>
+        </AppTooltip>
+      )}
+      {canMarkDuplicate && (
+        <AppTooltip
+          variant="action"
+          title="Marca este bug como duplicado de otro (mark_duplicate). Pasa a cancelled y queda linkeado al bug canónico."
+        >
+          <Button
+            size="sm"
+            variant="flat"
+            color="default"
+            startContent={<Copy size={14} />}
+            onPress={() => onOpenAction("mark_duplicate")}
+          >
+            Marcar duplicado
+          </Button>
+        </AppTooltip>
+      )}
+      {canReopenBug && (
+        <AppTooltip
+          variant="action"
+          title="Reabre un bug ya cerrado (ticket_op reopen_bug). Vuelve a status open con un motivo."
+        >
+          <Button
+            size="sm"
+            variant="bordered"
+            color="warning"
+            startContent={<RotateCcw size={14} />}
+            onPress={() => onOpenAction("reopen_bug")}
+          >
+            Reabrir bug
           </Button>
         </AppTooltip>
       )}
@@ -221,6 +319,104 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
           Reasignar
         </Button>
       </AppTooltip>
+      {canDerivateBug && (
+        <AppTooltip
+          variant="action"
+          title="Suma un dev adicional al bug sin desasignar al actual (ticket_op derivate_bug). Útil para cross-stack o segunda opinión."
+        >
+          <Button
+            size="sm"
+            variant="flat"
+            color="default"
+            startContent={<Users size={14} />}
+            onPress={() => onOpenAction("derivate_bug")}
+          >
+            Derivar
+          </Button>
+        </AppTooltip>
+      )}
+
+      {canSetPriority && (
+        <AppTooltip
+          variant="action"
+          title="Cambiar la prioridad del plan (ticket_op set_priority)"
+        >
+          <Button
+            size="sm"
+            variant="flat"
+            color="default"
+            startContent={<Flag size={14} />}
+            onPress={() => onOpenAction("set_priority")}
+          >
+            Prioridad
+          </Button>
+        </AppTooltip>
+      )}
+      {canSetDeadline && (
+        <AppTooltip
+          variant="action"
+          title="Cambiar el deadline del plan (ticket_op set_deadline)"
+        >
+          <Button
+            size="sm"
+            variant="flat"
+            color="default"
+            startContent={<Calendar size={14} />}
+            onPress={() => onOpenAction("set_deadline")}
+          >
+            Deadline
+          </Button>
+        </AppTooltip>
+      )}
+
+      {canClose && (
+        <AppTooltip
+          variant="action"
+          title="Cerrar el plan con gates E2E + docs (close_plan). Opcionalmente notifica a los FE consumidores del service."
+        >
+          <Button
+            size="sm"
+            color="success"
+            variant="flat"
+            startContent={<CheckCircle2 size={14} />}
+            onPress={() => onOpenAction("close")}
+          >
+            Cerrar plan
+          </Button>
+        </AppTooltip>
+      )}
+      {canCancel && (
+        <AppTooltip
+          variant="action"
+          title="Cancelar el plan (update_plan status=cancelled). Cierre soft sin gates."
+        >
+          <Button
+            size="sm"
+            variant="flat"
+            color="danger"
+            startContent={<XCircle size={14} />}
+            onPress={() => onOpenAction("cancel")}
+          >
+            Cancelar
+          </Button>
+        </AppTooltip>
+      )}
+      {canBugHistory && (
+        <AppTooltip
+          variant="action"
+          title="Ver el timeline enriquecido del bug (ticket_op bug_history): derivaciones, reaperturas, auto-fix, reclassify."
+        >
+          <Button
+            size="sm"
+            variant="light"
+            color="default"
+            startContent={<History size={14} />}
+            onPress={() => onOpenAction("bug_history")}
+          >
+            Historial
+          </Button>
+        </AppTooltip>
+      )}
 
       {errorMsg && (
         <Chip size="sm" color="danger" variant="flat">
