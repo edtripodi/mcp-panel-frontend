@@ -237,7 +237,7 @@ function FeatureResolutionActions(
         {job?.status === "awaiting_answers" && (
           <FeatureAnswerInline job={job} onSent={onClose} />
         )}
-        {job?.status === "ready_review" && (
+        {(job?.status === "ready_review" || job?.status === "awaiting_merge") && (
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
@@ -299,7 +299,7 @@ function FeatureResolutionActions(
 }
 
 const ACTIONABLE_FEATURE = new Set([
-  "awaiting_answers", "ready_review", "need_human", "failed",
+  "awaiting_answers", "ready_review", "awaiting_merge", "need_human", "failed",
 ]);
 
 function FeatureAnswerInline(

@@ -98,7 +98,7 @@ export function appliedDiffersFromCanonical(
 /** Statuses del feature_job que indican "el bot está esperando a un humano"
  *  — merge/answer/decision/rescue. Cross-linkeable a Bugs/FRs Pipeline tab. */
 const FEATURE_JOB_HUMAN_GATE_STATUSES = new Set([
-  "awaiting_answers", "ready_review", "need_human", "failed",
+  "awaiting_answers", "ready_review", "awaiting_merge", "need_human", "failed",
 ]);
 
 /** True cuando el sandbox está tomado por el auto-fixer Y el pipeline linkeado

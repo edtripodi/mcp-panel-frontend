@@ -131,7 +131,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
   const canAnswerDesign = design?.status === "awaiting_answers";
   const canApproveDesign = design?.status === "ready";
   const canAnswerFeature = feature?.status === "awaiting_answers";
-  const canMergeFeature = feature?.status === "ready_review";
+  const canMergeFeature = feature?.status === "ready_review" || feature?.status === "awaiting_merge";
   const canRequeueFeature =
     feature?.status === "need_human" || feature?.status === "failed";
 

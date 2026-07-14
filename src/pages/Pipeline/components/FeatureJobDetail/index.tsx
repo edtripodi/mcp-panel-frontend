@@ -113,7 +113,7 @@ export function FeatureJobDetail({
         || has("create_plan", scope)));
 
   const canAnswer = job?.status === "awaiting_answers";
-  const canMerge = job?.status === "ready_review";
+  const canMerge = job?.status === "ready_review" || job?.status === "awaiting_merge";
   const canRequeue = job?.status === "need_human" || job?.status === "failed";
 
   const copyText = job ? buildCopyText(job) : undefined;

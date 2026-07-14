@@ -57,7 +57,7 @@ export const JOB_BUCKET_TOOLTIPS: Record<JobBucket, string> = {
 // ---- Clasificación por status --------------------------------------
 
 const IN_PROGRESS_STATUSES = new Set([
-  "queued", "running", "verifying",
+  "queued", "running", "implementing", "verifying",
 ]);
 
 const AWAITING_ANSWERS_STATUSES = new Set([
@@ -65,7 +65,7 @@ const AWAITING_ANSWERS_STATUSES = new Set([
 ]);
 
 const NEEDS_HUMAN_STATUSES = new Set([
-  "ready", "ready_review", "need_human", "failed",
+  "ready", "ready_review", "awaiting_merge", "need_human", "failed",
 ]);
 
 const FINALIZED_STATUSES = new Set([

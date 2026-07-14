@@ -463,15 +463,21 @@ export function designJobStatusColor(status: DesignJobStatus | string): JobChipC
 }
 
 // -- Feature (executor) --
+// `ready_review` (legacy) y `awaiting_merge` (nuevo) conviven: el BE está en
+// medio de renombre. Ambos significan "aprobar merge". Idem `running` y su
+// alias más granular `implementing`.
 export const FEATURE_JOB_STATUS_LABELS: Record<string, string> = {
   queued: "En cola",
   running: "Ejecutando",
+  implementing: "Implementando",
   awaiting_answers: "Espera respuesta",
   verifying: "Verificando",
   ready_review: "Para revisar",
+  awaiting_merge: "Para revisar",
   need_human: "Necesita humano",
   merged: "Mergeado",
   failed: "Falló",
+  cancelled: "Cancelado",
 };
 
 export function featureJobStatusLabel(slug: string): string {
@@ -479,11 +485,12 @@ export function featureJobStatusLabel(slug: string): string {
 }
 
 export function featureJobStatusColor(status: FeatureJobStatus | string): JobChipColor {
-  if (status === "merged" || status === "ready_review") return "success";
+  if (status === "merged" || status === "ready_review" || status === "awaiting_merge") return "success";
   if (status === "awaiting_answers" || status === "verifying") return "warning";
-  if (status === "running") return "primary";
+  if (status === "running" || status === "implementing") return "primary";
   if (status === "queued") return "default";
   if (status === "need_human" || status === "failed") return "danger";
+  if (status === "cancelled") return "default";
   return "default";
 }
 

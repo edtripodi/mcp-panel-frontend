@@ -97,7 +97,7 @@ export function PlanEventPayload({
       </div>
     );
   }
-  if (kind === "ready_review") {
+  if (kind === "ready_review" || kind === "awaiting_merge") {
     const branch = typeof payload.branch === "string" ? payload.branch : null;
     const commit = typeof payload.commit === "string" ? payload.commit : null;
     return (

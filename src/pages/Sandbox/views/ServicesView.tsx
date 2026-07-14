@@ -213,8 +213,8 @@ export function ServicesView() {
 
   const linkedFeatureJobBySlug = useMemo(() => {
     const ACTIVE_SET = new Set<string>([
-      "queued", "running", "awaiting_answers",
-      "verifying", "ready_review",
+      "queued", "running", "implementing", "awaiting_answers",
+      "verifying", "ready_review", "awaiting_merge",
     ]);
     const jobs: FeatureJob[] = (activeFeatureJobsQuery.data?.feature_jobs ?? [])
       .filter(Boolean)

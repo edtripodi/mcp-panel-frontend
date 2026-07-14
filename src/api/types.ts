@@ -805,8 +805,9 @@ export interface PostDesignApproveResponse {
 
 // -- Feature (Fase C — executor + verdicts) --
 export type FeatureJobStatus =
-  | "queued" | "running" | "awaiting_answers" | "verifying"
-  | "ready_review" | "need_human" | "merged" | "failed" | string;
+  | "queued" | "running" | "implementing" | "awaiting_answers" | "verifying"
+  | "ready_review" | "awaiting_merge" | "need_human" | "merged" | "failed"
+  | "cancelled" | string;
 
 /** Estado de un veredicto del executor. `pass`/`fail`/`review`/… (permisivo). */
 export type FeatureVerdict = "pass" | "fail" | "review" | string;

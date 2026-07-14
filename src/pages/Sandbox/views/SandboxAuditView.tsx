@@ -72,8 +72,8 @@ const VIEW_MODE_DEFAULT = "cards" as const;
 const STALE_MS = 5 * 60 * 1000;
 
 const LIVE_FEATURE_JOB_STATUSES = new Set([
-  "queued", "running", "awaiting_answers", "verifying", "ready_review",
-  "need_human",
+  "queued", "running", "implementing", "awaiting_answers", "verifying",
+  "ready_review", "awaiting_merge", "need_human",
 ]);
 
 /** Dashboard de auditoría de la infra del sandbox. Reemplaza el master-detail

@@ -124,6 +124,7 @@ function statusColor(
       return "success";
     case "in_progress":
     case "ready_review":
+    case "awaiting_merge":
       return "primary";
     case "need_human":
     case "triaging":
