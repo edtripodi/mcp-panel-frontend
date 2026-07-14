@@ -411,7 +411,7 @@ export function PlansFilters({
             Limpiar
           </Button>
         )}
-        <div className="min-w-[260px] max-w-sm">{searchBar}</div>
+        <div className="flex-1 min-w-[320px] max-w-2xl">{searchBar}</div>
       </div>
     );
   }
