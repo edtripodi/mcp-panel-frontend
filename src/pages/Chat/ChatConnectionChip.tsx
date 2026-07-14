@@ -23,7 +23,7 @@ export function ChatConnectionChip({
   if (!view) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-divider bg-content1 flex-shrink-0">
+    <div className="flex items-center gap-1.5 min-w-0">
       <Chip size="sm" variant="flat" color={view.color}>
         {view.label}
       </Chip>

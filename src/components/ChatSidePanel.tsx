@@ -1,11 +1,7 @@
 import { Button } from "@heroui/button";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ExternalLink, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { postNuevaConversacion } from "../api/chatClient";
-import { chatWs } from "../api/chatWsClient";
-import { getAccessToken } from "../auth/token";
 import { useChatPrefill } from "../contexts/ChatPrefillContext";
 import { ChatJobContextCard } from "../pages/Chat/ChatJobContextCard";
 import { ConversationsList } from "../pages/Chat/ConversationsList";
@@ -23,38 +19,28 @@ type PanelView = "list" | "thread";
  *  la vista por default es `"list"` para que abrir el panel no continúe la
  *  última conversación por accidente — el user elige explícitamente (crear
  *  nueva o abrir una existente). Excepción: si viene un `pendingPrefill`
- *  (ej. "Contestar preguntas" desde el pipeline), auto-creamos una conv
- *  nueva y saltamos al thread para que el prefill aterrice ahí y no en la
- *  conversación vieja. No comparte estado con la página `/chat` — su `cid`
- *  es local al panel. */
+ *  (ej. "Contestar preguntas" desde el pipeline), entramos directo a draft
+ *  mode para que el prefill aterrice en un thread vacío listo para enviar
+ *  (la conv se crea al primer send, no antes). No comparte estado con la
+ *  página `/chat` — su `cid` es local al panel. */
 export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
-  const qc = useQueryClient();
   const [cid, setCid] = useState<number | null>(null);
   const [view, setView] = useState<PanelView>("list");
+  const [isDraft, setIsDraft] = useState(false);
   const [includeObfuscated, setIncludeObfuscated] = useState(true);
   const { activeJobContext, clearJobContext, pendingPrefill } = useChatPrefill();
 
-  const prefillNewConvMutation = useMutation({
-    mutationFn: postNuevaConversacion,
-    onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
-      qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
-      chatWs.connect(getAccessToken);
-      setCid(created.id);
-      setView("thread");
-    },
-  });
-
   // Guard del prefill: si aparece un `pendingPrefill` sin `cid` seleccionado,
-  // el `ThreadInput` no está montado y el prefill quedaría huérfano. Creamos
-  // una conversación nueva y pivotamos a thread — así el prefill del pipeline
-  // no cae en la conv anterior.
+  // el `ThreadInput` no está montado y el prefill quedaría huérfano. Entramos
+  // a draft mode + thread; el input consume el prefill y crea la conv al
+  // primer send (evita orphan empty convs si el user descarta antes de
+  // enviar).
   useEffect(() => {
     if (!pendingPrefill) return;
     if (cid != null) return;
-    if (prefillNewConvMutation.isPending) return;
-    prefillNewConvMutation.mutate();
-  }, [pendingPrefill, cid, prefillNewConvMutation]);
+    setIsDraft(true);
+    setView("thread");
+  }, [pendingPrefill, cid]);
 
   // ESC context-aware: dentro de un thread vuelve al listado; en el listado
   // cierra el panel entero. Fase bubble + `!e.defaultPrevented` para respetar
@@ -65,6 +51,7 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (view === "thread") {
         setView("list");
+        setIsDraft(false);
       } else {
         onClose();
       }
@@ -72,6 +59,18 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [view, onClose]);
+
+  const handleSelect = (next: number) => {
+    setCid(next);
+    setIsDraft(false);
+    setView("thread");
+  };
+
+  const handleStartNew = () => {
+    setCid(null);
+    setIsDraft(true);
+    setView("thread");
+  };
 
   return (
     <div className="h-full flex flex-col bg-content1">
@@ -83,7 +82,10 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
                 isIconOnly
                 size="sm"
                 variant="light"
-                onPress={() => setView("list")}
+                onPress={() => {
+                  setView("list");
+                  setIsDraft(false);
+                }}
                 aria-label="Volver al listado de conversaciones"
               >
                 <ChevronLeft size={16} />
@@ -129,16 +131,18 @@ export function ChatSidePanel({ onClose }: ChatSidePanelProps) {
           <div className="p-3 h-full">
             <ConversationsList
               activeCid={cid}
-              onSelect={(next) => {
-                setCid(next);
-                setView("thread");
-              }}
+              onSelect={handleSelect}
+              onStartNew={handleStartNew}
               includeObfuscated={includeObfuscated}
               onChangeIncludeObfuscated={setIncludeObfuscated}
             />
           </div>
         ) : (
-          <ConversationThread cid={cid} onConversationCreated={setCid} />
+          <ConversationThread
+            cid={cid}
+            isDraft={isDraft}
+            onConversationCreated={handleSelect}
+          />
         )}
       </div>
     </div>

@@ -9,7 +9,6 @@ import {
 import { chatWs } from "../../api/chatWsClient";
 import { getAccessToken } from "../../auth/token";
 import { ApiErrorMessage } from "../../components/ApiErrorMessage";
-import { ChatConnectionChip } from "./ChatConnectionChip";
 import { MessageBubble } from "./MessageBubble";
 import { StreamingBubble } from "./StreamingBubble";
 import { ThreadHeader } from "./ThreadHeader";
@@ -60,11 +59,15 @@ export function ConversationThread({
     chatWs.connect(getAccessToken);
   };
 
-  // CTA `Nueva conversación` del ThreadInput cuando el status es
-  // limit_reached. Reusa el mismo endpoint que ConversationsList: el
-  // backend obfusca la conv actual y devuelve la nueva. Después del OK,
-  // forzamos re-handshake del WS (`reopen` — no `connect`, que es idempotente)
-  // para que el próximo `ready` traiga el conversation_id nuevo.
+  // Mutation compartido por dos caminos donde SÍ queremos crear una conv
+  // nueva eager (obfuscando la activa previa server-side):
+  //   1. CTA `Nueva conversación` del ThreadInput cuando `limit_reached`.
+  //   2. Botón "Archivar y empezar fresco" del ThreadHeader.
+  // Después del OK, forzamos re-handshake del WS (`reopen` — no `connect`,
+  // que es idempotente) para que el próximo `ready` traiga el
+  // conversation_id nuevo. La sesión WS server-side cachea el id por hasta
+  // 60s (TTL de detach), así que la UI puede quedar "sincronizando" un rato
+  // — el modal del header advierte al usuario.
   const newConvMutation = useMutation({
     mutationFn: postNuevaConversacion,
     onSuccess: (created) => {
@@ -77,24 +80,30 @@ export function ConversationThread({
     },
   });
 
-  // Handler del PRIMER envío en draft mode. Crea la conv (obfusca la activa
-  // previa server-side), reopenea el WS y espera `ready` para que el próximo
-  // sendUser vaya a la conv nueva. Devuelve el nuevo cid o null si falla.
-  const firstSendCreateMutation = useMutation({
-    mutationFn: postNuevaConversacion,
-  });
+  // Handler del PRIMER envío en draft mode. El contrato del server es "una
+  // conv activa por dev": el WS `ready` ya nos dice cuál es (`conversationId`).
+  // NO llamamos `postNuevaConversacion` acá — la sesión WS cachea el conv id
+  // por 60s post-detach (ver ViewContainerDoc `mcp::management_http::chat`
+  // §"WS lifecycle & reconnect"), así que un reopen dentro de ese TTL nos
+  // devuelve la conv vieja y el primer send se pierde en la obfuscada. En su
+  // lugar mandamos al `state.conversationId` actual — si estaba vacío
+  // (caso típico), efectivamente ES el chat nuevo. Para "archivar la actual
+  // y empezar fresco" hace falta una acción explícita separada (no
+  // implementada acá — el user pidió solamente "no crear conv vacía al
+  // click").
   const handleFirstSend = useCallback(async (): Promise<number | null> => {
     try {
-      const created = await firstSendCreateMutation.mutateAsync();
-      qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
-      qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
-      await chatWs.reopen(getAccessToken);
-      onConversationCreated?.(created.id);
-      return created.id;
+      await chatWs.waitFor(
+        (s) => s.status === "ready" && s.conversationId != null,
+      );
+      const activeCid = chatWs.getState().conversationId;
+      if (activeCid == null) return null;
+      onConversationCreated?.(activeCid);
+      return activeCid;
     } catch {
       return null;
     }
-  }, [firstSendCreateMutation, qc, onConversationCreated]);
+  }, [onConversationCreated]);
 
   const historyQuery = useQuery({
     queryKey: ["getHistorialChat", cid, PAGE_SIZE],
@@ -153,7 +162,12 @@ export function ConversationThread({
   if (cid == null && !isDraft) {
     return (
       <div className="flex flex-col h-full">
-        <ThreadHeader cid={null} tokensTotal={null} />
+        <ThreadHeader
+          cid={null}
+          tokensTotal={null}
+          wsState={wsState}
+          onReconnect={handleReconnect}
+        />
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-6 gap-2">
           <p className="text-sm text-default-500">
             Seleccioná una conversación o creá una nueva.
@@ -165,8 +179,19 @@ export function ConversationThread({
 
   return (
     <div className="flex flex-col h-full">
-      <ThreadHeader cid={cid} tokensTotal={conversation?.tokens_total ?? null} />
-      <ChatConnectionChip state={wsState} onReconnect={handleReconnect} />
+      <ThreadHeader
+        cid={cid}
+        tokensTotal={conversation?.tokens_total ?? null}
+        wsState={wsState}
+        onReconnect={handleReconnect}
+        onArchiveAndFresh={
+          cid != null ? () => newConvMutation.mutate() : undefined
+        }
+        isArchivingAndFreshing={newConvMutation.isPending}
+        archiveAndFreshError={
+          newConvMutation.isError ? newConvMutation.error : undefined
+        }
+      />
 
       <div
         ref={scrollRef}
@@ -196,12 +221,6 @@ export function ConversationThread({
 
         {isStreamingThisConv && <StreamingBubble turn={wsState.turn} />}
       </div>
-
-      {firstSendCreateMutation.isError && (
-        <div className="px-3">
-          <ApiErrorMessage error={firstSendCreateMutation.error} />
-        </div>
-      )}
 
       <ThreadInput
         wsState={wsState}

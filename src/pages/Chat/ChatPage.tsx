@@ -8,6 +8,11 @@ import { ConversationThread } from "./ConversationThread";
 
 interface PageState {
   includeObfuscated: boolean;
+  /** Draft mode: el user tocó "Nueva conversación" pero todavía no envió
+   *  el primer mensaje. En este estado `cid == null` pero el thread se
+   *  renderea con el input listo. Sale del draft cuando `ConversationThread`
+   *  reporta el nuevo cid via `onConversationCreated`. */
+  draft: boolean;
 }
 
 export function ChatPage() {
@@ -22,7 +27,10 @@ export function ChatPage() {
     return Number.isFinite(n) ? n : null;
   }, [sp]);
 
-  const [state, setState] = useState<PageState>({ includeObfuscated: true });
+  const [state, setState] = useState<PageState>({
+    includeObfuscated: true,
+    draft: false,
+  });
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
 
@@ -31,15 +39,26 @@ export function ChatPage() {
       const next = new URLSearchParams(sp);
       next.set("cid", String(cid));
       setSp(next, { replace: true });
+      setState((prev) => ({ ...prev, draft: false }));
     },
     [sp, setSp],
   );
+
+  const handleStartNew = useCallback(() => {
+    const next = new URLSearchParams(sp);
+    next.delete("cid");
+    setSp(next, { replace: true });
+    setState((prev) => ({ ...prev, draft: true }));
+  }, [sp, setSp]);
 
   const handleClearCid = useCallback(() => {
     const next = new URLSearchParams(sp);
     next.delete("cid");
     setSp(next, { replace: true });
+    setState((prev) => ({ ...prev, draft: false }));
   }, [sp, setSp]);
+
+  const showThread = activeCid != null || state.draft;
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
@@ -58,12 +77,13 @@ export function ChatPage() {
       {/* Mobile: una sola columna que alterna lista ↔ thread según haya cid.
           md+: grid 2 columnas con ambos visibles. */}
       <div className="md:hidden flex-1 min-h-0">
-        {activeCid == null ? (
+        {!showThread ? (
           <Card shadow="sm" className="h-full min-h-0">
             <CardBody className="h-full overflow-hidden">
               <ConversationsList
                 activeCid={null}
                 onSelect={handleSelect}
+                onStartNew={handleStartNew}
                 includeObfuscated={state.includeObfuscated}
                 onChangeIncludeObfuscated={(v) =>
                   setKey("includeObfuscated", v)}
@@ -85,6 +105,7 @@ export function ChatPage() {
               <CardBody className="h-full overflow-hidden p-0">
                 <ConversationThread
                   cid={activeCid}
+                  isDraft={state.draft}
                   onConversationCreated={handleSelect}
                 />
               </CardBody>
@@ -102,6 +123,7 @@ export function ChatPage() {
             <ConversationsList
               activeCid={activeCid}
               onSelect={handleSelect}
+              onStartNew={handleStartNew}
               includeObfuscated={state.includeObfuscated}
               onChangeIncludeObfuscated={(v) =>
                 setKey("includeObfuscated", v)}
@@ -116,6 +138,7 @@ export function ChatPage() {
           <CardBody className="h-full overflow-hidden p-0">
             <ConversationThread
               cid={activeCid}
+              isDraft={state.draft}
               onConversationCreated={handleSelect}
             />
           </CardBody>
