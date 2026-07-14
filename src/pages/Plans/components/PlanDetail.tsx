@@ -74,10 +74,13 @@ export interface PlanDetailProps {
    *  al plan (ej. `featureflow` sobre un bug), el efecto de "fallback a body"
    *  se encarga. */
   initialTab?: TabKey;
+  /** Callback opcional que consumen las tabs interactivas (ej. Resolución)
+   *  cuando el usuario termina una acción y quiere cerrar el contenedor. */
+  onCloseContainer?: () => void;
 }
 
 export function PlanDetail({
-  planId, footerSlot, onOpenSub, initialTab,
+  planId, footerSlot, onOpenSub, initialTab, onCloseContainer,
 }: PlanDetailProps) {
   const { data: plan, isLoading, error } = useQuery({
     queryKey: ["getPlan", planId],
@@ -156,6 +159,8 @@ export function PlanDetail({
               progress={plan.progress}
               scopeType={plan.scope_type}
               scopeId={plan.scope_id}
+              pipeline={plan.pipeline}
+              onClose={onCloseContainer}
             />
           )}
           {effectiveTab === "featureflow" && (

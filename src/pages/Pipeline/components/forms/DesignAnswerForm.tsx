@@ -1,11 +1,10 @@
 import { Button } from "@heroui/button";
 import { Textarea } from "@heroui/input";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare } from "lucide-react";
 import { useState } from "react";
-import { mcp } from "../../../../api/managementClient";
-import type { DesignJob, PostDesignAnswerResponse } from "../../../../api/types";
+import type { DesignJob } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { useAnswerDesignJob } from "../../hooks/useDesignJobMutations";
 
 export interface DesignAnswerFormProps {
   job: DesignJob;
@@ -19,23 +18,9 @@ export interface DesignAnswerFormProps {
  *  (contestar es barato). */
 export function DesignAnswerForm({ job, onSuccess, onCancel }: DesignAnswerFormProps) {
   const [answersMd, setAnswersMd] = useState("");
-  const qc = useQueryClient();
+  const answer = useAnswerDesignJob(job);
 
-  const answer = useMutation({
-    mutationFn: async () => (
-      await mcp.post<PostDesignAnswerResponse>(
-        `/api/management/design_jobs/${job.id}/answer`,
-        { answers_md: answersMd.trim() },
-      )
-    ).data,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["getListarDesignJobs"] });
-      qc.invalidateQueries({ queryKey: ["getDesignJob", job.id] });
-      qc.invalidateQueries({ queryKey: ["getListarPlanEvents"] });
-      qc.invalidateQueries({ queryKey: ["getFeatureFlow", job.plan_id] });
-      onSuccess();
-    },
-  });
+  const submit = () => answer.mutate(answersMd, { onSuccess });
 
   const canSubmit = answersMd.trim().length > 0 && !answer.isPending;
 
@@ -92,7 +77,7 @@ export function DesignAnswerForm({ job, onSuccess, onCancel }: DesignAnswerFormP
           startContent={<MessageSquare size={14} />}
           isDisabled={!canSubmit}
           isLoading={answer.isPending}
-          onPress={() => answer.mutate()}
+          onPress={submit}
         >
           Enviar respuesta
         </Button>

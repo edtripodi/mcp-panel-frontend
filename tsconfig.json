@@ -21,6 +21,8 @@
   "include": ["src"],
   "exclude": [
     "src/core",
-    "src/modules/serviceAuth"
+    "src/modules/serviceAuth",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
   ]
 }

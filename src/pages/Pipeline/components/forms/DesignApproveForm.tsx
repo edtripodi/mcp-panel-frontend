@@ -1,11 +1,10 @@
 import { Button } from "@heroui/button";
 import { Textarea } from "@heroui/input";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Info, PenLine } from "lucide-react";
 import { useState } from "react";
-import { mcp } from "../../../../api/managementClient";
-import type { DesignJob, PostDesignApproveResponse } from "../../../../api/types";
+import type { DesignJob } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { useApproveDesignJob } from "../../hooks/useDesignJobMutations";
 
 export interface DesignApproveFormProps {
   job: DesignJob;
@@ -22,28 +21,10 @@ export interface DesignApproveFormProps {
  *  gateado desde el detalle; el server revalida igual. */
 export function DesignApproveForm({ job, onSuccess, onCancel }: DesignApproveFormProps) {
   const [commentMd, setCommentMd] = useState("");
-  const qc = useQueryClient();
+  const submit = useApproveDesignJob(job);
 
-  const submit = useMutation({
-    mutationFn: async (withComment: boolean) => {
-      const body: Record<string, unknown> = {};
-      if (withComment) body.comment_md = commentMd.trim();
-      return (
-        await mcp.post<PostDesignApproveResponse>(
-          `/api/management/design_jobs/${job.id}/approve`,
-          body,
-        )
-      ).data;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["getListarDesignJobs"] });
-      qc.invalidateQueries({ queryKey: ["getDesignJob", job.id] });
-      qc.invalidateQueries({ queryKey: ["getListarFeatureJobs"] });
-      qc.invalidateQueries({ queryKey: ["getListarPlanEvents"] });
-      qc.invalidateQueries({ queryKey: ["getFeatureFlow", job.plan_id] });
-      onSuccess();
-    },
-  });
+  const send = (withComment: boolean) =>
+    submit.mutate({ commentMd, withComment }, { onSuccess });
 
   const hasComment = commentMd.trim().length > 0;
   const busy = submit.isPending;
@@ -104,7 +85,7 @@ export function DesignApproveForm({ job, onSuccess, onCancel }: DesignApproveFor
           startContent={<PenLine size={14} />}
           isDisabled={!hasComment || busy}
           isLoading={busy && hasComment}
-          onPress={() => submit.mutate(true)}
+          onPress={() => send(true)}
         >
           Enviar ajuste
         </Button>
@@ -114,7 +95,7 @@ export function DesignApproveForm({ job, onSuccess, onCancel }: DesignApproveFor
           startContent={<CheckCircle2 size={14} />}
           isDisabled={hasComment || busy}
           isLoading={busy && !hasComment}
-          onPress={() => submit.mutate(false)}
+          onPress={() => send(false)}
         >
           Aprobar y ejecutar
         </Button>

@@ -1,11 +1,10 @@
 import { Button } from "@heroui/button";
 import { Textarea } from "@heroui/input";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare } from "lucide-react";
 import { useState } from "react";
-import { mcp } from "../../../../api/managementClient";
-import type { FeatureJob, PostFeatureAnswerResponse } from "../../../../api/types";
+import type { FeatureJob } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { useAnswerFeatureJob } from "../../hooks/useFeatureJobMutations";
 
 export interface FeatureAnswerFormProps {
   job: FeatureJob;
@@ -18,23 +17,9 @@ export interface FeatureAnswerFormProps {
  *  round). Gate: `read_public` del scope. */
 export function FeatureAnswerForm({ job, onSuccess, onCancel }: FeatureAnswerFormProps) {
   const [answersMd, setAnswersMd] = useState("");
-  const qc = useQueryClient();
+  const answer = useAnswerFeatureJob(job);
 
-  const answer = useMutation({
-    mutationFn: async () => (
-      await mcp.post<PostFeatureAnswerResponse>(
-        `/api/management/feature_jobs/${job.id}/answer`,
-        { answers_md: answersMd.trim() },
-      )
-    ).data,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["getListarFeatureJobs"] });
-      qc.invalidateQueries({ queryKey: ["getFeatureJob", job.id] });
-      qc.invalidateQueries({ queryKey: ["getListarPlanEvents"] });
-      qc.invalidateQueries({ queryKey: ["getFeatureFlow", job.plan_id] });
-      onSuccess();
-    },
-  });
+  const submit = () => answer.mutate(answersMd, { onSuccess });
 
   const canSubmit = answersMd.trim().length > 0 && !answer.isPending;
 
@@ -91,7 +76,7 @@ export function FeatureAnswerForm({ job, onSuccess, onCancel }: FeatureAnswerFor
           startContent={<MessageSquare size={14} />}
           isDisabled={!canSubmit}
           isLoading={answer.isPending}
-          onPress={() => answer.mutate()}
+          onPress={submit}
         >
           Enviar respuesta
         </Button>

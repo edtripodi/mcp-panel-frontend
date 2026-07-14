@@ -8,6 +8,7 @@ import { mcp } from "../../../../api/managementClient";
 import type {
   FrontendProjectLite,
   LocalDev,
+  PlanPipelineState,
   ProgressEntry,
   ScopeType,
 } from "../../../../api/types";
@@ -17,6 +18,7 @@ import { DevName, resolveDevLabel } from "../../../../components/DevName";
 import { MarkdownView } from "../../../../components/MarkdownView";
 import { formatDateTime } from "../../utils/formatDateTime";
 import { buildGitRepoUrls, type GitRepoUrls } from "../../utils/gitRepoUrl";
+import { PlanResolutionActions } from "./PlanResolutionActions";
 
 /** Shape mínimo del detail de service (`GET /api/management/services/{slug}`).
  *  Del payload completo solo consumimos `provisioning.git_remote_url` para
@@ -36,10 +38,16 @@ export interface PlanProgressTabProps {
    *  `cross`/`global` no resuelven — los chips quedan sin link. */
   scopeType: ScopeType | string;
   scopeId: string;
+  /** Estado del pipeline del plan. Si está presente, la tab arranca con el
+   *  bloque de acciones humanas arriba del histórico narrativo. */
+  pipeline?: PlanPipelineState | null;
+  /** Callback opcional del contenedor (típicamente PlansModal) para cerrar
+   *  el modal cuando el usuario termina una acción. */
+  onClose?: () => void;
 }
 
 export function PlanProgressTab(
-  { progress, scopeType, scopeId }: PlanProgressTabProps,
+  { progress, scopeType, scopeId, pipeline, onClose }: PlanProgressTabProps,
 ) {
   const { data: devsList, isLoading: devsLoading, error: devsError } = useQuery({
     queryKey: ["getListarDevsResolver"],
@@ -130,16 +138,24 @@ export function PlanProgressTab(
   if (devsLoading) return <Spinner size="sm" label="Cargando resoluciones…" />;
   if (devsError) return <ApiErrorMessage error={devsError} />;
 
+  const actionsBlock = pipeline
+    ? <PlanResolutionActions pipeline={pipeline} onClose={onClose} />
+    : null;
+
   if (sorted.length === 0) {
     return (
-      <p className="text-default-500">
-        Este plan todavía no tiene resoluciones registradas.
-      </p>
+      <div className="space-y-4">
+        {actionsBlock}
+        <p className="text-default-500">
+          Este plan todavía no tiene resoluciones registradas.
+        </p>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {actionsBlock}
       <div className="flex justify-end">
         <CopyButton
           text={buildProgressText(sorted, devsById)}
