@@ -107,6 +107,7 @@ export function ServicesView() {
     qc.invalidateQueries({ queryKey: ["getMountState"] });
     qc.invalidateQueries({ queryKey: ["getListarServicesForSandbox"] });
     qc.invalidateQueries({ queryKey: ["getMountHistory"] });
+    qc.invalidateQueries({ queryKey: ["getMountHistoryInfinite"] });
   }, [qc]);
 
   const [modalView, setModalView] = useState<SandboxModalView>(null);

@@ -24,9 +24,9 @@ export interface MountRecentActivityBlockProps {
   onOpenHistory: () => void;
 }
 
-/** Vista compacta con los últimos {TOP_N} eventos del `mount/history`. Comparte
- *  el mismo queryKey que `MountHistoryTable` para de-duplicar la petición
- *  cuando ambas están montadas. */
+/** Vista compacta con los últimos {TOP_N} eventos del `mount/history`. Usa un
+ *  cache independiente del `useInfiniteQuery` de `MountHistoryTable` porque los
+ *  shapes (`T` vs `InfiniteData<T>`) no son compatibles. */
 export function MountRecentActivityBlock(
   { serviceSlug, devsById, onOpenHistory }: MountRecentActivityBlockProps,
 ) {

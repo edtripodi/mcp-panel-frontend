@@ -66,7 +66,11 @@ export function MountHistoryTable(
   { serviceSlug, devsById }: MountHistoryTableProps,
 ) {
   const query = useInfiniteQuery({
-    queryKey: ["getMountHistory", serviceSlug],
+    // Cache separado del `useQuery` plano que consume el mismo endpoint en
+    // `MountRecentActivityBlock`: los shapes son incompatibles
+    // (`InfiniteData<T>` vs `T`) y compartir queryKey rompe `hasNextPage`
+    // con `undefined.pages.length` cuando el otro observer monta primero.
+    queryKey: ["getMountHistoryInfinite", serviceSlug],
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam }) => {
       const params: Record<string, string | number> = { limit: PAGE_LIMIT };

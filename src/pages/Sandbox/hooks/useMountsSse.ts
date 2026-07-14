@@ -112,6 +112,7 @@ export function useMountsSse(serviceSlugs: string[]): UseMountsSseState {
       // ya está abierto). Menos costoso que patchear el shape completo aquí.
       qc.invalidateQueries({ queryKey: ["getMountState", slug] });
       qc.invalidateQueries({ queryKey: ["getMountHistory", slug] });
+      qc.invalidateQueries({ queryKey: ["getMountHistoryInfinite", slug] });
     };
 
     const runStream = async () => {
