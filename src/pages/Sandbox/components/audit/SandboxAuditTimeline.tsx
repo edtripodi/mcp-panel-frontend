@@ -3,7 +3,7 @@ import { Chip } from "@heroui/chip";
 import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
-import { useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -13,8 +13,9 @@ import {
   mountEventKindColor, mountEventKindLabel,
 } from "../../../../api/labels";
 import type {
-  LocalDev, MountEvent, MountHistoryResponse,
+  LocalDev, MountEvent, MountsBulkHistoryResponse,
 } from "../../../../api/types";
+import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { DevName } from "../../../../components/DevName";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../utils/formatRelative";
@@ -47,44 +48,44 @@ export interface SandboxAuditTimelineProps {
 /** Timeline unificado cross-sandbox de los `mount_events` (granted /
  *  released / preempted / renewed / worktree_created/removed / etc.).
  *
- *  Fan-out con `useQueries` — dedup cache con `MountHistoryTable` (mismo
- *  queryKey `["getMountHistory", slug]`). Merge client-side ordenado por
- *  `at` desc. Filtros por kind / dev / slug se aplican también client-side.
- *
- *  Limitación conocida del BE (#1635): `/mount/history` no pagina; devuelve
- *  el historial completo. Como acá lo consumimos para N slugs, el volumen
- *  puede crecer — capamos a MAX_EVENTS_TOTAL después del merge para no
- *  colgar el render, y lo dejamos explícito al user. */
+ *  Consume el bulk `GET /api/management/services/mounts/history` (FR MCP
+ *  #1893): 1 request por render en lugar de N fan-out per-slug. `limit`
+ *  es POR service (no total) — mantiene cobertura de sandboxes silenciosos.
+ *  Filtros por kind / dev / slug se aplican client-side sobre el merge. */
 export function SandboxAuditTimeline({
   slugs, devsById,
 }: SandboxAuditTimelineProps) {
   const [filters, setFilters] = useState<TimelineFilters>(EMPTY_FILTERS);
 
-  const historyQueries = useQueries({
-    queries: slugs.map((slug) => ({
-      queryKey: ["getMountHistory", slug],
-      queryFn: async () => (
-        await mcp.get<MountHistoryResponse>(
-          `/api/management/services/${slug}/mount/history`,
+  const slugsCsv = useMemo(() => [...slugs].sort().join(","), [slugs]);
+
+  const historyQuery = useQuery({
+    queryKey: ["getMountsHistoryBulk", slugsCsv],
+    enabled: slugs.length > 0,
+    queryFn: async () => {
+      const params: Record<string, string> = {};
+      if (slugsCsv) params.services = slugsCsv;
+      return (
+        await mcp.get<MountsBulkHistoryResponse>(
+          "/api/management/services/mounts/history", { params },
         )
-      ).data,
-      staleTime: HISTORY_STALE_MS,
-      refetchOnMount: false,
-    })),
+      ).data;
+    },
+    staleTime: HISTORY_STALE_MS,
+    refetchOnMount: false,
   });
 
-  const isLoading = historyQueries.some((q) => q.isLoading && !q.data);
-  const firstError = historyQueries.find((q) => q.error)?.error ?? null;
+  const isLoading = historyQuery.isLoading && !historyQuery.data;
+  const firstError = historyQuery.error ?? null;
 
   const merged: TimelineItem[] = useMemo(() => {
     const all: TimelineItem[] = [];
-    historyQueries.forEach((q, i) => {
-      const slug = slugs[i];
-      const events = q.data?.events ?? [];
-      for (const ev of events) {
+    for (const bucket of historyQuery.data?.results ?? []) {
+      const slug = bucket.service_slug;
+      for (const ev of bucket.events ?? []) {
         if (ev) all.push({ event: ev, serviceSlug: slug });
       }
-    });
+    }
     // Sort desc por `at`. Empate por id desc (más nuevo primero cuando el
     // BE emite dos eventos en el mismo segundo).
     all.sort((a, b) => {
@@ -94,8 +95,7 @@ export function SandboxAuditTimeline({
       return b.event.id - a.event.id;
     });
     return all;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [historyQueries.map((q) => q.data).join("|"), slugs.join(",")]);
+  }, [historyQuery.data]);
 
   const filtered = useMemo(() => {
     return merged.filter((item) => {
@@ -125,8 +125,9 @@ export function SandboxAuditTimeline({
 
   const hasFilters = filters.kind !== "" || filters.devId !== "" || filters.slug !== "";
 
-  const MAX_EVENTS_TOTAL = 500;
-  const capped = filtered.slice(0, MAX_EVENTS_TOTAL);
+  // El BE ya acota con `limit` POR service (FR MCP #1893, default 50 → hasta
+  // ~50×N eventos). Mostramos todo lo mergeado.
+  const capped = filtered;
 
   return (
     <div className="flex flex-col h-full min-h-0 gap-2">
@@ -208,7 +209,6 @@ export function SandboxAuditTimeline({
 
         <span className="text-xs text-default-500 ml-auto tabular-nums">
           {filtered.length} evento{filtered.length === 1 ? "" : "s"}
-          {filtered.length > MAX_EVENTS_TOTAL && ` (mostrando ${MAX_EVENTS_TOTAL})`}
         </span>
       </div>
 
@@ -218,9 +218,9 @@ export function SandboxAuditTimeline({
             <Spinner size="sm" label="Cargando historial de los sandboxes…" />
           </div>
         ) : firstError && merged.length === 0 ? (
-          <p className="p-4 text-sm text-danger">
-            No se pudo cargar el historial: {String(firstError)}
-          </p>
+          <div className="p-4">
+            <ApiErrorMessage error={firstError} />
+          </div>
         ) : capped.length === 0 ? (
           <p className="p-4 text-sm text-default-500">
             {hasFilters

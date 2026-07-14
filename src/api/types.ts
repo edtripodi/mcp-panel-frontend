@@ -898,6 +898,30 @@ export interface FeatureVerdictEntry {
  *  `executor` = el bot se trabó y necesita decisión humana antes de retomar. */
 export type FeatureJobAwaitingKind = "executor" | string;
 
+/** Runtime del worker corriendo cuando el `feature_job` está en fase activa
+ *  (FR MCP #1868). Presente solo en el detalle (`GET /feature_jobs/{id}`)
+ *  cuando `status ∈ {implementing, pushing, mounting, validating,
+ *  global_review, merging}`. Fuera de eso viene null (o ausente). El worker
+ *  lo persiste en cada heartbeat (~30s). */
+export interface FeatureJobWorker {
+  host: string;
+  pid: number;
+  /** ISO-8601 UTC de cuando el worker tomó el job. */
+  started_at: string;
+  /** `now - picked_at` computado server-side; no re-calcular client-side
+   *  para evitar drift de reloj. */
+  elapsed_sec: number;
+  /** Path del worktree donde corre el bot. */
+  worktree_path: string;
+  /** Fase actual del pipeline: `executor` | `verifier` | ... (permisivo). */
+  current_step?: string | null;
+  /** Últimas N líneas del stream del agente. Array de strings crudas. */
+  log_tail?: string[] | null;
+  /** ISO-8601 UTC del último heartbeat persistido. Si `now - heartbeat_at`
+   *  es grande, el worker puede estar trabado. */
+  heartbeat_at?: string | null;
+}
+
 /** Item de `GET /api/management/feature_jobs`. Los campos "sólo detalle"
  *  aparecen en `/feature_jobs/{id}`. */
 export interface FeatureJob {
@@ -929,6 +953,9 @@ export interface FeatureJob {
   awaiting_kind?: FeatureJobAwaitingKind | null;
   /** Array de veredictos (uno por validator por ronda). Sólo detalle. */
   verdicts?: FeatureVerdictEntry[] | null;
+  /** Runtime del worker corriendo (FR MCP #1868). Solo poblado en el
+   *  detalle (`GET /feature_jobs/{id}`) cuando el status es activo. */
+  worker?: FeatureJobWorker | null;
 }
 
 /** Envelope canónico offset — ver nota en `TriageJobsListResponse`. */
@@ -1590,6 +1617,28 @@ export interface WorktreeGitStatusResponse {
   log: MountCommit[];
 }
 
+/** Sub-shape enriquecido del bloque `git` del worktree `applied` en
+ *  `MountBulkRow.applied_git` (FR MCP #1892). Análogo al `MountWorktreeGit`
+ *  del single, con `head_author_email` marcado opcional porque el bulk
+ *  actual no lo separa del `head_author` (los consumidores lo usan como
+ *  hint de tooltip — undefined queda sin tooltip). */
+export interface MountBulkAppliedGit {
+  ref: string | null;
+  head_sha: string | null;
+  head_short: string | null;
+  head_subject: string | null;
+  head_author: string | null;
+  head_author_email?: string | null;
+  head_at: string | null;
+  dirty: boolean;
+}
+
+/** Kind del holder del lease en el `MountBulkRow` (FR MCP #1892). Viaja
+ *  SIEMPRE (no requiere `?enrich=git`). Disparador del chip "Necesita
+ *  atención" cuando `held_by_kind === "autofix"` + gate humano abierto. */
+export type MountBulkHeldByKind =
+  | "autofix" | "dev" | "self" | "free" | null;
+
 /** Row magro del endpoint bulk `GET /api/management/services/mounts`.
  *  Reemplaza el fan-out de N `GET /mount` en `/sandbox`. Sin `queue[]` ni
  *  `worktrees[]` completos (para eso, el GET single). */
@@ -1599,9 +1648,23 @@ export interface MountBulkRow {
   initialized: boolean;
   applied_label: string | null;
   held_by_dev_id: number | null;
+  /** Discrimina autofix (bot) / dev (humano) / self / free (sin holder).
+   *  Aditivo (FR MCP #1892) — viaja SIEMPRE aunque no se pida `?enrich=git`.
+   *  Backends viejos: undefined → tratar como null (free). */
+  held_by_kind?: MountBulkHeldByKind;
   expires_in_sec: number | null;
   queue_length: number;
   worktrees_count: number;
+  /** Bloque `git` del worktree corriendo (`applied_label`). Aditivo,
+   *  requiere `?enrich=git` en el request (FR MCP #1892). Best-effort:
+   *  si el host-git no responde o no hay `applied_label`, viene null.
+   *  Sin este campo (backends viejos o request sin `?enrich=git`) → el
+   *  FE degrada a las columnas vacías. */
+  applied_git?: MountBulkAppliedGit | null;
+  /** SHA del HEAD del worktree `canonical`. Aditivo, requiere
+   *  `?enrich=git` (FR MCP #1892). Se compara con `applied_git.head_sha`
+   *  para el chip "≠ canonical". */
+  canonical_head_sha?: string | null;
 }
 
 /** Response del bulk. Services filtrados por ACL (los no legibles se
@@ -1663,11 +1726,32 @@ export interface MountEvent {
   at: string;
 }
 
-/** Response de `GET /mount/history`. El BE hoy devuelve el timeline COMPLETO
- *  sin paginación real (`?limit=` no acota; ver bug al MCP). */
+/** Response de `GET /services/{slug}/mount/history`. Paginación cursor
+ *  keyset (FR MCP #1869): `?limit=` (default 50, max 200) + `?cursor=<id>`
+ *  para la siguiente página. `next_cursor` es el `id` del último evento
+ *  de la página cuando hay más para traer, o `null` en la última página. */
 export interface MountHistoryResponse {
   service_slug: string;
   events: MountEvent[];
+  /** `id` del último evento cuando hay más para traer; `null` en la
+   *  última página. Aditivo (FR MCP #1869) — backends viejos no lo
+   *  emiten, el FE degrada a "no more pages" (undefined ≈ null). */
+  next_cursor?: number | null;
+}
+
+/** Sub-shape de `MountsBulkHistoryResponse.results[]` — timeline de UN
+ *  service dentro del bulk cross-sandbox. Mismo shape de evento que el
+ *  single (FR MCP #1893). */
+export interface MountsBulkHistoryItem {
+  service_slug: string;
+  events: MountEvent[];
+}
+
+/** Response de `GET /api/management/services/mounts/history` (FR MCP
+ *  #1893). Timeline bulk de N sandboxes en 1 request. `limit` es POR
+ *  service (no total). Services no legibles se saltean silenciosamente. */
+export interface MountsBulkHistoryResponse {
+  results: MountsBulkHistoryItem[];
 }
 
 /** Body de POST /worktrees. */

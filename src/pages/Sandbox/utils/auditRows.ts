@@ -1,7 +1,8 @@
 import {
   normalizeMountWorktrees,
-  type FeatureJob, type MountBulkRow, type MountState,
-  type MountWorktreeGit, type MountWorktreeItem, type ServiceLite,
+  type FeatureJob, type MountBulkAppliedGit, type MountBulkRow,
+  type MountState, type MountWorktreeGit, type MountWorktreeItem,
+  type ServiceLite,
 } from "../../../api/types";
 
 /** Cross-linkado feature_job por sandbox: los campos del job que la tabla
@@ -49,8 +50,17 @@ export function pickHeadWorktree(
 }
 
 /** Bloque `git` del worktree protagonista (helper). `null` si el enrich del
- *  BE llegó vacío (host git no respondió). */
-export function pickHeadGit(mount: MountState | null): MountWorktreeGit | null {
+ *  BE llegó vacío (host git no respondió).
+ *
+ *  Prefiere el `bulk.applied_git` cuando está (FR MCP #1892 con `?enrich=git`)
+ *  y cae al `mount` si el bulk no lo trae. La shape del bulk carece de
+ *  `head_author_email` — para consumidores que necesitan el email hay que
+ *  seguir apoyándose en el `mount` single. */
+export function pickHeadGit(
+  mount: MountState | null,
+  bulk?: MountBulkRow | null,
+): MountWorktreeGit | MountBulkAppliedGit | null {
+  if (bulk?.applied_git) return bulk.applied_git;
   const wt = pickHeadWorktree(mount);
   return wt?.git ?? null;
 }
@@ -58,10 +68,21 @@ export function pickHeadGit(mount: MountState | null): MountWorktreeGit | null {
 /** True cuando el worktree corriendo (applied) tiene un `head_sha` distinto
  *  al `canonical` — señal de que este sandbox está adelante/detrás de main.
  *  `null` si no se puede determinar (falta el enrich de git, o no hay
- *  canonical, o el applied ya ES canonical). */
+ *  canonical, o el applied ya ES canonical).
+ *
+ *  Prefiere `bulk.applied_git.head_sha` + `bulk.canonical_head_sha`
+ *  (FR MCP #1892) — evita el fan-out per-slug del `mount` single. */
 export function appliedDiffersFromCanonical(
   mount: MountState | null,
+  bulk?: MountBulkRow | null,
 ): boolean | null {
+  if (bulk?.applied_label != null) {
+    if (bulk.applied_label === "canonical") return false;
+    const a = bulk.applied_git?.head_sha ?? null;
+    const c = bulk.canonical_head_sha ?? null;
+    if (a != null && c != null) return a !== c;
+    // Bulk sin enrich: cae al mount si está.
+  }
   if (!mount) return null;
   const applied = mount.applied_label;
   if (!applied || applied === "canonical") return false;
@@ -82,16 +103,20 @@ const FEATURE_JOB_HUMAN_GATE_STATUSES = new Set([
 
 /** True cuando el sandbox está tomado por el auto-fixer Y el pipeline linkeado
  *  está esperando una acción humana (contestar / aprobar / mergear /
- *  reintentar). Es el disparador del chip "Necesita atención". */
+ *  reintentar). Es el disparador del chip "Necesita atención".
+ *
+ *  Prefiere `bulk.held_by_kind` (FR MCP #1892 — always-on en el bulk) y
+ *  cae al `mount.lease.held_by_kind` para backends viejos. */
 export function needsHumanAttention(
   row: {
     mount: MountState | null;
-    bulk: { held_by_dev_id: number | null };
+    bulk: Pick<MountBulkRow, "held_by_dev_id" | "held_by_kind">;
     linkedFeatureJob: AuditRowFeatureJob | null;
   },
 ): boolean {
-  const lease = row.mount?.lease ?? null;
-  const heldByKind = lease?.held_by_kind ?? null;
+  const heldByKind = row.bulk.held_by_kind
+    ?? row.mount?.lease?.held_by_kind
+    ?? null;
   const isAutofix = heldByKind === "autofix";
   if (!isAutofix) return false;
   const job = row.linkedFeatureJob;
@@ -112,11 +137,16 @@ export function toAuditRowFeatureJob(job: FeatureJob): AuditRowFeatureJob {
 
 /** Ensambla las rows del dashboard. Se filtra a services legibles (ACL en el
  *  workspace) y con `bulk` disponible — el resto es data enriquecida
- *  opcional que se pinta cuando llega. */
+ *  opcional que se pinta cuando llega.
+ *
+ *  `mountBySlug` es opcional: post FR MCP #1892 el listado se hidrata
+ *  desde `bulk` (con `?enrich=git`) y ya no hace fan-out per-slug del
+ *  single `GET /mount`. Sólo el drawer del sandbox seleccionado dispara
+ *  el single on-demand — ahí no pasa por este builder. */
 export function buildAuditRows(
   services: readonly ServiceLite[],
   bulkBySlug: Map<string, MountBulkRow>,
-  mountBySlug: Map<string, MountState>,
+  mountBySlug: ReadonlyMap<string, MountState> | null,
   linkedFeatureJobBySlug: Map<string, AuditRowFeatureJob>,
   readableSlugs: ReadonlySet<string>,
 ): AuditRow[] {
@@ -128,7 +158,7 @@ export function buildAuditRows(
     rows.push({
       service: s,
       bulk,
-      mount: mountBySlug.get(s.slug) ?? null,
+      mount: mountBySlug?.get(s.slug) ?? null,
       linkedFeatureJob: linkedFeatureJobBySlug.get(s.slug) ?? null,
     });
   }

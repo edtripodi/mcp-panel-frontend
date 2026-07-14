@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity, ListTree, PieChart,
 } from "lucide-react";
@@ -8,7 +8,7 @@ import { mcp } from "../../../api/managementClient";
 import {
   normalizeMountWorktrees,
   type FeatureJob, type FeatureJobsListResponse, type LocalDev,
-  type MountBulkRow, type MountsBulkResponse, type MountState,
+  type MountBulkRow, type MountsBulkResponse,
   type PlanScopeSummaryResponse, type PlanScopeSummaryRow,
   type ServiceLite,
 } from "../../../api/types";
@@ -70,7 +70,6 @@ const VIEW_MODE_SECTION = "sandbox-audit";
 const VIEW_MODE_DEFAULT = "cards" as const;
 
 const STALE_MS = 5 * 60 * 1000;
-const MOUNT_STATE_STALE_MS = 15_000;
 
 const LIVE_FEATURE_JOB_STATUSES = new Set([
   "queued", "running", "awaiting_answers", "verifying", "ready_review",
@@ -216,11 +215,15 @@ export function SandboxAuditView() {
     [readableServices],
   );
 
+  // Bulk enriquecido (FR MCP #1892): además del lease magro, viene con
+  // `applied_git` + `canonical_head_sha` cuando pasamos `?enrich=git`. Con
+  // eso el listado se pinta sin fan-outear un `GET /mount` por sandbox —
+  // el detalle del drawer sigue haciendo el fetch single on-demand.
   const mountsQuery = useQuery({
-    queryKey: ["getMountsBulk", slugsCsv, 0],
+    queryKey: ["getMountsBulk", slugsCsv, "enrich:git"],
     enabled: readableServices.length > 0,
     queryFn: async () => {
-      const params: Record<string, string> = {};
+      const params: Record<string, string> = { enrich: "git" };
       if (slugsCsv) params.services = slugsCsv;
       return (
         await mcp.get<MountsBulkResponse>(
@@ -240,27 +243,6 @@ export function SandboxAuditView() {
     }
     return map;
   }, [mountsQuery.data]);
-
-  const mountStateQueries = useQueries({
-    queries: readableServices.map((s) => ({
-      queryKey: ["getMountState", s.slug],
-      queryFn: async () => (
-        await mcp.get<MountState>(`/api/management/services/${s.slug}/mount`)
-      ).data,
-      enabled: bulkBySlug.has(s.slug),
-      staleTime: MOUNT_STATE_STALE_MS,
-      refetchOnMount: false,
-    })),
-  });
-
-  const mountBySlug = useMemo(() => {
-    const map = new Map<string, MountState>();
-    readableServices.forEach((s, i) => {
-      const q = mountStateQueries[i];
-      if (q?.data) map.set(s.slug, q.data);
-    });
-    return map;
-  }, [mountStateQueries, readableServices]);
 
   const featureJobsQuery = useQuery({
     queryKey: [
@@ -317,15 +299,20 @@ export function SandboxAuditView() {
   // SSE: lo abre `SandboxPage` una vez para toda `workspace.services`;
   // acá solo leemos la cache patcheada.
 
+  // El `mount` single ya no se fan-outea a nivel listado (FR MCP #1892 dejó
+  // los campos que necesitábamos en el bulk `applied_git` + `held_by_kind`
+  // + `canonical_head_sha`). Cada row se hidrata con `bulk` únicamente;
+  // el drawer sigue haciendo su `getMountState` on-demand cuando el user
+  // selecciona un sandbox.
   const allRows: AuditRow[] = useMemo(
     () => buildAuditRows(
       readableServices,
       bulkBySlug,
-      mountBySlug,
+      null,
       linkedFeatureJobBySlug,
       readableSlugs,
     ),
-    [readableServices, bulkBySlug, mountBySlug, linkedFeatureJobBySlug, readableSlugs],
+    [readableServices, bulkBySlug, linkedFeatureJobBySlug, readableSlugs],
   );
 
   const resolveHolderName = useCallback((row: AuditRow): string | null => {
@@ -346,6 +333,8 @@ export function SandboxAuditView() {
 
   const handleRefresh = useCallback(() => {
     qc.invalidateQueries({ queryKey: ["getMountsBulk"] });
+    // Invalida el `getMountState` por si el user tiene el drawer abierto —
+    // el listado no lo consume, pero el detail panel sí (on-demand).
     qc.invalidateQueries({ queryKey: ["getMountState"] });
     qc.invalidateQueries({ queryKey: ["getListarFeatureJobsForSandbox"] });
     qc.invalidateQueries({ queryKey: ["getSandboxFrPendingSummary"] });

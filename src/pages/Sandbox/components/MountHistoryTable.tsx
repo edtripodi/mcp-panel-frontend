@@ -4,7 +4,7 @@ import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mcp } from "../../../api/managementClient";
@@ -30,10 +30,11 @@ import {
 
 const STALE_MS = 5 * 60 * 1000;
 
-// Infinite scroll client-side. El BE no tiene paginación real (bug #1635)
-// pero la lista puede ser larga, así que renderizamos progresivamente.
-const INITIAL_VISIBLE = 40;
-const LOAD_MORE_STEP = 20;
+// Paginación cursor keyset del BE (FR MCP #1869). `limit` por página; el
+// server nos devuelve `next_cursor` (id del último evento) cuando hay más.
+// `PRELOAD_ROWS`: buffer de rows antes del fondo para disparar el fetch de
+// la siguiente página vía IntersectionObserver.
+const PAGE_LIMIT = 50;
 const PRELOAD_ROWS = 20;
 
 const TABLE_CLASS_NAMES = {
@@ -64,13 +65,20 @@ export interface MountHistoryTableProps {
 export function MountHistoryTable(
   { serviceSlug, devsById }: MountHistoryTableProps,
 ) {
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ["getMountHistory", serviceSlug],
-    queryFn: async () => (
-      await mcp.get<MountHistoryResponse>(
-        `/api/management/services/${serviceSlug}/mount/history`,
-      )
-    ).data,
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => {
+      const params: Record<string, string | number> = { limit: PAGE_LIMIT };
+      if (pageParam != null) params.cursor = pageParam;
+      return (
+        await mcp.get<MountHistoryResponse>(
+          `/api/management/services/${serviceSlug}/mount/history`,
+          { params },
+        )
+      ).data;
+    },
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: STALE_MS,
     refetchOnMount: false,
   });
@@ -90,37 +98,35 @@ export function MountHistoryTable(
     setStoredVisibility(TABLE_ID, next);
   };
 
-  const events = query.data?.events ?? [];
+  const events = useMemo(() => {
+    const pages = query.data?.pages ?? [];
+    return pages.flatMap((p) => p.events);
+  }, [query.data]);
   const layout = useMemo(() => computeGraphLayout(events), [events]);
   const sliceMap = useMemo(() => computePerRowSlices(layout), [layout]);
 
-  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
+  // IntersectionObserver dispara `fetchNextPage` cuando el fondo se acerca.
+  // `PRELOAD_ROWS` filas de margen para pedir la próxima página antes de que
+  // el user llegue al borde.
   useEffect(() => {
-    setVisibleCount(INITIAL_VISIBLE);
-  }, [serviceSlug]);
-
-  useEffect(() => {
-    if (visibleCount >= events.length) return;
+    if (!query.hasNextPage || query.isFetchingNextPage) return;
     const el = sentinelRef.current;
     if (!el) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setVisibleCount((v) => Math.min(v + LOAD_MORE_STEP, events.length));
+          query.fetchNextPage();
         }
       },
       { rootMargin: `0px 0px ${PRELOAD_ROWS * ROW_HEIGHT}px 0px` },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [visibleCount, events.length]);
+  }, [query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage]);
 
-  const visibleEvents = useMemo(
-    () => events.slice(0, visibleCount),
-    [events, visibleCount],
-  );
+  const visibleEvents = events;
 
   // Hover en el chip de una lane → esa lane resalta en el grafo (dim al resto),
   // y además scrolleamos automáticamente hasta el primer row donde esa lane
@@ -199,7 +205,7 @@ export function MountHistoryTable(
     (c) => columnVisibility[c.key] !== false,
   );
   const graphColumnVisible = columnVisibility.graph !== false;
-  const hasMore = visibleCount < events.length;
+  const hasMore = query.hasNextPage ?? false;
 
   return (
     <div
@@ -223,8 +229,8 @@ export function MountHistoryTable(
         className="bg-content1 sticky top-0 z-50 -mx-6 px-6 py-2 border-b border-divider flex items-center gap-3"
       >
         <p className="text-xs text-default-500 flex-shrink-0">
-          Mostrando {visibleEvents.length} de {events.length} evento
-          {events.length === 1 ? "" : "s"}.
+          {visibleEvents.length} evento{visibleEvents.length === 1 ? "" : "s"}
+          {hasMore && " · cargando más al scrollear"}
         </p>
         {graphColumnVisible && layout.lanes.length > 0 && (
           <LaneLegendCarousel
@@ -273,7 +279,9 @@ export function MountHistoryTable(
           ref={sentinelRef}
           className="mt-2 py-2 text-center text-xs text-default-500"
         >
-          Cargando más eventos… ({visibleEvents.length}/{events.length})
+          {query.isFetchingNextPage
+            ? "Cargando más eventos…"
+            : `Scroll para cargar más (${visibleEvents.length} cargados)`}
         </div>
       )}
     </div>

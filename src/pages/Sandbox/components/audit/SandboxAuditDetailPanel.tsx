@@ -1,18 +1,23 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
+import { Skeleton } from "@heroui/skeleton";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ExternalLink, History, Info, Settings2, Workflow, X,
+  AlertTriangle, ExternalLink, History, Info, Settings2, Workflow, X,
 } from "lucide-react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { mcp } from "../../../../api/managementClient";
-import type { LocalDev, MountState } from "../../../../api/types";
+import type {
+  FeatureJob, FeatureJobWorker, LocalDev, MountState,
+} from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { MountQueueList } from "../MountQueueList";
 import { MountRecentCommitsList } from "../MountRecentCommitsList";
 import { MountStatusCard } from "../MountStatusCard";
-import type { AuditRow } from "../../utils/auditRows";
+import type { AuditRow, AuditRowFeatureJob } from "../../utils/auditRows";
 
 const MOUNT_STATE_STALE_MS = 15_000;
 
@@ -150,10 +155,14 @@ export function SandboxAuditDetailPanel({
 
             <MountRecentCommitsList serviceSlug={slug} mount={mount} />
 
-            {/* Stubs Fase D: infra que hoy no viene del BE. Se renderizan
-                como bloque "—" para dejar el shape listo y que el user vea
-                el placeholder mientras esperamos los FRs BE. */}
-            <PendingInfraBlock />
+            {row.linkedFeatureJob && (
+              <WorkerStatusBlock
+                job={row.linkedFeatureJob}
+              />
+            )}
+
+            {/* Stub de "Presencia SSH" — FR MCP #1867 aún abierto. */}
+            <PendingSshBlock />
           </>
         ) : (
           <p className="text-sm text-default-500">
@@ -239,52 +248,177 @@ function LinkedPipelineBlock({
   );
 }
 
-/** Slots visibles del payload que hoy no expone el BE (Fase D pendiente).
- *  Se renderizan explícitos con "—" y un cross-link al FR que rastrea el
- *  trabajo BE. Cuando lleguen los payloads, se llenan sin cambiar el layout. */
-function PendingInfraBlock() {
+/** Statuses del `feature_job` durante los cuales el `worker` está corriendo
+ *  y el BE persiste el bloque `worker` en `GET /feature_jobs/{id}`
+ *  (FR MCP #1868). Fuera de estos, `worker` es null. */
+const WORKER_ACTIVE_STATUSES = new Set<string>([
+  "implementing", "pushing", "mounting", "validating",
+  "global_review", "merging",
+  // Compat: nombres viejos que aún pueden emitirse. Se mantienen para no
+  // dejar de pollear si el BE agrega/renombra alguno.
+  "running", "verifying",
+]);
+
+/** Umbral de "el worker está trabado" — si `elapsed_sec` supera el heartbeat
+ *  cap (~30s persistencia + margen), sospechamos que se colgó. */
+const STALE_HEARTBEAT_SEC = 90;
+
+const WORKER_POLL_MS = 5_000;
+
+/** Renderer del bloque "Worker autofix" del `SandboxAuditDetailPanel`.
+ *  Consume `GET /feature_jobs/{id}` con polling cada 5s cuando el job está
+ *  en fase activa; muestra host / PID / elapsed / worktree_path / current_step
+ *  y el tail del log (últimas líneas del stream del agente). Chip warning
+ *  "Trabado?" cuando el heartbeat quedó muy atrás (FR MCP #1868). */
+function WorkerStatusBlock({ job }: { job: AuditRowFeatureJob }) {
+  const jobIsActive = WORKER_ACTIVE_STATUSES.has(job.status);
+
+  const query = useQuery({
+    queryKey: ["getFeatureJob", job.id],
+    queryFn: async () => (
+      await mcp.get<FeatureJob>(`/api/management/feature_jobs/${job.id}`)
+    ).data,
+    // Polling solo mientras el worker está activo — evita traffic contra un
+    // job ya finalizado. Comparte la queryKey con el `FeatureJobDetail` del
+    // pipeline (cache reusable en ambos sentidos).
+    refetchInterval: jobIsActive ? WORKER_POLL_MS : false,
+    staleTime: WORKER_POLL_MS,
+  });
+
+  const worker = query.data?.worker ?? null;
+  const isStale = useMemo(() => (
+    worker != null && worker.elapsed_sec > STALE_HEARTBEAT_SEC
+    && worker.heartbeat_at != null
+    && Date.now() - Date.parse(worker.heartbeat_at) > STALE_HEARTBEAT_SEC * 1000
+  ), [worker]);
+
+  return (
+    <section className="border border-default-200 rounded-lg p-4 bg-content1 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs uppercase text-default-500 font-semibold tracking-wide inline-flex items-center gap-1.5">
+          <Workflow size={14} /> Worker autofix
+        </h3>
+        {isStale && (
+          <AppTooltip
+            variant="action"
+            title={`Sin heartbeat hace ${Math.round((Date.now() - Date.parse(worker!.heartbeat_at!)) / 1000)}s — el worker puede estar trabado`}
+          >
+            <Chip
+              size="sm"
+              variant="flat"
+              color="warning"
+              startContent={<AlertTriangle size={12} />}
+            >
+              Trabado?
+            </Chip>
+          </AppTooltip>
+        )}
+      </div>
+
+      {!jobIsActive ? (
+        <p className="text-xs text-default-500 italic">
+          Sin worker activo — job en <code>{job.status}</code>.
+        </p>
+      ) : query.isLoading && !query.data ? (
+        <Skeleton className="rounded-md">
+          <div className="h-16" />
+        </Skeleton>
+      ) : query.error ? (
+        <ApiErrorMessage error={query.error} />
+      ) : worker == null ? (
+        <p className="text-xs text-default-500 italic">
+          Job activo, pero el BE aún no entregó el heartbeat del worker.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-default-700">
+            <div>
+              <span className="uppercase text-[10px] tracking-wide text-default-400">
+                Host · PID
+              </span>
+              <p className="font-mono">
+                {worker.host} · <span className="tabular-nums">{worker.pid}</span>
+              </p>
+            </div>
+            <div>
+              <span className="uppercase text-[10px] tracking-wide text-default-400">
+                Elapsed
+              </span>
+              <p className="tabular-nums">
+                {formatElapsed(worker.elapsed_sec)}
+              </p>
+            </div>
+            {worker.current_step && (
+              <div className="col-span-2">
+                <span className="uppercase text-[10px] tracking-wide text-default-400">
+                  Fase actual
+                </span>
+                <p>
+                  <Chip size="sm" variant="flat" color="primary">
+                    {worker.current_step}
+                  </Chip>
+                </p>
+              </div>
+            )}
+            <div className="col-span-2">
+              <span className="uppercase text-[10px] tracking-wide text-default-400">
+                Worktree
+              </span>
+              <p className="font-mono text-[11px] break-all">
+                {worker.worktree_path}
+              </p>
+            </div>
+          </div>
+
+          {worker.log_tail && worker.log_tail.length > 0 && (
+            <div>
+              <span className="uppercase text-[10px] tracking-wide text-default-400">
+                Log tail
+              </span>
+              <pre className="mt-1 max-h-40 overflow-y-auto text-[11px] font-mono bg-default-100 text-default-700 rounded p-2 whitespace-pre-wrap break-all">
+                {worker.log_tail.join("\n")}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Formatea segundos como `Nh Nm Ns` o `Nm Ns` o `Ns`. */
+function formatElapsed(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+/** Slot "Presencia SSH" — FR MCP #1867 aún abierto. Renderizado como
+ *  placeholder con cross-link al FR. Cuando cierre, se llena sin cambiar el
+ *  layout. */
+function PendingSshBlock() {
   return (
     <section className="border border-dashed border-default-300 rounded-lg p-4 bg-default-50 space-y-2">
       <div className="flex items-center gap-2">
         <Info size={14} className="text-default-400" />
         <h3 className="text-xs uppercase text-default-500 font-semibold tracking-wide">
-          Infra en vivo (BE pendiente)
+          Presencia SSH (BE pendiente)
         </h3>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-default-500">
-        <div>
-          <span className="uppercase text-[10px] tracking-wide text-default-400">
-            Presencia SSH
-          </span>
-          <p>—</p>
-          <p className="text-[10px] text-default-400 italic">
-            Espera{" "}
-            <Link
-              to="/feature-requests?id=1867"
-              className="text-primary hover:underline"
-            >
-              FR #1867
-            </Link>{" "}
-            (service:mcp).
-          </p>
-        </div>
-        <div>
-          <span className="uppercase text-[10px] tracking-wide text-default-400">
-            Worker autofix (PID · host · log tail)
-          </span>
-          <p>—</p>
-          <p className="text-[10px] text-default-400 italic">
-            Espera{" "}
-            <Link
-              to="/feature-requests?id=1868"
-              className="text-primary hover:underline"
-            >
-              FR #1868
-            </Link>{" "}
-            (service:mcp).
-          </p>
-        </div>
-      </div>
+      <p className="text-xs text-default-500">—</p>
+      <p className="text-[10px] text-default-400 italic">
+        Espera{" "}
+        <Link
+          to="/feature-requests?id=1867"
+          className="text-primary hover:underline"
+        >
+          FR #1867
+        </Link>{" "}
+        (service:mcp).
+      </p>
     </section>
   );
 }
