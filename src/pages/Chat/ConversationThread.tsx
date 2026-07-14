@@ -1,6 +1,6 @@
 import { Skeleton } from "@heroui/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   getHistorialChat,
   getListarConversaciones,
@@ -17,12 +17,19 @@ import { ThreadInput } from "./ThreadInput";
 import type { Conversation } from "./types";
 
 export interface ConversationThreadProps {
-  /** Conversación a renderizar. `null` muestra placeholder de selección. */
+  /** Conversación a renderizar. Semántica:
+   *  - `number`: conv existente (activa o archivada).
+   *  - `null` + `isDraft=false`: placeholder "seleccioná una".
+   *  - `null` + `isDraft=true`: **draft mode** — thread vacío con input listo;
+   *    la conv se crea server-side al primer send.
+   *  El caso `null` sin draft mantiene el comportamiento previo. */
   cid: number | null;
+  /** Si true, `cid` viene null y renderea thread + input listos para escribir
+   *  (draft mode). El caller sale del draft al recibir `onConversationCreated`. */
+  isDraft?: boolean;
   /** Callback opcional para notificar al parent que se creó una nueva
-   *  conversación desde el CTA `limit_reached` — el parent debe cambiar el
-   *  cid activo al nuevo. Sin este callback, la lista se refresca pero el
-   *  cid queda apuntando a la conv vieja (obfuscada). */
+   *  conversación. Dos casos: (a) CTA `limit_reached`; (b) primer send en
+   *  draft mode. El parent debe cambiar el cid activo al nuevo. */
   onConversationCreated?: (newCid: number) => void;
 }
 
@@ -34,18 +41,20 @@ const PAGE_SIZE = 100;
  *  sesión por dev — página y drawer comparten la misma conexión. */
 export function ConversationThread({
   cid,
+  isDraft = false,
   onConversationCreated,
 }: ConversationThreadProps) {
   const qc = useQueryClient();
   const wsState = useSyncExternalStore(chatWs.subscribe, chatWs.getState);
 
-  // El thread abre la conexión cuando lo montan con un cid activo. No
+  // El thread abre la conexión cuando lo montan con un cid activo o cuando
+  // entra en draft mode (el input necesita WS ready para poder mandar). No
   // desconectamos al unmount: el server sostiene la sesión y sobrevive el
   // cambio de ruta / cierre del drawer (contrato: una sesión por dev_id).
   useEffect(() => {
-    if (cid == null) return;
+    if (cid == null && !isDraft) return;
     chatWs.connect(getAccessToken);
-  }, [cid]);
+  }, [cid, isDraft]);
 
   const handleReconnect = () => {
     chatWs.connect(getAccessToken);
@@ -54,17 +63,38 @@ export function ConversationThread({
   // CTA `Nueva conversación` del ThreadInput cuando el status es
   // limit_reached. Reusa el mismo endpoint que ConversationsList: el
   // backend obfusca la conv actual y devuelve la nueva. Después del OK,
-  // forzamos re-handshake del WS para que el próximo `ready` traiga el
-  // conversation_id nuevo (imprescindible cuando veníamos de limit_reached).
+  // forzamos re-handshake del WS (`reopen` — no `connect`, que es idempotente)
+  // para que el próximo `ready` traiga el conversation_id nuevo.
   const newConvMutation = useMutation({
     mutationFn: postNuevaConversacion,
     onSuccess: (created) => {
       qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
       qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
-      chatWs.connect(getAccessToken);
+      chatWs.reopen(getAccessToken).catch(() => {
+        /* el chip mostrará el estado */
+      });
       onConversationCreated?.(created.id);
     },
   });
+
+  // Handler del PRIMER envío en draft mode. Crea la conv (obfusca la activa
+  // previa server-side), reopenea el WS y espera `ready` para que el próximo
+  // sendUser vaya a la conv nueva. Devuelve el nuevo cid o null si falla.
+  const firstSendCreateMutation = useMutation({
+    mutationFn: postNuevaConversacion,
+  });
+  const handleFirstSend = useCallback(async (): Promise<number | null> => {
+    try {
+      const created = await firstSendCreateMutation.mutateAsync();
+      qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
+      qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
+      await chatWs.reopen(getAccessToken);
+      onConversationCreated?.(created.id);
+      return created.id;
+    } catch {
+      return null;
+    }
+  }, [firstSendCreateMutation, qc, onConversationCreated]);
 
   const historyQuery = useQuery({
     queryKey: ["getHistorialChat", cid, PAGE_SIZE],
@@ -120,7 +150,7 @@ export function ConversationThread({
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [cid, items.length, isStreamingThisConv, wsState.turn.assistantChunks.length]);
 
-  if (cid == null) {
+  if (cid == null && !isDraft) {
     return (
       <div className="flex flex-col h-full">
         <ThreadHeader cid={null} tokensTotal={null} />
@@ -142,13 +172,19 @@ export function ConversationThread({
         ref={scrollRef}
         className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3"
       >
-        {historyQuery.isLoading && <ThreadSkeleton />}
+        {cid == null && isDraft && (
+          <p className="text-sm text-default-500 text-center py-8">
+            Nueva conversación — escribí tu mensaje para arrancar.
+          </p>
+        )}
 
-        {historyQuery.isError && (
+        {cid != null && historyQuery.isLoading && <ThreadSkeleton />}
+
+        {cid != null && historyQuery.isError && (
           <ApiErrorMessage error={historyQuery.error} />
         )}
 
-        {historyQuery.isSuccess && !hasItems && (
+        {cid != null && historyQuery.isSuccess && !hasItems && (
           <p className="text-sm text-default-500 text-center py-8">
             Esta conversación está vacía.
           </p>
@@ -161,9 +197,17 @@ export function ConversationThread({
         {isStreamingThisConv && <StreamingBubble turn={wsState.turn} />}
       </div>
 
+      {firstSendCreateMutation.isError && (
+        <div className="px-3">
+          <ApiErrorMessage error={firstSendCreateMutation.error} />
+        </div>
+      )}
+
       <ThreadInput
         wsState={wsState}
         cid={cid}
+        conversationStatus={conversation?.status ?? null}
+        onFirstSend={isDraft ? handleFirstSend : undefined}
         onCreateNewConversation={() => newConvMutation.mutate()}
         isCreatingNew={newConvMutation.isPending}
       />

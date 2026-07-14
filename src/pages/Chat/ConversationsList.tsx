@@ -1,13 +1,10 @@
-import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Skeleton } from "@heroui/skeleton";
 import { Switch } from "@heroui/switch";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@heroui/button";
+import { useQuery } from "@tanstack/react-query";
 import { MessageSquarePlus } from "lucide-react";
-import {
-  getListarConversaciones,
-  postNuevaConversacion,
-} from "../../api/chatClient";
+import { getListarConversaciones } from "../../api/chatClient";
 import { ApiErrorMessage } from "../../components/ApiErrorMessage";
 import { formatDateTime } from "../Plans/utils/formatDateTime";
 import type { Conversation } from "./types";
@@ -15,8 +12,13 @@ import type { Conversation } from "./types";
 export interface ConversationsListProps {
   /** Conversación seleccionada actualmente (cid del URL o del Drawer). */
   activeCid: number | null;
-  /** Llamado al elegir una conversación o tras crear una nueva. */
+  /** Llamado al elegir una conversación existente. */
   onSelect: (cid: number) => void;
+  /** Llamado al tocar "Nueva conversación". Entra en **draft mode** — NO
+   *  crea la conv server-side todavía; eso lo hace el `ThreadInput` al primer
+   *  send. Evita orphan empty convs (que además obfuscarían la activa previa
+   *  sin motivo, ver `POST /chat/conversations/new`). */
+  onStartNew: () => void;
   /** Si true, incluye conversaciones obfuscated (histórico). */
   includeObfuscated: boolean;
   onChangeIncludeObfuscated: (next: boolean) => void;
@@ -28,23 +30,14 @@ export interface ConversationsListProps {
 export function ConversationsList({
   activeCid,
   onSelect,
+  onStartNew,
   includeObfuscated,
   onChangeIncludeObfuscated,
 }: ConversationsListProps) {
-  const qc = useQueryClient();
   const listQuery = useQuery({
     queryKey: ["getListarConversaciones", { includeObfuscated }],
     queryFn: () =>
       getListarConversaciones({ include_obfuscated: includeObfuscated }),
-  });
-
-  const newMutation = useMutation({
-    mutationFn: postNuevaConversacion,
-    onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
-      qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
-      onSelect(created.id);
-    },
   });
 
   const items: Conversation[] = listQuery.data?.items ?? [];
@@ -57,9 +50,7 @@ export function ConversationsList({
           color="primary"
           variant="flat"
           startContent={<MessageSquarePlus size={16} />}
-          onPress={() => newMutation.mutate()}
-          isLoading={newMutation.isPending}
-          isDisabled={newMutation.isPending}
+          onPress={onStartNew}
         >
           Nueva conversación
         </Button>
@@ -73,10 +64,6 @@ export function ConversationsList({
           />
         </div>
       </div>
-
-      {newMutation.isError && (
-        <ApiErrorMessage error={newMutation.error} />
-      )}
 
       <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5 pr-1">
         {listQuery.isLoading && <ConversationsSkeleton />}
