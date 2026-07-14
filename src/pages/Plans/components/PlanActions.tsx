@@ -2,8 +2,9 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Bug, Calendar, CheckCircle2, Copy, Edit, Flag, History, Link2, Play,
-  RotateCcw, RotateCw, Shuffle, Unlink, UserCog, UserPlus, Users, XCircle,
+  AlertOctagon, Bot, Bug, Calendar, CheckCircle2, ClipboardCheck, Copy,
+  Edit, Flag, History, Link2, MessageCircle, Play, RotateCcw, RotateCw,
+  Shuffle, Unlink, UserCog, UserPlus, Users, XCircle,
 } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import type { PlanFull } from "../../../api/types";
@@ -32,7 +33,11 @@ export type PlanActionKind =
   | "mark_duplicate"
   | "reopen_bug"
   | "derivate_bug"
-  | "bug_history";
+  | "bug_history"
+  | "claim_for_autofix"
+  | "mark_ready_review"
+  | "mark_need_human"
+  | "mark_answered";
 
 export interface PlanActionsProps {
   plan: PlanFull;
@@ -127,6 +132,15 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
       plan.status === "cancelled" ||
       plan.status === "answered");
   const canBugHistory = isBug;
+
+  // Fase 4 — overrides manuales del auto-fixer bot. Todos staff-only
+  // (el server valida). claim_for_autofix solo tiene sentido si el bug
+  // está libre (sin dueño); los otros 3 aplican sobre bugs no terminales.
+  const canClaimForAutofix =
+    isBug && !isTerminalStatus && plan.assigned_dev_id == null;
+  const canMarkReadyReview = isBug && !isTerminalStatus;
+  const canMarkNeedHuman = isBug && !isTerminalStatus;
+  const canMarkAnswered = isBug && !isTerminalStatus;
 
   const unlinkSprint = useMutation({
     mutationFn: async () =>
@@ -254,6 +268,22 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
             onPress={() => onOpenAction("requeue_autofix")}
           >
             Reencolar auto-fix
+          </Button>
+        </AppTooltip>
+      )}
+      {canClaimForAutofix && (
+        <AppTooltip
+          variant="action"
+          title="Override manual: enviar el bug al bot auto-fixer (ticket_op claim_for_autofix). Staff-only."
+        >
+          <Button
+            size="sm"
+            variant="bordered"
+            color="default"
+            startContent={<Bot size={14} />}
+            onPress={() => onOpenAction("claim_for_autofix")}
+          >
+            Enviar al bot
           </Button>
         </AppTooltip>
       )}
@@ -398,6 +428,54 @@ export function PlanActions({ plan, onOpenAction }: PlanActionsProps) {
             onPress={() => onOpenAction("cancel")}
           >
             Cancelar
+          </Button>
+        </AppTooltip>
+      )}
+      {canMarkReadyReview && (
+        <AppTooltip
+          variant="action"
+          title="Override manual del bot: marcar listo para review humano (ticket_op mark_ready_review). Staff-only."
+        >
+          <Button
+            size="sm"
+            variant="light"
+            color="success"
+            startContent={<ClipboardCheck size={14} />}
+            onPress={() => onOpenAction("mark_ready_review")}
+          >
+            Listo para review
+          </Button>
+        </AppTooltip>
+      )}
+      {canMarkNeedHuman && (
+        <AppTooltip
+          variant="action"
+          title="Override manual del bot: escalar a humano (ticket_op mark_need_human). Staff-only."
+        >
+          <Button
+            size="sm"
+            variant="light"
+            color="warning"
+            startContent={<AlertOctagon size={14} />}
+            onPress={() => onOpenAction("mark_need_human")}
+          >
+            Escalar a humano
+          </Button>
+        </AppTooltip>
+      )}
+      {canMarkAnswered && (
+        <AppTooltip
+          variant="action"
+          title="Override manual del bot: cerrar sin fix con respuesta al reporter (ticket_op mark_answered). Staff-only."
+        >
+          <Button
+            size="sm"
+            variant="light"
+            color="default"
+            startContent={<MessageCircle size={14} />}
+            onPress={() => onOpenAction("mark_answered")}
+          >
+            Responder sin fix
           </Button>
         </AppTooltip>
       )}

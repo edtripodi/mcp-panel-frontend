@@ -5,13 +5,17 @@ import { PlanActions } from "./PlanActions";
 import { PlanAssignForm } from "./PlanAssignForm";
 import { FeatureRequestCreateForm } from "./FeatureRequestCreateForm";
 import { PlanBugHistoryForm } from "./PlanBugHistoryForm";
+import { PlanClaimForAutofixForm } from "./PlanClaimForAutofixForm";
 import { PlanClaimOtherForm } from "./PlanClaimOtherForm";
 import { PlanCloseForm } from "./PlanCloseForm";
 import { PlanCreateForm } from "./PlanCreateForm";
 import { PlanDerivateBugForm } from "./PlanDerivateBugForm";
 import { PlanDetail } from "./PlanDetail";
 import { PlanLinkSprintForm } from "./PlanLinkSprintForm";
+import { PlanMarkAnsweredForm } from "./PlanMarkAnsweredForm";
 import { PlanMarkDuplicateForm } from "./PlanMarkDuplicateForm";
+import { PlanMarkNeedHumanForm } from "./PlanMarkNeedHumanForm";
+import { PlanMarkReadyReviewForm } from "./PlanMarkReadyReviewForm";
 import { PlanReclassifyForm } from "./PlanReclassifyForm";
 import { PlanReopenBugForm } from "./PlanReopenBugForm";
 import { PlanReportBugForm } from "./PlanReportBugForm";
@@ -48,6 +52,9 @@ function getSize(view: PlansModalView): "lg" | "2xl" | "3xl" {
     case "mark_duplicate": return "2xl";
     case "derivate_bug": return "2xl";
     case "reopen_bug": return "2xl";
+    case "mark_ready_review": return "2xl";
+    case "mark_need_human": return "2xl";
+    case "mark_answered": return "2xl";
     default: return "lg";
   }
 }
@@ -215,6 +222,30 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
         )}
         {view?.kind === "bug_history" && (
           <PlanBugHistoryForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "claim_for_autofix" && (
+          <PlanClaimForAutofixForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "mark_ready_review" && (
+          <PlanMarkReadyReviewForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "mark_need_human" && (
+          <PlanMarkNeedHumanForm
+            plan={view.plan}
+            onClose={closeToDetail(view.plan.id)}
+          />
+        )}
+        {view?.kind === "mark_answered" && (
+          <PlanMarkAnsweredForm
             plan={view.plan}
             onClose={closeToDetail(view.plan.id)}
           />

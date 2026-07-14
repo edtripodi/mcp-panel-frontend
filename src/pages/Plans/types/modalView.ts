@@ -29,4 +29,9 @@ export type PlansModalView =
   | { kind: "reopen_bug"; plan: PlanFull }
   | { kind: "derivate_bug"; plan: PlanFull }
   | { kind: "bug_history"; plan: PlanFull }
+  // Fase 4 — overrides manuales del pipeline del auto-fixer bot (staff-only).
+  | { kind: "claim_for_autofix"; plan: PlanFull }
+  | { kind: "mark_ready_review"; plan: PlanFull }
+  | { kind: "mark_need_human"; plan: PlanFull }
+  | { kind: "mark_answered"; plan: PlanFull }
   | null;
