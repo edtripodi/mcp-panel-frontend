@@ -41,6 +41,11 @@ export interface JobPlanSummaryProps {
   /** Fallback si el fetch todavía no llegó — típicamente `job.plan_title` de
    *  la card lite (evita el skeleton en la primera pintura). */
   planTitleFallback?: string | null;
+  /** Plan ya cargado por el caller — típicamente el `plan` embebido en el
+   *  detalle del triage (FR MCP #1896). Cuando viene, se skippea el fetch
+   *  interno (evita el 2º round-trip). El caller sigue teniendo la opción
+   *  de no pasarlo → fetch on-demand con `useQuery` (compat backward). */
+  plan?: PlanFull | null;
   /** Cuando se provee, el chip del plan pasa a ser botón: abre el modal del
    *  plan (detail) en el contenedor. Sin el prop el chip queda estático
    *  (compatibilidad con callers que no ofrecen esa acción). */
@@ -53,15 +58,20 @@ export interface JobPlanSummaryProps {
  *  Se monta al principio del main del JobDetail para que el usuario sepa QUÉ
  *  se está solucionando sin drillear al PlanDetail. */
 export function JobPlanSummary({
-  planId, planTitleFallback, onOpenPlan,
+  planId, planTitleFallback, plan: planFromProp, onOpenPlan,
 }: JobPlanSummaryProps) {
-  const { data: plan, isLoading } = useQuery({
+  const { data: fetchedPlan, isLoading } = useQuery({
     queryKey: ["getPlan", planId],
     queryFn: async () => (
       await mcp.get<PlanFull>(`/api/management/plans/${planId}`)
     ).data,
     staleTime: 60_000,
+    // Cuando el caller ya nos pasó el plan (embed FR #1896), no disparamos
+    // el segundo round-trip. El cache queda intacto para otros consumidores
+    // que sí necesiten forzarlo (ej. el PlanDetail modal — misma queryKey).
+    enabled: planFromProp == null,
   });
+  const plan = planFromProp ?? fetchedPlan;
 
   const title = plan?.title ?? planTitleFallback ?? null;
   const snippet = extractSnippet(plan?.body_md);

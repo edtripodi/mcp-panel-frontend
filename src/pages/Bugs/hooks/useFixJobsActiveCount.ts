@@ -1,46 +1,45 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { mcp } from "../../../api/managementClient";
-import type { FixJobsListResponse } from "../../../api/types";
+import type { FixJobsSummaryResponse } from "../../../api/types";
 
 const STALE_MS = 60_000;
-const LIMIT = 200;
 
-/** Statuses del `FixJob` que se consideran "terminales" (no-pendientes). */
+/** Statuses del `FixJob` que se consideran "terminales" (no-pendientes).
+ *  `failed` NO cuenta como terminal — es un candidato a reintento. */
 const TERMINAL_STATUSES = new Set<string>([
-  "pushed", "abandoned",
+  "pushed", "abandoned", "merged",
 ]);
 
 /** Count de fix_jobs "activos" (no terminales). Sirve para el badge de la
- *  tab "Auto-fix" en /bugs. Same limitation que `useJobBucketCounts`: si
- *  hay >200 items, undercount — FR #1876 cubre el follow-up server-side.
+ *  tab "Auto-fix" en /bugs.
  *
- *  Definición de terminal: `pushed` (PR ya abierto) + `abandoned` (dev lo
- *  descartó). `failed` NO cuenta como terminal — es un candidato a
- *  reintento. `queued`/`running`/`verifying` son claramente activos. */
+ *  Consume `GET /api/management/fix_jobs/summary` (FR MCP #1876) — GROUP BY
+ *  server-side, count exacto. Reemplaza el fan-out client-side previo con
+ *  `?limit=200` (que caía en undercount con >200 items). */
 export function useFixJobsActiveCount(): {
   count: number;
   isLoading: boolean;
-  approx: boolean;
 } {
   const query = useQuery({
-    queryKey: ["useFixJobsActiveCount", LIMIT],
+    queryKey: ["useFixJobsActiveCount"],
     queryFn: async () => (
-      await mcp.get<FixJobsListResponse>(
-        "/api/management/fix_jobs",
-        { params: { limit: LIMIT } },
+      await mcp.get<FixJobsSummaryResponse>(
+        "/api/management/fix_jobs/summary",
       )
     ).data,
     staleTime: STALE_MS,
   });
 
   return useMemo(() => {
-    const jobs = query.data?.fix_jobs ?? [];
-    const active = jobs.filter((j) => !TERMINAL_STATUSES.has(j.status));
+    const byStatus = query.data?.by_status ?? {};
+    const active = Object.entries(byStatus).reduce(
+      (acc, [status, count]) => acc + (TERMINAL_STATUSES.has(status) ? 0 : count),
+      0,
+    );
     return {
-      count: active.length,
+      count: active,
       isLoading: query.isLoading,
-      approx: jobs.length >= LIMIT,
     };
   }, [query.data, query.isLoading]);
 }

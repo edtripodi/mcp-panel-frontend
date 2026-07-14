@@ -6,6 +6,7 @@ import { mcp } from "../../../api/managementClient";
 import type {
   DesignJobsListResponse,
   FeatureJobsListResponse,
+  PlanKind,
   TriageJobsListResponse,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
@@ -40,6 +41,11 @@ export interface PipelineJobsSidebarProps {
    *  se pasa acá para reflejar el breakdown del bucket seleccionado (ej.
    *  "Esperando respuesta: 19" → 5 triage / 8 diseño / 6 feature). */
   tabBadges?: Record<PipelineStage, number>;
+  /** Filtra las 3 listas server-side por `plan.kind` (FR MCP #1865). Se
+   *  hardcodea en `/bugs > Pipeline` (`"bug"`) y `/feature-requests >
+   *  Pipeline` (`"feature_request"`) para que las tabs dejen de mezclar
+   *  kinds. Undefined = sin filtro (comportamiento de `/sandbox?view=pipeline`). */
+  planKindFilter?: PlanKind;
 }
 
 /** Sidebar de /sandbox?view=pipeline: sub-tabs (Triage/Diseño/Feature/
@@ -51,7 +57,7 @@ export function PipelineJobsSidebar(
   {
     tab, onChangeTab, serviceSlug, status,
     selectedJobId, onSelectJob, bucket = "all",
-    showActivityTab = true, tabBadges,
+    showActivityTab = true, tabBadges, planKindFilter,
   }: PipelineJobsSidebarProps,
 ) {
   return (
@@ -71,6 +77,7 @@ export function PipelineJobsSidebar(
             selectedJobId={selectedJobId}
             onSelectJob={onSelectJob}
             bucket={bucket}
+            planKindFilter={planKindFilter}
           />
         )}
         {tab === "design" && (
@@ -80,6 +87,7 @@ export function PipelineJobsSidebar(
             selectedJobId={selectedJobId}
             onSelectJob={onSelectJob}
             bucket={bucket}
+            planKindFilter={planKindFilter}
           />
         )}
         {tab === "feature" && (
@@ -89,6 +97,7 @@ export function PipelineJobsSidebar(
             selectedJobId={selectedJobId}
             onSelectJob={onSelectJob}
             bucket={bucket}
+            planKindFilter={planKindFilter}
           />
         )}
         {tab === "activity" && (
@@ -201,6 +210,7 @@ interface ListProps {
   selectedJobId: number | null;
   onSelectJob: (job: PipelineJob) => void;
   bucket: JobBucket;
+  planKindFilter?: PlanKind;
 }
 
 function emptyMessage(bucket: JobBucket, stage: "triage" | "design" | "feature"): string {
@@ -211,16 +221,18 @@ function emptyMessage(bucket: JobBucket, stage: "triage" | "design" | "feature")
 }
 
 function TriageList({
-  serviceSlug, status, selectedJobId, onSelectJob, bucket,
+  serviceSlug, status, selectedJobId, onSelectJob, bucket, planKindFilter,
 }: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
-      "getListarTriageJobs", serviceSlug || "any", status || "any", LIMIT,
+      "getListarTriageJobs",
+      serviceSlug || "any", status || "any", planKindFilter ?? "any", LIMIT,
     ],
     queryFn: async () => {
       const params: Record<string, string | number> = { limit: LIMIT };
       if (serviceSlug) params.service_slug = serviceSlug;
       if (status) params.status = status;
+      if (planKindFilter) params.plan_kind = planKindFilter;
       return (
         await mcp.get<TriageJobsListResponse>(
           "/api/management/triage_jobs",
@@ -283,16 +295,18 @@ function TriageList({
 }
 
 function DesignList({
-  serviceSlug, status, selectedJobId, onSelectJob, bucket,
+  serviceSlug, status, selectedJobId, onSelectJob, bucket, planKindFilter,
 }: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
-      "getListarDesignJobs", serviceSlug || "any", status || "any", LIMIT,
+      "getListarDesignJobs",
+      serviceSlug || "any", status || "any", planKindFilter ?? "any", LIMIT,
     ],
     queryFn: async () => {
       const params: Record<string, string | number> = { limit: LIMIT };
       if (serviceSlug) params.service_slug = serviceSlug;
       if (status) params.status = status;
+      if (planKindFilter) params.plan_kind = planKindFilter;
       return (
         await mcp.get<DesignJobsListResponse>(
           "/api/management/design_jobs",
@@ -350,16 +364,18 @@ function DesignList({
 }
 
 function FeatureList({
-  serviceSlug, status, selectedJobId, onSelectJob, bucket,
+  serviceSlug, status, selectedJobId, onSelectJob, bucket, planKindFilter,
 }: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
-      "getListarFeatureJobs", serviceSlug || "any", status || "any", LIMIT,
+      "getListarFeatureJobs",
+      serviceSlug || "any", status || "any", planKindFilter ?? "any", LIMIT,
     ],
     queryFn: async () => {
       const params: Record<string, string | number> = { limit: LIMIT };
       if (serviceSlug) params.service_slug = serviceSlug;
       if (status) params.status = status;
+      if (planKindFilter) params.plan_kind = planKindFilter;
       return (
         await mcp.get<FeatureJobsListResponse>(
           "/api/management/feature_jobs",

@@ -7,11 +7,13 @@ import {
   DESIGN_JOB_STATUS_LABELS, FEATURE_JOB_STATUS_LABELS,
   TRIAGE_JOB_STATUS_LABELS,
 } from "../../../api/labels";
+import type { PlanKind } from "../../../api/types";
 import { PipelineActivityTab } from "../../Pipeline/components/PipelineActivityTab";
 import { PipelineModal } from "../../Pipeline/components/PipelineModal";
 import type { PipelineTab } from "../../Pipeline/components/PipelineTabsNav";
 import type { PipelineModalView } from "../../Pipeline/types/modalView";
 import { useJobBucketCounts } from "../../Pipeline/hooks/useJobBucketCounts";
+import { usePipelineSummary } from "../../Pipeline/hooks/usePipelineSummary";
 import {
   JOB_BUCKET_LABELS, JOB_BUCKET_ORDER, JOB_BUCKET_TOOLTIPS,
   type JobBucket,
@@ -81,6 +83,12 @@ export interface PipelineViewProps {
    *  design > triage) porque ahí vive el gate humano vigente. Sin match:
    *  banner inline "no encontrado". */
   focusPlanId?: number | null;
+  /** Restringe los 3 listados del pipeline (triage/design/feature) por el
+   *  `plan.kind` server-side (FR MCP #1865). Se hardcodea en `/bugs >
+   *  Pipeline` (`"bug"`) y `/feature-requests > Pipeline`
+   *  (`"feature_request"`) para que las tabs dejen de mezclar kinds.
+   *  Undefined = sin filtro (comportamiento de `/sandbox?view=pipeline`). */
+  planKindFilter?: PlanKind;
 }
 
 /** Master-detail del pipeline (Triage → Diseño → Feature + Actividad).
@@ -97,6 +105,7 @@ export function PipelineView({
   hideActivityTab = false,
   filtersSlot,
   focusPlanId = null,
+  planKindFilter,
 }: PipelineViewProps = {}) {
   const qc = useQueryClient();
   const [sp, setSp] = useSearchParams();
@@ -192,13 +201,19 @@ export function PipelineView({
   // opciones (Todas / En curso / Esperando respuesta / Necesita humano /
   // Terminadas). Estado local — no viaja a URL: es un filtro de vista.
   const [bucket, setBucket] = useState<JobBucket>("all");
+  // Counts para bucket bar + tabBadges: endpoint agregado server-side
+  // (FR MCP #1876). 1 request en vez del fan-out de 3 con `limit=200`.
   const {
     counts: bucketCounts,
     countsByStage: bucketCountsByStage,
+  } = usePipelineSummary(planKindFilter, dash.serviceSlug || undefined);
+
+  // Listas de jobs SOLO para el jump-to-job por `plan_id`. Sin focusPlanId
+  // no hace falta el fan-out; el hook queda idle.
+  const {
     jobsByStage,
     isLoading: bucketCountsLoading,
-    approx: bucketCountsApprox,
-  } = useJobBucketCounts();
+  } = useJobBucketCounts(planKindFilter, { enabled: focusPlanId != null });
 
   // Badges de los sub-tabs (Triage / Diseño / Feature) para el bucket
   // activo. Cuando bucket="all" muestran el total por etapa; cuando
@@ -314,7 +329,6 @@ export function PipelineView({
                   patchState({ selectedJobId: null });
                 }}
                 counts={bucketCounts}
-                approx={bucketCountsApprox}
               />
               {filtersSlot && (
                 <div className="ml-auto flex-shrink-0">{filtersSlot}</div>
@@ -343,6 +357,7 @@ export function PipelineView({
               bucket={bucket}
               showActivityTab={showActivityTab}
               tabBadges={tabBadges}
+              planKindFilter={planKindFilter}
             />
           </aside>
 
@@ -385,14 +400,13 @@ export function PipelineView({
 /** Segmented control de los 5 buckets con badge de count por bucket. Wrap
  *  en flex — se degrada a dos líneas en pantallas estrechas sin perder la
  *  selección visual. Counts cross-etapa (triage + design + feature) via
- *  `useJobBucketCounts` (FR #1876 = follow-up para count exacto server-side). */
+ *  `usePipelineSummary` — GROUP BY server-side (FR MCP #1876). */
 function BucketBar({
-  value, onChange, counts, approx,
+  value, onChange, counts,
 }: {
   value: JobBucket;
   onChange: (next: JobBucket) => void;
   counts: Record<JobBucket, number>;
-  approx: boolean;
 }) {
   return (
     <div
@@ -407,11 +421,7 @@ function BucketBar({
           <AppTooltip
             key={b}
             variant="action"
-            title={
-              approx
-                ? `${JOB_BUCKET_TOOLTIPS[b]} (count aprox. — FR #1876 pendiente)`
-                : JOB_BUCKET_TOOLTIPS[b]
-            }
+            title={JOB_BUCKET_TOOLTIPS[b]}
           >
             <button
               type="button"

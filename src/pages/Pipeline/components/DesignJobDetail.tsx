@@ -101,7 +101,11 @@ export function DesignJobDetail({
                 {designJobStatusLabel(job.status)}
               </Chip>
             )}
-            <PlanChip planId={lite.plan_id} onOpen={onOpenPlan} />
+            <PlanChip
+              planId={lite.plan_id}
+              onOpen={onOpenPlan}
+              planKindHint={lite.plan_kind}
+            />
           </div>
           {job && (
             <CopyButton

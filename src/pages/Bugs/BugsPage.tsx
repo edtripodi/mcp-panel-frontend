@@ -16,9 +16,8 @@ import { usePlansTabCounters } from "../Plans/hooks/usePlansTabCounters";
 import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
-import {
-  activePipelineCount, useJobBucketCounts,
-} from "../Pipeline/hooks/useJobBucketCounts";
+import { activePipelineCount } from "../Pipeline/hooks/useJobBucketCounts";
+import { usePipelineSummary } from "../Pipeline/hooks/usePipelineSummary";
 import { PipelineView } from "../Sandbox/views/PipelineView";
 import { BugsAutoFixTab } from "./components/BugsAutoFixTab";
 import { BugsListTab } from "./components/BugsListTab";
@@ -94,7 +93,7 @@ export function BugsPage() {
     EMPTY_FILTERS, BUG_KINDS, "bugs-tabs",
   );
   const { count: autofixCount } = useFixJobsActiveCount();
-  const { counts: bucketCounts } = useJobBucketCounts();
+  const { counts: bucketCounts } = usePipelineSummary("bug");
   const tabCounts = {
     list: listCounters.active,
     autofix: autofixCount,
@@ -149,6 +148,7 @@ export function BugsPage() {
                 useUrlState={false}
                 hideActivityTab
                 focusPlanId={filters.id ? Number(filters.id) : null}
+                planKindFilter="bug"
                 filtersSlot={
                   <PlansFilters
                     filters={filters}

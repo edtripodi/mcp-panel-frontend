@@ -23,9 +23,8 @@ import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
 import { PlansSummaryTable } from "../Plans/components/PlansSummaryTable";
-import {
-  activePipelineCount, useJobBucketCounts,
-} from "../Pipeline/hooks/useJobBucketCounts";
+import { activePipelineCount } from "../Pipeline/hooks/useJobBucketCounts";
+import { usePipelineSummary } from "../Pipeline/hooks/usePipelineSummary";
 import { PipelineView } from "../Sandbox/views/PipelineView";
 import {
   FeatureRequestsTabsNav, type FeatureRequestsTab,
@@ -166,7 +165,7 @@ export function FeatureRequestsPage() {
   const { counts: listCounters } = usePlansTabCounters(
     EMPTY_FILTERS, FEATURE_REQUEST_ONLY, "feature-requests-tabs",
   );
-  const { counts: bucketCounts } = useJobBucketCounts();
+  const { counts: bucketCounts } = usePipelineSummary("feature_request");
   const pageTabCounts = {
     list: listCounters.active,
     pipeline: activePipelineCount(bucketCounts),
@@ -276,6 +275,7 @@ export function FeatureRequestsPage() {
               useUrlState={false}
               hideActivityTab
               focusPlanId={filters.id ? Number(filters.id) : null}
+              planKindFilter="feature_request"
               filtersSlot={
                 <PlansFilters
                   filters={filters}

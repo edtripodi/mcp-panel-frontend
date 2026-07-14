@@ -4,6 +4,7 @@ import { mcp } from "../../../api/managementClient";
 import type {
   DesignJob, DesignJobsListResponse,
   FeatureJob, FeatureJobsListResponse,
+  PlanKind,
   TriageJob, TriageJobsListResponse,
 } from "../../../api/types";
 import {
@@ -54,39 +55,60 @@ function emptyBucketRecord(): Record<JobBucket, number> {
 /** Fetchea triage_jobs + design_jobs + feature_jobs (sin filtro de status ni
  *  service) y computa el count por `JobBucket` sumando las 3 etapas.
  *
- *  Client-side workaround del FR #1876. La queryKey NO comparte con la del
- *  sidebar (que usa `limit=50` + status filter opcional) — dos entradas de
- *  cache separadas, aceptable para MVP. */
-export function useJobBucketCounts(): JobBucketCounts {
+ *  **Uso actual (post FR #1876)**: los counts para la bucket bar y los
+ *  tabBadges viven en `usePipelineSummary` (endpoint agregado). Este hook
+ *  queda como fuente de `jobsByStage` — necesario para el jump-to-job por
+ *  `plan_id` del `PipelineView`. Pasar `enabled=false` cuando no se
+ *  necesitan las listas (evita el fan-out).
+ *
+ *  `planKindFilter` (opcional, FR MCP #1865) restringe las 3 queries a un
+ *  `plan.kind` server-side. */
+export function useJobBucketCounts(
+  planKindFilter?: PlanKind,
+  { enabled = true }: { enabled?: boolean } = {},
+): JobBucketCounts {
+  const kindKey = planKindFilter ?? "any";
   const triage = useQuery({
-    queryKey: ["useJobBucketCounts:triage", LIMIT],
-    queryFn: async () => (
-      await mcp.get<TriageJobsListResponse>(
-        "/api/management/triage_jobs",
-        { params: { limit: LIMIT } },
-      )
-    ).data,
+    queryKey: ["useJobBucketCounts:triage", kindKey, LIMIT],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { limit: LIMIT };
+      if (planKindFilter) params.plan_kind = planKindFilter;
+      return (
+        await mcp.get<TriageJobsListResponse>(
+          "/api/management/triage_jobs", { params },
+        )
+      ).data;
+    },
     staleTime: STALE_MS,
+    enabled,
   });
   const design = useQuery({
-    queryKey: ["useJobBucketCounts:design", LIMIT],
-    queryFn: async () => (
-      await mcp.get<DesignJobsListResponse>(
-        "/api/management/design_jobs",
-        { params: { limit: LIMIT } },
-      )
-    ).data,
+    queryKey: ["useJobBucketCounts:design", kindKey, LIMIT],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { limit: LIMIT };
+      if (planKindFilter) params.plan_kind = planKindFilter;
+      return (
+        await mcp.get<DesignJobsListResponse>(
+          "/api/management/design_jobs", { params },
+        )
+      ).data;
+    },
     staleTime: STALE_MS,
+    enabled,
   });
   const feature = useQuery({
-    queryKey: ["useJobBucketCounts:feature", LIMIT],
-    queryFn: async () => (
-      await mcp.get<FeatureJobsListResponse>(
-        "/api/management/feature_jobs",
-        { params: { limit: LIMIT } },
-      )
-    ).data,
+    queryKey: ["useJobBucketCounts:feature", kindKey, LIMIT],
+    queryFn: async () => {
+      const params: Record<string, string | number> = { limit: LIMIT };
+      if (planKindFilter) params.plan_kind = planKindFilter;
+      return (
+        await mcp.get<FeatureJobsListResponse>(
+          "/api/management/feature_jobs", { params },
+        )
+      ).data;
+    },
     staleTime: STALE_MS,
+    enabled,
   });
 
   return useMemo(() => {

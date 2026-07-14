@@ -1,8 +1,9 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Clock } from "lucide-react";
+import { useEffect } from "react";
 import { mcp } from "../../../api/managementClient";
 import {
   planStatusLabel,
@@ -61,6 +62,7 @@ export interface TriageJobDetailProps {
  *  que vive en la sección Plans). */
 export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailProps) {
   const jobId = lite.id;
+  const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ["getTriageJob", jobId],
     queryFn: async () => (
@@ -72,6 +74,16 @@ export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailPr
     ? { ...lite, ...data }
     : undefined;
   const featureRoute = job ? isFeatureRoute(job) : false;
+
+  // El endpoint devuelve `plan` embebido (FR MCP #1896). Al llegar,
+  // hidratamos el cache de `getPlan` para que cualquier consumer con la
+  // misma queryKey (JobPlanSummary + el modal PlanDetail) lea del cache
+  // directamente y no dispare un 2º round-trip.
+  useEffect(() => {
+    if (data?.plan?.id != null) {
+      qc.setQueryData(["getPlan", data.plan.id], data.plan);
+    }
+  }, [data?.plan, qc]);
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
@@ -95,7 +107,11 @@ export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailPr
                 {triageClassificationLabel(job.classification)}
               </Chip>
             )}
-            <PlanChip planId={lite.plan_id} onOpen={onOpenPlan} />
+            <PlanChip
+              planId={lite.plan_id}
+              onOpen={onOpenPlan}
+              planKindHint={job?.plan_kind ?? lite.plan_kind}
+            />
           </div>
           {job && (
             <CopyButton
@@ -156,6 +172,7 @@ export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailPr
             <JobPlanSummary
               planId={job.plan_id}
               planTitleFallback={job.plan_title}
+              plan={job.plan}
               onOpenPlan={onOpenPlan}
             />
             {featureRoute && <PipelineTraceability planId={job.plan_id} />}

@@ -44,7 +44,11 @@ export function FeatureJobHeader({
               Esperando {job.awaiting_kind}
             </Chip>
           )}
-          <PlanChip planId={planId} onOpen={onOpenPlan} />
+          <PlanChip
+            planId={planId}
+            onOpen={onOpenPlan}
+            planKindHint={job?.plan_kind}
+          />
         </div>
         {job && copyText && (
           <CopyButton

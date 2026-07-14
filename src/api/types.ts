@@ -696,6 +696,10 @@ export interface TriageJob {
   id: number;
   plan_id: number;
   plan_title?: string | null;
+  /** Kind del plan que originó el job. Aditivo (FR MCP #1865): permite
+   *  discriminar `bug` vs `feature_request` sin bajar al detalle. Backends
+   *  viejos no lo devuelven y el chip degrada a hidden. */
+  plan_kind?: PlanKind | null;
   /** Estado actual del plan de origen (`open`, `done`, `answered`, …). */
   plan_status?: PlanStatus | string | null;
   service_slug?: string | null;
@@ -711,6 +715,13 @@ export interface TriageJob {
   picked_at?: string | null;
   /** ISO-8601 UTC. Cuando terminó (`status→done|failed`). */
   finished_at?: string | null;
+  /** Plan completo embebido (FR MCP #1896). Solo poblado por
+   *  `GET /triage_jobs/{job_id}` (detalle) — el listado NO lo trae. Aditivo:
+   *  `plan_id` int se mantiene. NO incluye `events` (para eso
+   *  `/plans/{id}/events`); `children` puede venir vacío. Construido inline
+   *  por el BE — NO dispara el side-effect `viewed` ni re-gatea ACL sobre
+   *  el plan (la ACL ya se validó por el triage). */
+  plan?: PlanFull | null;
 }
 
 /** Envelope canónico offset-based (FR #1636, extendido al pipeline el
@@ -743,6 +754,8 @@ export interface DesignJob {
   status: DesignJobStatus;
   rounds: number;
   plan_title?: string | null;
+  /** Kind del plan que originó el job. Aditivo (FR MCP #1865). */
+  plan_kind?: PlanKind | null;
   has_questions: boolean;
   has_design: boolean;
   /** Preguntas abiertas del ping-pong (sólo detalle). */
@@ -895,6 +908,8 @@ export interface FeatureJob {
   rounds: number;
   has_questions: boolean;
   plan_title?: string | null;
+  /** Kind del plan que originó el job. Aditivo (FR MCP #1865). */
+  plan_kind?: PlanKind | null;
   /** Cantidad de vueltas de feedback humano recibidas. */
   feedback_count?: number;
   branch?: string | null;
@@ -926,6 +941,51 @@ export interface FeatureJobsListResponse {
   total?: number;
   total_pages?: number;
   has_more?: boolean;
+}
+
+/** Sub-shape de una etapa en `PipelineSummaryResponse`. `by_status` es un
+ *  mapa `status → count` (los status varían por etapa y son permisivos). */
+export interface PipelineStageSummary {
+  total: number;
+  by_status: Record<string, number>;
+}
+
+/** Respuesta de `GET /api/management/pipeline/summary?service_slug=&plan_kind=`
+ *  (FR MCP #1876). Counts agregados por status de las 3 etapas del pipeline
+ *  en 1 request. Alimenta la bucket bar y los tabBadges del `PipelineView`
+ *  sin fan-outear a las 3 listas completas con `?limit=200`. */
+export interface PipelineSummaryResponse {
+  triage: PipelineStageSummary;
+  design: PipelineStageSummary;
+  feature: PipelineStageSummary;
+}
+
+/** Respuesta de `GET /api/management/fix_jobs/summary?service_slug=` (FR
+ *  MCP #1876). Counts por status del auto-fixer de bugs para el badge de
+ *  `/bugs > Auto-fix`. */
+export interface FixJobsSummaryResponse {
+  total: number;
+  by_status: Record<string, number>;
+}
+
+/** Entry de `PlanKindSummaryResponse.results`. Un row por kind del catálogo
+ *  (`bug`/`feature_request`/`plan`/`task`/`directive`). */
+export interface PlanKindSummaryEntry {
+  kind: PlanKind;
+  total: number;
+  open: number;
+  finalized: number;
+  awaiting_human: number;
+}
+
+/** Respuesta de `GET /api/management/plans/summary_by_kind?awaiting_human=&…`
+ *  (FR MCP #1876). Counts de plans agregados por kind — usado por los dots
+ *  del sidebar (hay pendiente humano en esta sección). Reemplaza el fan-out
+ *  de 4 queries paralelas a `summary_by_scope` por kind. `total` es la
+ *  suma cross-kind del filtro aplicado (ej. total awaiting_human). */
+export interface PlanKindSummaryResponse {
+  results: PlanKindSummaryEntry[];
+  total: number;
 }
 
 /** Respuesta de `POST /feature_jobs/{id}/answer`. */

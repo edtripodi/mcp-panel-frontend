@@ -3,11 +3,13 @@ import { AlertTriangle } from "lucide-react";
 import {
   designJobStatusColor, designJobStatusLabel,
   featureJobStatusColor, featureJobStatusLabel,
+  PLAN_KIND_LABELS,
   triageClassificationColor, triageClassificationLabel,
   triageJobStatusColor, triageJobStatusLabel,
 } from "../../../api/labels";
+import { KIND_COLOR } from "../../Plans/utils/planChipColors";
 import type {
-  DesignJob, FeatureJob, TriageJob,
+  DesignJob, FeatureJob, PlanKind, TriageJob,
 } from "../../../api/types";
 
 export type PipelineJobKind = "triage" | "design" | "feature";
@@ -106,10 +108,20 @@ function StatusChip({ entry }: { entry: PipelineJob }) {
   );
 }
 
+function PlanKindChip({ kind }: { kind: PlanKind | null | undefined }) {
+  if (!kind) return null;
+  return (
+    <Chip size="sm" variant="flat" color={KIND_COLOR[kind]}>
+      {PLAN_KIND_LABELS[kind] ?? kind}
+    </Chip>
+  );
+}
+
 function TriageBody({ job }: { job: TriageJob }) {
   return (
     <div className="flex flex-col gap-0.5 text-[11px]">
       <div className="flex items-center gap-1.5 flex-wrap">
+        <PlanKindChip kind={job.plan_kind} />
         {job.classification && (
           <Chip
             size="sm"
@@ -141,6 +153,7 @@ function DesignBody({ job }: { job: DesignJob }) {
   return (
     <div className="flex flex-col gap-0.5 text-[11px]">
       <div className="flex items-center gap-1.5 flex-wrap text-default-500">
+        <PlanKindChip kind={job.plan_kind} />
         <code>plan #{job.plan_id}</code>
         {job.rounds > 0 && (
           <span>{job.rounds} ronda{job.rounds === 1 ? "" : "s"}</span>
@@ -162,6 +175,7 @@ function FeatureBody({ job }: { job: FeatureJob }) {
   return (
     <div className="flex flex-col gap-0.5 text-[11px]">
       <div className="flex items-center gap-1.5 flex-wrap text-default-500">
+        <PlanKindChip kind={job.plan_kind} />
         <code>plan #{job.plan_id}</code>
         {job.branch && <code className="truncate max-w-[160px]">{job.branch}</code>}
       </div>
