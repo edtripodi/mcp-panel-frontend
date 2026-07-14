@@ -9,9 +9,7 @@ import { useMemo, useState } from "react";
 import { mcp } from "../../../../api/managementClient";
 import type { FeatureJob } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
-import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { useChatPrefill } from "../../../../contexts/ChatPrefillContext";
-import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../../types/modalView";
 import {
   buildFeatureAnswerContext, buildFeatureAnswerPrefill,
@@ -53,14 +51,10 @@ export interface FeatureJobDetailProps {
  *  Rediseño 2026-07: shell con sub-tabs internas (Resumen / Verificación /
  *  Rondas / Recursos / JSON) para superficiar toda la data del payload sin
  *  scroll gigante. El header y footer son sticky; el contenido de cada tab
- *  se contiene en su propia superficie.
- *
- *  Expone answer (gate read_public), approve_merge y requeue (gate staff-BE
- *  del slug o admin). */
+ *  se contiene en su propia superficie. */
 export function FeatureJobDetail({
   lite, onClose, onOpenAction, onOpenPlan, variant = "management",
 }: FeatureJobDetailProps) {
-  const { isAdmin, has } = useWorkspace();
   const { openChatWithPrefill } = useChatPrefill();
   const jobId = lite.id;
   const { data, isLoading, error } = useQuery({
@@ -100,12 +94,6 @@ export function FeatureJobDetail({
 
   // Precomputamos la cuenta de verdicts sólo para el badge de la tab.
   const latestCount = latestVerdicts(job?.verdicts).length;
-
-  // Gate de las decisiones (nota 387): staff backend del slug o admin. Proxy
-  // staff-signal `create_plan` sobre el service; el server revalida igual.
-  const serviceSlug = job?.service_slug ?? lite.service_slug ?? "";
-  const canDecide = isAdmin
-    || (!!serviceSlug && has("create_plan", { type: "service", id: serviceSlug }));
 
   const canAnswer = job?.status === "awaiting_answers";
   const canMerge = job?.status === "ready_review";
@@ -206,22 +194,24 @@ export function FeatureJobDetail({
           </Button>
         )}
         {variant === "management" && job && canRequeue && (
-          <GatedDecisionButton
-            allowed={canDecide}
+          <Button
+            size="sm"
             color="warning"
-            icon={<RotateCw size={14} />}
-            label="Reintentar"
+            startContent={<RotateCw size={14} />}
             onPress={() => onOpenAction({ kind: "feature_requeue", job })}
-          />
+          >
+            Reintentar
+          </Button>
         )}
         {variant === "management" && job && canMerge && (
-          <GatedDecisionButton
-            allowed={canDecide}
+          <Button
+            size="sm"
             color="success"
-            icon={<GitMerge size={14} />}
-            label="Aprobar merge"
+            startContent={<GitMerge size={14} />}
             onPress={() => onOpenAction({ kind: "feature_merge", job })}
-          />
+          >
+            Aprobar merge
+          </Button>
         )}
         <Button size="sm" variant="light" onPress={onClose}>Cerrar</Button>
       </footer>
@@ -229,32 +219,3 @@ export function FeatureJobDetail({
   );
 }
 
-/** Botón de decisión (merge/requeue) gateado por staff-signal. Cuando no
- *  está permitido, va disabled con tooltip (no se esconde: comunica que la
- *  acción existe pero requiere permiso). */
-function GatedDecisionButton({
-  allowed, color, icon, label, onPress,
-}: {
-  allowed: boolean;
-  color: "success" | "warning";
-  icon: React.ReactNode;
-  label: string;
-  onPress: () => void;
-}) {
-  if (allowed) {
-    return (
-      <Button size="sm" color={color} startContent={icon} onPress={onPress}>
-        {label}
-      </Button>
-    );
-  }
-  return (
-    <AppTooltip variant="action" title="Requiere ser staff del backend del slug o admin.">
-      <span>
-        <Button size="sm" color={color} isDisabled startContent={icon}>
-          {label}
-        </Button>
-      </span>
-    </AppTooltip>
-  );
-}
