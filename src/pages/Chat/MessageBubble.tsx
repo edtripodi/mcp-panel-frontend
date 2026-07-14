@@ -1,5 +1,6 @@
 import { Chip } from "@heroui/chip";
 import { Wrench } from "lucide-react";
+import { CopyButton } from "../../components/CopyButton";
 import { MarkdownView } from "../../components/MarkdownView";
 import { formatDateTime } from "../Plans/utils/formatDateTime";
 import type { ChatMessage } from "./types";
@@ -53,9 +54,17 @@ export function MessageBubble({ message }: MessageBubbleProps) {
           </p>
         )}
       </div>
-      <p className="text-[11px] text-default-400 px-1">
-        {formatDateTime(message.created_at)}
-      </p>
+      <div className="flex items-center justify-between gap-2 px-1">
+        <p className="text-[11px] text-default-400">
+          {formatDateTime(message.created_at)}
+        </p>
+        <CopyButton
+          text={message.content ?? ""}
+          ariaLabel="Copiar mensaje"
+          tooltip="Copiar mensaje"
+          variant="light"
+        />
+      </div>
     </div>
   );
 }

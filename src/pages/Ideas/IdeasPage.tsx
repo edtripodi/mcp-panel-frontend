@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
-import { MessageSquare, Plus } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AppTooltip } from "../../components/ChartTooltipCard";
@@ -8,6 +8,7 @@ import {
   ViewModeSwitch, parseViewMode, readStoredViewMode, writeStoredViewMode,
   type ViewMode,
 } from "../../components/ViewModeSwitch";
+import { useChatPrefill } from "../../contexts/ChatPrefillContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { IdeasCards } from "./components/IdeasCards";
 import { IdeasFilters } from "./components/IdeasFilters";
@@ -21,6 +22,7 @@ import {
 import {
   filtersFromUrl, filtersToUrl,
 } from "./utils/serializeFilters";
+import { buildIdeaCapturePrefill } from "./utils/ideaChatPrefill";
 
 const VIEW_MODE_SECTION = "ideas";
 const VIEW_MODE_DEFAULT: ViewMode = "cards";
@@ -37,10 +39,10 @@ interface PageState {
  *  clickeables que aplican el filter `status` en URL. */
 export function IdeasPage() {
   const { workspace } = useWorkspace();
-  // El intake requiere elegir `fe_project_slug` en el form; la cap `create_idea`
-  // se evalúa por-scope. El botón del header se habilita si el user tiene la
-  // cap en algún scope — el form ya lo obliga a elegir el FE concreto y el
-  // server revalida en el POST.
+  const { openChatWithPrefill } = useChatPrefill();
+  // La cap `create_idea` se evalúa por-scope; habilitamos el CTA si el user
+  // la tiene en algún FE. El chat pide el `fe_project_slug` en la
+  // conversación y el server revalida en `create_idea`.
   const canCreate = Object.values(workspace.effective_capabilities)
     .some((caps) => caps.includes("create_idea"));
 
@@ -118,29 +120,13 @@ export function IdeasPage() {
           >
             <Button
               size="sm"
-              variant="flat"
-              color="secondary"
-              startContent={<MessageSquare size={16} />}
-              isDisabled={!canCreate}
-              onPress={() => setKey("modalView", { kind: "create" })}
-            >
-              Cargar con IA
-            </Button>
-          </AppTooltip>
-          <AppTooltip
-            variant="action"
-            title="Necesitás la capability create_idea para cargar ideas"
-            isDisabled={canCreate}
-          >
-            <Button
-              size="sm"
               color="primary"
               variant="flat"
-              startContent={<Plus size={16} />}
+              startContent={<MessageSquare size={16} />}
               isDisabled={!canCreate}
-              onPress={() => setKey("modalView", { kind: "create" })}
+              onPress={() => openChatWithPrefill(buildIdeaCapturePrefill())}
             >
-              Nueva idea
+              Cargar idea con IA
             </Button>
           </AppTooltip>
         </div>

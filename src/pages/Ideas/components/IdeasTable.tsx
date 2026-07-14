@@ -23,6 +23,9 @@ import { STATUS_COLOR, STATUS_LABEL } from "../utils/ideaChipColors";
 import { filtersToServerParams } from "../utils/serializeFilters";
 
 const PAGE_SIZE = 25;
+/** Polling para que ideas creadas desde el chat IA aparezcan sin refresh
+ *  manual. 20s balancea "en tiempo real" vs carga sobre el backend. */
+const IDEAS_REFETCH_MS = 20_000;
 
 const HIDE_ON_SM = "hidden md:table-cell";
 const HIDE_ON_MD = "hidden lg:table-cell";
@@ -92,6 +95,8 @@ export function IdeasTable({ filters, onSelectIdea }: IdeasTableProps) {
       return normalizePaged<IdeaLite>(raw);
     },
     placeholderData: keepPreviousData,
+    refetchInterval: IDEAS_REFETCH_MS,
+    refetchIntervalInBackground: false,
   });
 
   const items = useMemo(() => (data?.items ?? []).filter(Boolean), [data]);

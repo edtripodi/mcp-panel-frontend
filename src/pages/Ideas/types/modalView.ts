@@ -4,7 +4,6 @@
 
 export type IdeaModalView =
   | { kind: "detail"; ideaId: number }
-  | { kind: "create" }
   | { kind: "promote"; ideaId: number }
   | { kind: "discard"; ideaId: number }
   | { kind: "duplicate"; ideaId: number }

@@ -54,7 +54,11 @@ export function IdeasSummaryStrip({
       );
       return data;
     },
-    staleTime: 60_000,
+    staleTime: 20_000,
+    // Refetch alineado al polling del listado (IdeasTable/IdeasCards) para
+    // que los counts sigan a las ideas creadas desde el chat IA.
+    refetchInterval: 20_000,
+    refetchIntervalInBackground: false,
   });
 
   const activeStatus = filters.status;

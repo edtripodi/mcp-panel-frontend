@@ -198,6 +198,18 @@ function openSocket(): void {
   sock.addEventListener("close", (ev) => {
     clearKeepalive();
     ws = null;
+    // Un turno "sending"/"streaming" al momento del close quedó abortado —
+    // el server olvida el turno en vuelo cuando cae la conexión. Si no lo
+    // reseteamos, el próximo `ready` llega con turn.status stale y el
+    // ThreadInput queda bloqueado con "El asistente está respondiendo…".
+    const turnWasInFlight =
+      state.turn.status === "sending" || state.turn.status === "streaming";
+    if (turnWasInFlight) {
+      patchTurn({
+        status: "errored",
+        error: "La conexión se perdió mientras se generaba la respuesta.",
+      });
+    }
     // 1008 = policy_violation → uso convencional del server para "auth
     // required / auth failed". Si el server manda `error auth_required`
     // antes de cerrar, el patch a auth_failed ya se aplicó en handleMessage.
@@ -237,6 +249,10 @@ function handleMessage(raw: unknown): void {
   const f = frame as WsFrameDown;
   switch (f.type) {
     case "ready": {
+      // Reset del turno al reconectar: cualquier turno que estuviese
+      // "sending"/"streaming"/"errored" de la sesión previa quedó abortado
+      // server-side. Si no lo bajamos a "idle", el ThreadInput sigue
+      // bloqueado aunque el WS ya esté ready.
       patchState({
         status: "ready",
         conversationId: f.conversation_id,
@@ -244,6 +260,15 @@ function handleMessage(raw: unknown): void {
         tier: f.tier,
         attempt: 0,
         reconnectInSec: null,
+        turn: {
+          ...state.turn,
+          userText: null,
+          assistantChunks: [],
+          toolCalls: [],
+          startedAt: null,
+          status: "idle",
+          error: null,
+        },
       });
       startKeepalive();
       return;
@@ -324,6 +349,49 @@ function handleMessage(raw: unknown): void {
   }
 }
 
+// ---- Helper: waitFor ----------------------------------------------------
+
+function waitFor(
+  predicate: (s: ChatWsState) => boolean,
+  timeoutMs: number,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (predicate(state)) {
+      resolve();
+      return;
+    }
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      unsubscribe();
+      reject(new Error("Timeout esperando estado del WS de chat"));
+    }, timeoutMs);
+    const unsubscribe = (() => {
+      const listener = () => {
+        if (done) return;
+        if (predicate(state)) {
+          done = true;
+          clearTimeout(timer);
+          off();
+          resolve();
+          return;
+        }
+        // Cortes terminales del WS: no tiene sentido esperar más.
+        if (state.status === "auth_failed" || state.status === "disconnected") {
+          done = true;
+          clearTimeout(timer);
+          off();
+          reject(new Error(`WS de chat en estado ${state.status}`));
+        }
+      };
+      listeners.add(listener);
+      const off = () => listeners.delete(listener);
+      return off;
+    })();
+  });
+}
+
 // ---- API pública ---------------------------------------------------------
 
 export const chatWs = {
@@ -364,6 +432,43 @@ export const chatWs = {
     }
     clearReconnectTimers();
     openSocket();
+  },
+
+  /** Fuerza cerrar + resetear + reabrir el WS. Usar después de
+   *  `postNuevaConversacion` — el server obfuscó la conv activa y creó
+   *  otra, así que el `state.conversationId` cacheado del `ready` previo
+   *  quedó stale. `connect()` es idempotente y NO reabre si el WS ya está
+   *  OPEN → hace falta este método explícito para forzar el re-handshake y
+   *  que el próximo `ready` traiga el nuevo `conversation_id`.
+   *
+   *  Devuelve una promise que resuelve cuando el WS entra en `ready`
+   *  (útil para awaitear antes de mandar el primer mensaje al server). */
+  reopen(getToken: () => string | null, timeoutMs = 10_000): Promise<void> {
+    tokenProvider = getToken;
+    if (ws) {
+      try {
+        ws.close(1000, "manual-reopen");
+      } catch {
+        /* ignore */
+      }
+      ws = null;
+    }
+    setState({
+      ...INITIAL_STATE,
+      turn: { ...INITIAL_STATE.turn },
+    });
+    clearReconnectTimers();
+    openSocket();
+    return waitFor((s) => s.status === "ready", timeoutMs);
+  },
+
+  /** Espera hasta que la condición se cumpla sobre el state actual. Útil
+   *  para awaitear `ready` antes de mandar un frame. Timeout default 10s. */
+  waitFor(
+    predicate: (s: ChatWsState) => boolean,
+    timeoutMs = 10_000,
+  ): Promise<void> {
+    return waitFor(predicate, timeoutMs);
   },
 
   /** Cierra la conexión manualmente. No suele usarse (mantenemos la sesión

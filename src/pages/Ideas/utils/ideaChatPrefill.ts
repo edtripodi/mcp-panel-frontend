@@ -1,15 +1,16 @@
 // Prefill del chat IA para el intake conversacional de una idea.
 // El agente MCP tiene tool `create_idea` + skill `mcp-capture-idea`; el panel
-// solo tiene que abrir el ChatSidePanel con este prefill (que ancla el
-// fe_project elegido y guía al usuario a completar los campos duros).
+// solo abre el ChatSidePanel con este prefill. El chat pregunta el FE, título,
+// what, who_and_goal y procedencia — no necesitamos anclar campos desde el FE.
 
-export function buildIdeaCapturePrefill(feProjectSlug: string): string {
+export function buildIdeaCapturePrefill(): string {
   return [
-    `**Nueva idea para \`${feProjectSlug}\`**`,
-    ``,
-    `Quiero registrar una idea en la pileta. Guiame con la skill`,
-    "`mcp-capture-idea` y usá la tool `create_idea` cuando tengamos:",
+    "**Nueva idea para la pileta**",
     "",
+    "Quiero registrar una idea. Guiame con la skill `mcp-capture-idea` y",
+    "usá la tool `create_idea` cuando tengamos:",
+    "",
+    "- Frontend project que consume el cambio (`fe_project_slug`)",
     "- Título",
     "- Qué (`what`)",
     "- Para quién y con qué objetivo (`who_and_goal`)",

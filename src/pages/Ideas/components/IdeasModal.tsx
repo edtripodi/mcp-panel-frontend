@@ -1,6 +1,5 @@
 import { Modal, ModalContent } from "@heroui/modal";
 import type { IdeaModalView } from "../types/modalView";
-import { IdeaCreateModal } from "./IdeaCreateModal";
 import { IdeaDetailModal } from "./IdeaDetailModal";
 import { IdeaDiscardModal } from "./IdeaDiscardModal";
 import { IdeaDuplicateModal } from "./IdeaDuplicateModal";
@@ -18,7 +17,6 @@ function getSize(view: IdeaModalView): "md" | "lg" | "2xl" | "3xl" {
   if (!view) return "lg";
   switch (view.kind) {
     case "detail":    return "2xl";
-    case "create":    return "lg";
     case "promote":   return "3xl";
     case "discard":   return "md";
     case "duplicate": return "md";
@@ -35,7 +33,8 @@ function getContentClass(view: IdeaModalView): string {
 
 /** Dispatcher de los modales de Ideas. Un único `<Modal>` switchea contenido
  *  según `view.kind` (regla 6 del CLAUDE.md — modales con state en un solo
- *  useState). */
+ *  useState). El intake de ideas NO vive acá: se hace por chat IA con la
+ *  skill `mcp-capture-idea` (ver `IdeasPage` — botón "Cargar idea con IA"). */
 export function IdeasModal({
   view, onClose, onSwitchView,
 }: IdeasModalProps) {
@@ -52,14 +51,6 @@ export function IdeasModal({
             ideaId={view.ideaId}
             onClose={onClose}
             onSwitchView={onSwitchView}
-          />
-        )}
-        {view?.kind === "create" && (
-          <IdeaCreateModal
-            onSuccess={(created) =>
-              onSwitchView({ kind: "detail", ideaId: created.id })
-            }
-            onCancel={onClose}
           />
         )}
         {view?.kind === "promote" && (

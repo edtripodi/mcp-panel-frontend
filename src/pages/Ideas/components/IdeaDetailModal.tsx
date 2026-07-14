@@ -54,12 +54,12 @@ export interface IdeaDetailModalProps {
 
 /** Modal de detalle de una idea. Layout: header con chips + tabs verticales
  *  (rail izquierda) + contenido scrolleable + footer con CTAs por status.
- *  CTAs de triage gated con `has('manage_ideas')`. */
+ *  CTAs de triage gated con `has('manage_ideas', <fe_project_slug de la idea>)`
+ *  — la capability se otorga por FrontendProject, no globalmente. */
 export function IdeaDetailModal({
   ideaId, onClose, onSwitchView,
 }: IdeaDetailModalProps) {
   const { has } = useWorkspace();
-  const canManage = has("manage_ideas");
   const navigate = useNavigate();
 
   const { data, isLoading, error } = useQuery({
@@ -68,6 +68,10 @@ export function IdeaDetailModal({
       await mcp.get<IdeaFull>(`/api/management/ideas/${ideaId}`)
     ).data,
   });
+
+  const canManage = data
+    ? has("manage_ideas", { type: "frontend_project", id: data.fe_project_slug })
+    : false;
 
   const [tab, setTab] = useState<DetailTab>("descripcion");
 

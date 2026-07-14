@@ -5,16 +5,27 @@ import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { chatWs } from "../../api/chatWsClient";
 import { useChatPrefill } from "../../contexts/ChatPrefillContext";
-import type { ChatWsState } from "./types";
+import type { ChatWsState, ConversationStatus } from "./types";
 
 export interface ThreadInputProps {
   /** Estado actual del WS (viene del `useSyncExternalStore` del padre). */
   wsState: ChatWsState;
-  /** Conversación abierta en el thread. El input queda bloqueado si el
-   *  `wsState.conversationId` (que devolvió el server en `ready`) todavía no
-   *  coincide con este `cid` — evita mandar al conv equivocado durante la
-   *  transición de selección. */
-  cid: number;
+  /** Conversación abierta en el thread. `null` = **draft mode**: no hay
+   *  conv server-side todavía; la crea `onFirstSend` al momento del primer
+   *  envío. Si no está en draft y el `wsState.conversationId` (que devolvió
+   *  el server en `ready`) no coincide con este `cid`, la conv está
+   *  archivada — el server escribe sólo en la activa del dev. */
+  cid: number | null;
+  /** Status de la conv de la lista. Sirve para distinguir "archivada
+   *  (read-only)" de "sincronizando" cuando cid != null pero no matchea
+   *  el WS. Si no viene, asumimos "active". */
+  conversationStatus?: ConversationStatus | null;
+  /** Handler async ejecutado ANTES del `sendUser` cuando el thread está en
+   *  draft mode (`cid == null`). Debe: (a) crear la conv server-side; (b)
+   *  reopenear el WS para que el próximo `ready` traiga el nuevo
+   *  conversation_id; (c) resolver con el id nuevo. Si falla o devuelve
+   *  null, no se manda el mensaje. */
+  onFirstSend?: (text: string) => Promise<number | null>;
   /** CTA "Nueva conversación" inline cuando `status === "limit_reached"`.
    *  El consumidor cablea al mutation existente. */
   onCreateNewConversation: () => void;
@@ -28,10 +39,13 @@ export interface ThreadInputProps {
 export function ThreadInput({
   wsState,
   cid,
+  conversationStatus,
+  onFirstSend,
   onCreateNewConversation,
   isCreatingNew,
 }: ThreadInputProps) {
   const [text, setText] = useState("");
+  const [isSending, setIsSending] = useState(false);
   const { pendingPrefill, consumePrefill } = useChatPrefill();
 
   // Prefill one-shot: cuando el context deja un `pendingPrefill` (ej. el
@@ -44,12 +58,32 @@ export function ThreadInput({
     consumePrefill();
   }, [pendingPrefill, consumePrefill]);
 
-  const gate = computeGate(wsState, cid);
+  const isDraft = cid == null;
+  const gate = computeGate(wsState, cid, conversationStatus ?? null, isSending);
 
-  const send = () => {
+  const send = async () => {
     if (gate.blocked) return;
-    if (!text.trim()) return;
-    const ok = chatWs.sendUser(text);
+    const trimmed = text.trim();
+    if (!trimmed) return;
+
+    if (isDraft) {
+      if (!onFirstSend) return;
+      setIsSending(true);
+      try {
+        const newCid = await onFirstSend(trimmed);
+        if (newCid == null) return;
+        const ok = chatWs.sendUser(trimmed);
+        if (ok) setText("");
+      } catch {
+        // La UI ya muestra el error via ApiErrorMessage del mutation en el
+        // parent; acá no re-alertamos.
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
+
+    const ok = chatWs.sendUser(trimmed);
     if (ok) setText("");
   };
 
@@ -101,6 +135,7 @@ export function ThreadInput({
           isIconOnly
           onPress={send}
           isDisabled={gate.blocked || !text.trim()}
+          isLoading={isSending}
           aria-label="Enviar mensaje"
         >
           <Send size={16} />
@@ -112,12 +147,17 @@ export function ThreadInput({
 
 type Gate = { blocked: boolean; placeholder: string };
 
-function computeGate(state: ChatWsState, cid: number): Gate {
-  // La conv que reportó el server (via `ready`) puede diferir del cid del
-  // thread si el user acaba de crear una nueva y el WS aún no reautenticó.
-  // Bloqueamos hasta que coincidan.
-  const convMatches =
-    state.conversationId != null && state.conversationId === cid;
+function computeGate(
+  state: ChatWsState,
+  cid: number | null,
+  conversationStatus: ConversationStatus | null,
+  isSending: boolean,
+): Gate {
+  const isDraft = cid == null;
+
+  if (isSending) {
+    return { blocked: true, placeholder: "Creando conversación…" };
+  }
 
   switch (state.status) {
     case "connecting":
@@ -146,13 +186,38 @@ function computeGate(state: ChatWsState, cid: number): Gate {
         placeholder: "Cap alcanzado — creá una nueva conversación.",
       };
     case "idle":
+      // En draft mode dejamos el input tipear igual — el `onFirstSend`
+      // reopenea el WS y espera ready antes de mandar. En modo no-draft
+      // el WS todavía no arrancó (probablemente porque `cid` recién
+      // aparece), placeholder informativo.
+      if (isDraft) {
+        return {
+          blocked: false,
+          placeholder:
+            "Escribí tu mensaje… La conversación se crea al enviar.",
+        };
+      }
       return { blocked: true, placeholder: "Chat inactivo." };
     case "ready": {
-      if (!convMatches) {
+      if (isDraft) {
         return {
-          blocked: true,
-          placeholder: "Sincronizando conversación…",
+          blocked: false,
+          placeholder:
+            "Escribí tu mensaje… La conversación se crea al enviar.",
         };
+      }
+      const convMatches = state.conversationId === cid;
+      if (!convMatches) {
+        // Diferenciamos "archivada (contrato: read-only)" de "WS aún no
+        // sincronizó" (transitorio, no debería persistir con reopen).
+        if (conversationStatus === "obfuscated") {
+          return {
+            blocked: true,
+            placeholder:
+              "Conversación archivada — sólo lectura. Volvé a la activa o creá una nueva.",
+          };
+        }
+        return { blocked: true, placeholder: "Sincronizando conversación…" };
       }
       if (state.turn.status === "sending" || state.turn.status === "streaming") {
         return {
