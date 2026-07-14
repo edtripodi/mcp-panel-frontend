@@ -5,7 +5,7 @@ import { Bug } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { mcp } from "../../api/managementClient";
-import type { PlanFull, PlanKind } from "../../api/types";
+import type { PlanFull, PlanKind, PlanPipelineState } from "../../api/types";
 import { PlansFilters } from "../Plans/components/PlansFilters";
 import { PlansModal } from "../Plans/components/PlansModal";
 import type { PlansModalView } from "../Plans/types/modalView";
@@ -58,11 +58,13 @@ export function BugsPage() {
   const openDetail = (planId: number) =>
     setKey("modalView", { kind: "detail", planId });
 
-  // Chip Pipeline del listado → tab Pipeline con el bug focuseado
-  // (PipelineView lo resuelve al sub-tab correcto vía `focusPlanId`). El tab
-  // de esta página vive en state local, así que lo cambiamos por setKey y
-  // seteamos `?id=` en la URL para que `filters.id` alimente el focus.
-  const openFlow = (planId: number) => {
+  // Chip Pipeline del listado → chooser modal. `navigateToPipelineTab` es el
+  // comportamiento clásico: cambia la tab local a "pipeline" + setea `?id=`
+  // en la URL para que `filters.id` alimente el focus del PipelineView.
+  const openFlow = (planId: number, pipeline: PlanPipelineState) =>
+    setKey("modalView", { kind: "pipeline_chooser", planId, pipeline });
+
+  const navigateToPipelineTab = (planId: number) => {
     setKey("tab", "pipeline");
     setSp((prev) => {
       const params = new URLSearchParams(prev);
@@ -169,6 +171,7 @@ export function BugsPage() {
         view={state.modalView}
         onClose={() => setKey("modalView", null)}
         onSetView={(next) => setKey("modalView", next)}
+        onOpenPipelineTab={navigateToPipelineTab}
       />
     </div>
   );

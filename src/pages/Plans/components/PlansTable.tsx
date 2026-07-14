@@ -14,7 +14,7 @@ import {
   PLAN_STATUS_LABELS, SCOPE_TYPE_LABELS,
 } from "../../../api/labels";
 import type {
-  LocalDev, PlanKind, PlanLite, SprintLite, Team,
+  LocalDev, PlanKind, PlanLite, PlanPipelineState, SprintLite, Team,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { Pagination } from "../../../components/Pagination";
@@ -263,10 +263,11 @@ export interface PlansTableProps {
   columnDefaultOverrides?: Partial<Record<PlansTableColumnKey, boolean>>;
   /** Callback opcional: click en el Chip de la columna Pipeline con estado
    *  humano abierto (`pl.awaiting` no null). El consumer decide qué hacer;
-   *  las páginas Bugs/FR abren el modal detail arrancando en la tab
-   *  Feature-flow (para resolver la acción sin drillear).
-   *  Si no se provee, el Chip queda "read-only" (misma UX que hoy). */
-  onOpenFlow?: (planId: number) => void;
+   *  las páginas Bugs/FR abren el chooser modal para elegir entre embeber
+   *  el JobDetail acá o navegar a la tab Pipeline top-level.
+   *  Recibe `pipeline` para poder resolver stage + job_id sin re-fetchear
+   *  el plan. Si no se provee, el Chip queda "read-only" (misma UX que hoy). */
+  onOpenFlow?: (planId: number, pipeline: PlanPipelineState) => void;
 }
 
 export function PlansTable({
@@ -578,7 +579,7 @@ function renderCellContent(
   columnKey: PlansTableColumnKey,
   devsById: Map<number, LocalDev>,
   inlineChips: { showStatusInline: boolean; showPriorityInline: boolean },
-  onOpenFlow?: (planId: number) => void,
+  onOpenFlow?: (planId: number, pipeline: PlanPipelineState) => void,
 ): React.ReactNode {
   switch (columnKey) {
     case "id":
@@ -722,7 +723,7 @@ function renderCellContent(
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onOpenFlow(p.id);
+                  onOpenFlow(p.id, pl);
                 }}
                 aria-label={
                   `Resolver ${PLAN_PIPELINE_AWAITING_LABELS[pl.awaiting]} de #${p.id}`

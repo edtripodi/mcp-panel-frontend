@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { PlanKind } from "../../../api/types";
+import type { PlanKind, PlanPipelineState } from "../../../api/types";
 import {
   ViewModeSwitch, parseViewMode, readStoredViewMode, writeStoredViewMode,
   type ViewMode,
@@ -30,10 +30,9 @@ const VIEW_MODE_SECTION = "bugs";
 
 export interface BugsListTabProps {
   onSelectBug: (planId: number) => void;
-  /** Atajo del Chip de la columna Pipeline: abre el detalle pre-abierto en
-   *  la tab Feature-flow (útil para bugs `complex` que van por el pipeline
-   *  y esperan respuesta humana). */
-  onOpenBugFlow?: (planId: number) => void;
+  /** Atajo del Chip de la columna Pipeline: dispara el chooser modal
+   *  ("Abrir aquí" embebe el job del pipeline, "Abrir Pipeline" navega). */
+  onOpenBugFlow?: (planId: number, pipeline: PlanPipelineState) => void;
 }
 
 /** Tab "Listado" de /bugs: reutiliza la maquinaria de /plans (filtros,

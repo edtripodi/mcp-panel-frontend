@@ -164,10 +164,10 @@ export function PlansPage() {
     setSp(nextSp, { replace: true });
   }, [sp, setSp]);
 
-  // Chip Pipeline del listado → tab Pipeline top-level con el plan focuseado
-  // (PipelineView lo resuelve al sub-tab correcto vía `focusPlanId`). Antes
-  // abría un modal sobre "Feature-flow", que no aplica a bugs/tasks.
-  const handleOpenPipelineForPlan = useCallback((planId: number) => {
+  // Chip Pipeline del listado → chooser modal. `navigateToPipelineTab` es el
+  // comportamiento clásico (navegar a la tab Pipeline top-level), que el
+  // chooser consume vía `onOpenPipelineTab` para la opción "Abrir Pipeline".
+  const navigateToPipelineTab = useCallback((planId: number) => {
     setSp((prev) => {
       const params = new URLSearchParams(prev);
       params.set("tab", "pipeline");
@@ -254,7 +254,10 @@ export function PlansPage() {
                     kindsOverride={kindsOverride}
                     onSelectPlan={(id) =>
                       setKey("modalView", { kind: "detail", planId: id })}
-                    onOpenFlow={handleOpenPipelineForPlan}
+                    onOpenFlow={(planId, pipeline) => setKey(
+                      "modalView",
+                      { kind: "pipeline_chooser", planId, pipeline },
+                    )}
                   />
                 ) : (
                   <PlansCards
@@ -262,7 +265,10 @@ export function PlansPage() {
                     kindsOverride={kindsOverride}
                     onSelectPlan={(id) =>
                       setKey("modalView", { kind: "detail", planId: id })}
-                    onOpenFlow={handleOpenPipelineForPlan}
+                    onOpenFlow={(planId, pipeline) => setKey(
+                      "modalView",
+                      { kind: "pipeline_chooser", planId, pipeline },
+                    )}
                   />
                 )}
               </div>
@@ -294,6 +300,7 @@ export function PlansPage() {
         view={state.modalView}
         onClose={() => setKey("modalView", null)}
         onSetView={(next) => setKey("modalView", next)}
+        onOpenPipelineTab={navigateToPipelineTab}
       />
     </div>
   );

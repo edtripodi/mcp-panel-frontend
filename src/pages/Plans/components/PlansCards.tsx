@@ -10,7 +10,9 @@ import {
   PLAN_STATUS_LABELS,
 } from "../../../api/labels";
 import { mcp } from "../../../api/managementClient";
-import type { LocalDev, PlanKind, PlanLite } from "../../../api/types";
+import type {
+  LocalDev, PlanKind, PlanLite, PlanPipelineState,
+} from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { Pagination } from "../../../components/Pagination";
 import { usePlansList } from "../hooks/usePlansList";
@@ -29,7 +31,7 @@ export interface PlansCardsProps {
   /** Callback opcional para el chip de pipeline con acción humana pendiente.
    *  Cuando se provee, el chip pasa a ser un atajo accionable al modal del
    *  plan pre-abierto en la tab Feature-flow. */
-  onOpenFlow?: (planId: number) => void;
+  onOpenFlow?: (planId: number, pipeline: PlanPipelineState) => void;
 }
 
 /** Vista "cards" del listado de plans. Compact: fila 1 (id + título), fila 2
@@ -140,7 +142,7 @@ function PlanCard({
   plan: PlanLite;
   devsById: Map<number, LocalDev>;
   onSelect: (id: number) => void;
-  onOpenFlow?: (planId: number) => void;
+  onOpenFlow?: (planId: number, pipeline: PlanPipelineState) => void;
 }) {
   const assignee = assigneeLabel(plan, devsById);
   const preview = plan.body_preview?.trim();
@@ -239,7 +241,7 @@ function PipelineCardChip({
   plan, onOpenFlow,
 }: {
   plan: PlanLite;
-  onOpenFlow?: (planId: number) => void;
+  onOpenFlow?: (planId: number, pipeline: PlanPipelineState) => void;
 }) {
   const pl = plan.pipeline;
   if (!pl) return null;
@@ -266,13 +268,13 @@ function PipelineCardChip({
             tabIndex={0}
             onClick={(e) => {
               e.stopPropagation();
-              onOpenFlow(plan.id);
+              onOpenFlow(plan.id, pl);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 e.stopPropagation();
-                onOpenFlow(plan.id);
+                onOpenFlow(plan.id, pl);
               }
             }}
             aria-label={`Resolver ${label} de #${plan.id}`}

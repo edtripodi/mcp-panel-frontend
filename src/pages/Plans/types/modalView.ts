@@ -1,4 +1,6 @@
-import type { PlanFull, PostRequeueAutofixResponse } from "../../../api/types";
+import type {
+  PlanFull, PlanPipelineState, PostRequeueAutofixResponse,
+} from "../../../api/types";
 import type { TabKey as PlanDetailTab } from "../components/PlanDetail";
 
 // Discriminated union de los modales que abre PlansPage. Un único `<Modal>`
@@ -6,6 +8,14 @@ import type { TabKey as PlanDetailTab } from "../components/PlanDetail";
 
 export type PlansModalView =
   | { kind: "detail"; planId: number; initialTab?: PlanDetailTab }
+  // Chip Pipeline del listado: chooser que ofrece embeber el job del pipeline
+  // o navegar a la tab Pipeline top-level (comportamiento clásico). El
+  // consumer decide cómo se hace el navigate. `pipeline` viaja para poder
+  // resolver stage + job_id sin re-fetchear el plan al elegir "Abrir aquí".
+  | { kind: "pipeline_chooser"; planId: number; pipeline: PlanPipelineState }
+  // Job del pipeline (triage/design/feature) embebido: se llega vía
+  // "Abrir aquí" desde el chooser. Reusa el case-switch de /pipeline.
+  | { kind: "pipeline_job_detail"; planId: number; pipeline: PlanPipelineState }
   | { kind: "create" }
   | { kind: "create_feature_request" }
   | { kind: "report_bug" }

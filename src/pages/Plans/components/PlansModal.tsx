@@ -1,5 +1,6 @@
 import { Button } from "@heroui/button";
 import { Modal, ModalContent } from "@heroui/modal";
+import { PipelineJobEmbed } from "../../Pipeline/components/PipelineJobEmbed";
 import type { PlansModalView } from "../types/modalView";
 import { PlanActions } from "./PlanActions";
 import { PlanAssignForm } from "./PlanAssignForm";
@@ -11,6 +12,7 @@ import { PlanCloseForm } from "./PlanCloseForm";
 import { PlanCreateForm } from "./PlanCreateForm";
 import { PlanDerivateBugForm } from "./PlanDerivateBugForm";
 import { PlanDetail } from "./PlanDetail";
+import { PipelineChooserForm } from "./PipelineChooserForm";
 import { PlanLinkSprintForm } from "./PlanLinkSprintForm";
 import { PlanMarkAnsweredForm } from "./PlanMarkAnsweredForm";
 import { PlanMarkDuplicateForm } from "./PlanMarkDuplicateForm";
@@ -37,12 +39,19 @@ export interface PlansModalProps {
   /** Cuando el usuario abre un sub-plan desde el detail, o cuando una acción
    *  necesita re-pivotear a otro view sobre el mismo plan. */
   onSetView: (next: PlansModalView) => void;
+  /** Callback usado por el chooser `pipeline_chooser` cuando el usuario elige
+   *  "Abrir Pipeline": navega a la tab Pipeline top-level de la página con el
+   *  plan focuseado. Cada page tiene su propia estrategia (URL vs state), por
+   *  eso la delegamos. Si el consumer no lo pasa, la opción queda inerte. */
+  onOpenPipelineTab?: (planId: number) => void;
 }
 
-function getSize(view: PlansModalView): "lg" | "2xl" | "3xl" {
+function getSize(view: PlansModalView): "md" | "lg" | "2xl" | "3xl" {
   if (!view) return "lg";
   switch (view.kind) {
     case "detail": return "3xl";
+    case "pipeline_chooser": return "md";
+    case "pipeline_job_detail": return "3xl";
     case "create": return "2xl";
     case "create_feature_request": return "2xl";
     case "update": return "2xl";
@@ -67,10 +76,16 @@ function getSize(view: PlansModalView): "lg" | "2xl" | "3xl" {
 function getContentClass(view: PlansModalView): string {
   const base = "flex flex-col overflow-hidden";
   if (view?.kind === "detail") return `h-[90vh] ${base}`;
+  // El JobDetail del pipeline tiene su propio shell alto (header + sub-tabs
+  // + main scrolleable + footer sticky). Fijamos altura para que las
+  // pestañas internas no colapsen cuando el contenido es corto.
+  if (view?.kind === "pipeline_job_detail") return `h-[85vh] ${base}`;
   return `max-h-[90vh] ${base}`;
 }
 
-export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
+export function PlansModal({
+  view, onClose, onSetView, onOpenPipelineTab,
+}: PlansModalProps) {
   // Para forms que salen del detail, cerrar las vuelve al detail; para
   // los modales que arrancan desde el header (create/report_bug) cerrar
   // los cierra del todo.
@@ -100,6 +115,34 @@ export function PlansModal({ view, onClose, onSetView }: PlansModalProps) {
                 <Button size="sm" variant="light" onPress={onClose}>Cerrar</Button>
               </>
             )}
+          />
+        )}
+        {view?.kind === "pipeline_chooser" && (
+          <PipelineChooserForm
+            planId={view.planId}
+            onOpenHere={() => onSetView({
+              kind: "pipeline_job_detail",
+              planId: view.planId,
+              pipeline: view.pipeline,
+            })}
+            onOpenTab={() => {
+              const id = view.planId;
+              onClose();
+              onOpenPipelineTab?.(id);
+            }}
+            onCancel={onClose}
+          />
+        )}
+        {view?.kind === "pipeline_job_detail" && (
+          <PipelineJobEmbed
+            pipeline={view.pipeline}
+            onClose={onClose}
+            onOpenPlan={(id) => onSetView({ kind: "detail", planId: id })}
+            onFallbackNavigate={() => {
+              const id = view.planId;
+              onClose();
+              onOpenPipelineTab?.(id);
+            }}
           />
         )}
         {view?.kind === "create" && (
