@@ -17,6 +17,7 @@ import type {
   LocalDev, PlanKind, PlanLite, PlanPipelineState, SprintLite, Team,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { DevName } from "../../../components/DevName";
 import { Pagination } from "../../../components/Pagination";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
@@ -189,6 +190,7 @@ export type PlansTableColumnKey =
   | "priority"
   | "scope"
   | "assignee"
+  | "created_by"
   | "deadline"
   | "created_at"
   | "closed_at"
@@ -202,6 +204,7 @@ const BASE_COLUMNS: ReadonlyArray<TableColumnSpec<PlansTableColumnKey>> = [
   { key: "priority", label: "Prioridad" },
   { key: "scope", label: "Slug" },
   { key: "assignee", label: "Assignee" },
+  { key: "created_by", label: "Creado por", defaultVisible: false },
   { key: "deadline", label: "Deadline" },
   { key: "created_at", label: "Creado", defaultVisible: false },
   { key: "closed_at", label: "Cerrado", defaultVisible: false },
@@ -224,6 +227,7 @@ const COLUMN_WIDTHS: Record<PlansTableColumnKey, number> = {
   priority: 110,
   scope: 150,
   assignee: 150,
+  created_by: 150,
   deadline: 140,
   created_at: 150,
   closed_at: 150,
@@ -433,6 +437,7 @@ export function PlansTable({
         return HIDE_ON_SM;
       case "priority":
       case "scope":
+      case "created_by":
       case "deadline":
       case "created_at":
       case "closed_at":
@@ -652,6 +657,17 @@ function renderCellContent(
         </div>
       );
     }
+    case "created_by":
+      return (
+        <DevName
+          actor={p.author}
+          devId={p.author_dev_id}
+          devsById={devsById}
+          showSelfBadge
+          placeholder="—"
+          className="text-sm"
+        />
+      );
     case "deadline":
       return (
         <div className="flex flex-col gap-1">
