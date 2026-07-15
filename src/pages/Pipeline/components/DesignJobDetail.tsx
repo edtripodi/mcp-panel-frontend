@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Clock, MessageSquare } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import { designJobStatusColor, designJobStatusLabel } from "../../../api/labels";
-import type { DesignJob } from "../../../api/types";
+import type { DesignJob, FeatureFlow } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { CopyButton } from "../../../components/CopyButton";
@@ -88,6 +88,22 @@ export function DesignJobDetail({
   const canAnswer = job?.status === "awaiting_answers";
   const canOpenApprove = job?.status === "ready";
   const interactive = variant === "management" && canAnswer;
+
+  // Guarda contra `feature_job_not_created`: si ya hay un FeatureJob no-terminal
+  // para el plan, el approve rebotaría con hint ambiguo (bug MCP #1994).
+  // Compartimos cache con `PipelineTraceability` (misma queryKey).
+  const { data: flow } = useQuery({
+    queryKey: ["getFeatureFlow", lite.plan_id],
+    queryFn: async () => (
+      await mcp.get<FeatureFlow>(`/api/management/plans/${lite.plan_id}/feature-flow`)
+    ).data,
+    retry: false,
+  });
+  const activeFeatureJob =
+    flow?.feature_job
+    && !["merged", "failed", "cancelled"].includes(flow.feature_job.status)
+      ? flow.feature_job
+      : null;
 
   const draft = useAnswerDraft("design", jobId, job?.questions_md);
   const answer = useAnswerDesignJob({ id: jobId, plan_id: lite.plan_id });
@@ -239,7 +255,23 @@ export function DesignJobDetail({
           </Button>
         )}
         {variant === "management" && job && canOpenApprove && (
-          canApprove ? (
+          activeFeatureJob ? (
+            <AppTooltip
+              variant="action"
+              title={`Ya existe Feature #${activeFeatureJob.id} (${activeFeatureJob.status}) para este plan. El approve rebotaría con feature_job_not_created.`}
+            >
+              <span>
+                <Button
+                  size="sm"
+                  color="success"
+                  isDisabled
+                  startContent={<CheckCircle2 size={14} />}
+                >
+                  Revisar / aprobar
+                </Button>
+              </span>
+            </AppTooltip>
+          ) : canApprove ? (
             <Button
               size="sm"
               color="success"
