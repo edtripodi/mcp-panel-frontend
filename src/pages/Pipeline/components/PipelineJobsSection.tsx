@@ -478,6 +478,7 @@ export function PipelineJobsSection({
             approx={listView.approx}
             tableIdPrefix={tableIdPrefix}
             hasServiceFilter={hasServiceFilter}
+            focusPlanId={focusPlanId}
             onSelectJob={handleSelectJob}
           />
         ) : (
@@ -490,6 +491,7 @@ export function PipelineJobsSection({
             error={listView.error}
             approx={listView.approx}
             hasServiceFilter={hasServiceFilter}
+            focusPlanId={focusPlanId}
             onSelectJob={handleSelectJob}
           />
         )}

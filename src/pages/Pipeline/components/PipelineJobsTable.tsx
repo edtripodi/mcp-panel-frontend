@@ -202,7 +202,9 @@ export function PipelineJobsTable({
           classNames={PLANS_TABLE_CLASS_NAMES}
           selectionMode="single"
           onRowAction={(key) => {
-            const found = items.find((it) => it.job.id === Number(key));
+            const found = items.find(
+              (it) => `${it.kind}-${it.job.id}` === String(key),
+            );
             if (found) onSelectJob(found);
           }}
         >
@@ -219,7 +221,15 @@ export function PipelineJobsTable({
           </TableHeader>
           <TableBody items={items}>
             {(entry) => (
-              <TableRow key={entry.job.id} className="cursor-pointer">
+              // Compound key: distintos stages tienen ID-spaces separados
+              // (Triage #15 ≠ Design #15 ≠ Feature #15). Sin prefijo, React
+              // Aria colisiona claves y deja filas fantasma en las
+              // transiciones de `items` — típico al aplicar/quitar el filtro
+              // por plan_id.
+              <TableRow
+                key={`${entry.kind}-${entry.job.id}`}
+                className="cursor-pointer"
+              >
                 {(columnKey) => (
                   <TableCell
                     className={responsiveClass(columnKey as ColumnKey)}

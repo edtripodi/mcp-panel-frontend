@@ -76,7 +76,7 @@ export function PipelineJobsCards({
         >
           {items.map((entry) => (
             <div
-              key={entry.job.id}
+              key={`${entry.kind}-${entry.job.id}`}
               className={
                 "border border-divider rounded-md overflow-hidden "
                 + "hover:border-primary/40 transition-colors"
