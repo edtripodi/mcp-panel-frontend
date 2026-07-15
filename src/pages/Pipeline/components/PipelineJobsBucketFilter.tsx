@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import {
-  JOB_BUCKET_LABELS, JOB_BUCKET_ORDER, JOB_BUCKET_TOOLTIPS,
+  JOB_BUCKET_LABELS, JOB_BUCKET_TOOLTIPS, PIPELINE_TAB_BUCKET_ORDER,
   type JobBucket,
 } from "../utils/jobBuckets";
 
@@ -33,7 +33,7 @@ export function PipelineJobsBucketFilter({
         className="flex flex-wrap items-center gap-1"
       >
         <span className="text-xs text-default-500 mr-1">Filtro:</span>
-        {JOB_BUCKET_ORDER.map((b) => {
+        {PIPELINE_TAB_BUCKET_ORDER.map((b) => {
           const active = value === b;
           const count = counts[b];
           return (

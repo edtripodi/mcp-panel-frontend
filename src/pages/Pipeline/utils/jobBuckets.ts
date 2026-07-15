@@ -29,6 +29,14 @@ export const JOB_BUCKET_ORDER: readonly JobBucket[] = [
   "all", "in_progress", "awaiting_answers", "needs_human", "finalized",
 ];
 
+/** Orden visual del filtro de bucket en las tabs "Pipeline" embebidas de
+ *  Bugs/FRs/Directivas — prioriza lo accionable (Esperando respuesta →
+ *  Necesita humano → En curso) por encima de lo terminado y del sin-filtro.
+ *  Sandbox mantiene `JOB_BUCKET_ORDER` (arriba) para su BucketBar. */
+export const PIPELINE_TAB_BUCKET_ORDER: readonly JobBucket[] = [
+  "awaiting_answers", "needs_human", "in_progress", "finalized", "all",
+];
+
 export const JOB_BUCKET_LABELS: Record<JobBucket, string> = {
   all: "Todas",
   in_progress: "En curso",
