@@ -2,7 +2,7 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Clock } from "lucide-react";
+import { AlertTriangle, Clock, ExternalLink } from "lucide-react";
 import { useEffect } from "react";
 import { mcp } from "../../../api/managementClient";
 import {
@@ -207,6 +207,22 @@ export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailPr
       </main>
 
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
+        {onOpenPlan && (
+          <AppTooltip
+            variant="action"
+            title="Abrir el plan asociado. Las acciones (Reencolar auto-fix, Reclasificar, Marcar fixed, etc.) viven en el header del plan detail."
+          >
+            <Button
+              size="sm"
+              color="primary"
+              variant="flat"
+              startContent={<ExternalLink size={14} />}
+              onPress={() => onOpenPlan(lite.plan_id)}
+            >
+              Abrir plan
+            </Button>
+          </AppTooltip>
+        )}
         <Button size="sm" variant="light" onPress={onClose}>Cerrar</Button>
       </footer>
     </div>

@@ -436,15 +436,32 @@ function InfoNote({ children }: { children: React.ReactNode }) {
 }
 
 function StageInfoBanner({ pipeline }: { pipeline: PlanPipelineState }) {
+  // Para stages triage/fix, las acciones humanas (Reencolar auto-fix,
+  // Reclasificar, Marcar fixed/duplicado, overrides staff) viven en el header
+  // del PlanDetail (PlanActions). El banner acá redirige explícitamente en
+  // vez de decir "sin acción disponible" — antes engañaba al user que veía
+  // triage.done + plan.need_human sin saber por dónde desbloquear.
+  const isBugStage = pipeline.stage === "triage" || pipeline.stage === "fix";
   return (
-    <div className="rounded-md border border-default-200 p-3 flex items-center gap-2">
-      <Info size={16} className="text-default-500 shrink-0" />
-      <p className="text-xs text-default-600">
-        Pipeline en stage <code>{pipeline.stage ?? "desconocido"}</code> ·
-        #{pipeline.job_id} · status{" "}
-        <code>{pipeline.job_status}</code>. Sin acción humana disponible desde
-        acá.
-      </p>
+    <div className="rounded-md border border-default-200 p-3 flex items-start gap-2">
+      <Info size={16} className="text-default-500 shrink-0 mt-0.5" />
+      <div className="text-xs text-default-600 space-y-1">
+        <p>
+          Pipeline en stage <code>{pipeline.stage ?? "desconocido"}</code> ·
+          #{pipeline.job_id} · status <code>{pipeline.job_status}</code>.
+        </p>
+        {isBugStage ? (
+          <p>
+            Las acciones sobre este bug (
+            <strong>Reencolar auto-fix</strong>,{" "}
+            <strong>Reclasificar</strong>, <strong>Marcar fixed</strong>,{" "}
+            <strong>Marcar duplicado</strong>, overrides staff) viven en el
+            header del plan.
+          </p>
+        ) : (
+          <p>Sin acción humana disponible desde acá.</p>
+        )}
+      </div>
     </div>
   );
 }
