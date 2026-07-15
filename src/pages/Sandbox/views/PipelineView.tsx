@@ -224,11 +224,13 @@ export function PipelineView({
     feature: bucketCountsByStage.feature[bucket],
   }), [bucketCountsByStage, bucket]);
 
-  // Jump-to-job por `plan_id`. La barra de búsqueda de Planes empuja el id
-  // como prop; escaneamos las 3 listas y saltamos al match. `lastResolvedFocus`
-  // corta el loop del efecto: una vez resuelto para un id, no volvemos a
-  // patchear estado aunque cambien los arrays (staleTime del hook los
-  // refetchea periódicamente).
+  // Jump-to-tab por `plan_id`. La barra de búsqueda de Planes empuja el id
+  // como prop; escaneamos las 3 listas y saltamos al sub-tab de la etapa más
+  // avanzada que tenga match. NO auto-abrimos el JobDetail — el filtro
+  // client-side del sidebar (`focusPlanId` prop) reduce la lista al match, y
+  // el user decide si drillear. `lastResolvedFocus` corta el loop del efecto:
+  // una vez resuelto para un id, no volvemos a patchear estado aunque cambien
+  // los arrays (staleTime del hook los refetchea periódicamente).
   const [lastResolvedFocus, setLastResolvedFocus] = useState<number | null>(null);
   const [focusNotFound, setFocusNotFound] = useState<number | null>(null);
 
@@ -244,26 +246,23 @@ export function PipelineView({
     // Preferimos la etapa más avanzada: ahí vive el gate humano activo del
     // plan (si tiene feature_job, ése es el que importa; si sólo tiene design,
     // ése; si sólo triage, ése).
-    const featureMatch = jobsByStage.feature.find((j) => j.plan_id === focusPlanId);
+    const featureMatch = jobsByStage.feature.some((j) => j.plan_id === focusPlanId);
     if (featureMatch) {
-      patchState({ tab: "feature", selectedJobId: featureMatch.id });
-      setSelection({ kind: "feature", job: featureMatch });
+      patchState({ tab: "feature", selectedJobId: null });
       setLastResolvedFocus(focusPlanId);
       setFocusNotFound(null);
       return;
     }
-    const designMatch = jobsByStage.design.find((j) => j.plan_id === focusPlanId);
+    const designMatch = jobsByStage.design.some((j) => j.plan_id === focusPlanId);
     if (designMatch) {
-      patchState({ tab: "design", selectedJobId: designMatch.id });
-      setSelection({ kind: "design", job: designMatch });
+      patchState({ tab: "design", selectedJobId: null });
       setLastResolvedFocus(focusPlanId);
       setFocusNotFound(null);
       return;
     }
-    const triageMatch = jobsByStage.triage.find((j) => j.plan_id === focusPlanId);
+    const triageMatch = jobsByStage.triage.some((j) => j.plan_id === focusPlanId);
     if (triageMatch) {
-      patchState({ tab: "triage", selectedJobId: triageMatch.id });
-      setSelection({ kind: "triage", job: triageMatch });
+      patchState({ tab: "triage", selectedJobId: null });
       setLastResolvedFocus(focusPlanId);
       setFocusNotFound(null);
       return;
@@ -358,6 +357,7 @@ export function PipelineView({
               showActivityTab={showActivityTab}
               tabBadges={tabBadges}
               planKindFilter={planKindFilter}
+              focusPlanId={focusPlanId}
             />
           </aside>
 

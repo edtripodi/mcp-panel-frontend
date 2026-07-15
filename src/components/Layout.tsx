@@ -8,6 +8,7 @@ import {
   Bug,
   ChevronDown,
   ClipboardList,
+  GitBranch,
   KeyRound,
   Library,
   Lightbulb,
@@ -80,6 +81,7 @@ const NAV: NavItem[] = [
     label: "Pedidos de features",
     icon: Lightbulb,
   },
+  { to: "/pipeline", label: "Pipeline", icon: GitBranch },
   { to: "/directives", label: "Directivas", icon: Megaphone },
   { to: "/ideas", label: "Ideas", icon: Sparkles },
   { to: "/sprints", label: "Sprints", icon: Target },
@@ -120,6 +122,7 @@ function pendingByPath(
     case "/bugs": return counts.bugs;
     case "/feature-requests": return counts.featureRequests;
     case "/directives": return counts.directives;
+    case "/pipeline": return counts.pipeline;
     default: return undefined;
   }
 }

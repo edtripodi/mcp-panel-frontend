@@ -35,9 +35,7 @@ export function SandboxPage() {
           <p className="text-sm text-default-500 mt-1">
             Estado del mount (lease sobre el sandbox), worktrees y auditoría
             de la infra por backend. Las acciones humanas del pipeline
-            (contestar / aprobar / reintentar) viven en{" "}
-            <code>/bugs &gt; Pipeline</code> y{" "}
-            <code>/feature-requests &gt; Pipeline</code>.
+            (contestar / aprobar / reintentar) viven en <code>/pipeline</code>.
           </p>
         </div>
       </header>

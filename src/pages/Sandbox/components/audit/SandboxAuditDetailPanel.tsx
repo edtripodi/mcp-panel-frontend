@@ -182,10 +182,9 @@ interface LinkedPipelineBlockProps {
   resultCommit: string | null;
 }
 
-/** Cross-link al pipeline del auto-fixer que está usando este sandbox. La
- *  navegación va a `/feature-requests` (los FR pasan siempre por el
- *  pipeline); si el plan es un bug complex el usuario puede seguir hacia
- *  `/bugs > Pipeline`. El link default es genérico — el user elige. */
+/** Cross-link al pipeline del auto-fixer que está usando este sandbox.
+ *  Navega directo a `/pipeline?id=<planId>` — la página unifica bugs / FRs
+ *  y hace jump-to-stage por el plan focuseado. */
 function LinkedPipelineBlock({
   planId, jobId, status, branch, resultCommit,
 }: LinkedPipelineBlockProps) {
@@ -198,23 +197,13 @@ function LinkedPipelineBlock({
         <div className="flex items-center gap-1">
           <Button
             as={Link}
-            to={`/feature-requests?tab=pipeline`}
+            to={`/pipeline?id=${planId}`}
             size="sm"
             variant="flat"
             color="primary"
             endContent={<ExternalLink size={12} />}
           >
-            Feature requests
-          </Button>
-          <Button
-            as={Link}
-            to={`/bugs`}
-            size="sm"
-            variant="light"
-            color="primary"
-            endContent={<ExternalLink size={12} />}
-          >
-            Bugs
+            Abrir en Pipeline
           </Button>
         </div>
       </div>

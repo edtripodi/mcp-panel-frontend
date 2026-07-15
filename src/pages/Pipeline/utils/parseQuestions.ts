@@ -56,8 +56,24 @@ function computeFenceMask(lines: string[]): boolean[] {
   return mask;
 }
 
+/** Palabras/símbolos que un heading DEBE contener para ser considerado
+ *  pregunta. El worker (designer/executor) suele intercalar bloques de
+ *  contexto (`## Estado actual`, `## Contexto`, `## Diseño propuesto hasta
+ *  ahora`, `## <validator_key>`) con las preguntas reales — sin esta
+ *  whitelist, el parser trataba cada heading como pregunta y renderizaba
+ *  un textarea por bloque contextual. */
+const QUESTION_HEADING_MARKERS = /pregunta|question|\?|¿/i;
+
 function findHeadingStarts(lines: string[], mask: boolean[]): number[] {
-  return matchLineStarts(lines, mask, /^#{1,6}\s+\S/);
+  const out: number[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (mask[i]) continue;
+    const trimmed = lines[i].trimStart();
+    const m = /^#{1,6}\s+(\S.*)$/.exec(trimmed);
+    if (!m) continue;
+    if (QUESTION_HEADING_MARKERS.test(m[1])) out.push(i);
+  }
+  return out;
 }
 
 function findNumberedStarts(lines: string[], mask: boolean[]): number[] {

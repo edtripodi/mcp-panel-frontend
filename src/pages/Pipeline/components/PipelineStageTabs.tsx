@@ -1,19 +1,18 @@
-import { FileText, GitMerge, Shuffle } from "lucide-react";
-import type { PipelineStage } from "../hooks/useJobBucketCounts";
+import { FileText, GitMerge, Layers, Shuffle } from "lucide-react";
+import type { PipelineStageOrAll } from "../hooks/useJobBucketCounts";
 
 export interface PipelineStageTabsProps {
-  value: PipelineStage;
-  onChange: (next: PipelineStage) => void;
-  counts?: Partial<Record<PipelineStage, number>>;
+  value: PipelineStageOrAll;
+  onChange: (next: PipelineStageOrAll) => void;
+  counts?: Partial<Record<PipelineStageOrAll, number>>;
 }
 
-/** Primary tab bar de las 3 etapas del pipeline (Triage / Diseño / Feature)
- *  cuando el PipelineView está embebido como tab dentro de una página
- *  (Bugs / FRs / Directivas). Mismo look underline que FeatureRequestsTabsNav
- *  / BugsTabsNav / DirectivesTabsNav para coherencia visual.
+/** Primary tab bar de las etapas del pipeline: Todos (cross-etapa) /
+ *  Triage / Diseño / Feature. Mismo look underline que el resto de los
+ *  tab bars del panel para coherencia visual.
  *
- *  No incluye "Actividad" — ese sub-tab sólo tiene sentido en
- *  /sandbox?view=pipeline (audit variant) y ahí se sigue usando el sidebar
+ *  No incluye "Actividad" — ese sub-tab sólo tiene sentido en el
+ *  `PipelineView` de auditoría (`/sandbox`), que sigue usando el sidebar
  *  con `PipelineJobsSidebar`. */
 export function PipelineStageTabs({
   value, onChange, counts,
@@ -24,6 +23,14 @@ export function PipelineStageTabs({
       aria-label="Etapa del pipeline"
       className="flex flex-wrap gap-1 border-b border-divider"
     >
+      <TabBtn
+        active={value === "all"}
+        onClick={() => onChange("all")}
+        icon={<Layers size={14} />}
+        count={counts?.all}
+      >
+        Todos
+      </TabBtn>
       <TabBtn
         active={value === "triage"}
         onClick={() => onChange("triage")}

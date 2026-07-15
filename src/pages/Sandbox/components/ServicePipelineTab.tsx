@@ -23,14 +23,14 @@ const LIMIT_PER_SECTION = 10;
 export interface ServicePipelineTabProps {
   serviceSlug: string;
   /** Se dispara cuando el usuario clickea "Ver en Pipeline". El caller
-   *  típicamente cierra el drawer y navega al `?view=pipeline`. */
+   *  típicamente cierra el drawer y navega a `/pipeline`. */
   onNavigateToPipeline?: () => void;
 }
 
 /** Tab del drawer que lista los jobs del pipeline auto-fixer sobre este
  *  service: triage / design / feature. Fetchea las 3 bandejas en paralelo
  *  filtradas server-side por `service_slug`. Cada card compacta linkea "Ver
- *  en Pipeline" que cierra el drawer y setea `?view=pipeline&tab=<kind>` +
+ *  en Pipeline" que cierra el drawer y navega a `/pipeline?stage=<kind>` +
  *  filtra el service en la bandeja destino. */
 export function ServicePipelineTab(
   { serviceSlug, onNavigateToPipeline }: ServicePipelineTabProps,
@@ -70,9 +70,12 @@ export function ServicePipelineTab(
     staleTime: PIPELINE_TAB_STALE_MS,
   });
 
-  const goToPipeline = (tab: "triage" | "design" | "feature") => {
+  const goToPipeline = (stage: "triage" | "design" | "feature") => {
     onNavigateToPipeline?.();
-    navigate(`/sandbox?view=pipeline&tab=${tab}&service_slug=${encodeURIComponent(serviceSlug)}`);
+    const params = new URLSearchParams();
+    if (stage !== "triage") params.set("stage", stage);
+    params.set("job_service", serviceSlug);
+    navigate(`/pipeline?${params.toString()}`);
   };
 
   return (

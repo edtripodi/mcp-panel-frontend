@@ -22,6 +22,12 @@ const LIMIT = 200;
 /** Etapa del pipeline. Usado como key de `countsByStage`. */
 export type PipelineStage = "triage" | "design" | "feature";
 
+/** Etapa como aparece en el tab bar del pipeline: las 3 etapas server-side
+ *  + un pseudo-stage `"all"` que combina las 3 listas client-side. Es el
+ *  selector que el user ve, distinto de `PipelineStage` (que sigue siendo el
+ *  identificador server-side para elegir endpoint / clasificar un job). */
+export type PipelineStageOrAll = "all" | PipelineStage;
+
 /** Counts cross-etapa por bucket UX. Ver `jobBuckets.ts`. */
 export interface JobBucketCounts {
   counts: Record<JobBucket, number>;

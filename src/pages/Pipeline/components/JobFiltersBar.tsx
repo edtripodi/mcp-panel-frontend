@@ -31,10 +31,19 @@ export function JobFiltersBar({
   onChangeService, onChangeStatus, onReload, isFetching, ariaPrefix,
 }: JobFiltersBarProps) {
   const hasFilters = Boolean(serviceSlug || status);
+  // Cuando no hay statusOptions (stage="all" — enum distinto por etapa),
+  // ocultamos el dropdown y damos el ancho a Service.
+  const showStatus = statusOptions.length > 0;
 
   return (
     <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end flex-shrink-0">
-      <div className="col-span-4 md:col-span-4 xl:col-span-5">
+      <div
+        className={
+          showStatus
+            ? "col-span-4 md:col-span-4 xl:col-span-5"
+            : "col-span-4 md:col-span-6 xl:col-span-9"
+        }
+      >
         <Selector<ServiceItem>
           query={{
             key: ["getListarServicesPipeline"],
@@ -60,26 +69,28 @@ export function JobFiltersBar({
           ariaLabel={`Filtrar ${ariaPrefix} por service`}
         />
       </div>
-      <div className="col-span-4 md:col-span-2 xl:col-span-4">
-        <Select
-          size="sm"
-          variant="bordered"
-          label="Status"
-          selectedKeys={status ? new Set([status]) : new Set()}
-          onSelectionChange={(keys) => {
-            const k = Array.from(keys)[0] as string | undefined;
-            onChangeStatus(k ?? "");
-          }}
-          aria-label={`Filtrar ${ariaPrefix} por status`}
-        >
-          <>
-            <SelectItem key="">Todos</SelectItem>
-            {statusOptions.map((s) => (
-              <SelectItem key={s.value}>{s.label}</SelectItem>
-            ))}
-          </>
-        </Select>
-      </div>
+      {showStatus && (
+        <div className="col-span-4 md:col-span-2 xl:col-span-4">
+          <Select
+            size="sm"
+            variant="bordered"
+            label="Status"
+            selectedKeys={status ? new Set([status]) : new Set()}
+            onSelectionChange={(keys) => {
+              const k = Array.from(keys)[0] as string | undefined;
+              onChangeStatus(k ?? "");
+            }}
+            aria-label={`Filtrar ${ariaPrefix} por status`}
+          >
+            <>
+              <SelectItem key="">Todos</SelectItem>
+              {statusOptions.map((s) => (
+                <SelectItem key={s.value}>{s.label}</SelectItem>
+              ))}
+            </>
+          </Select>
+        </div>
+      )}
       <div className="col-span-4 md:col-span-2 xl:col-span-3 flex flex-wrap items-center justify-end gap-1">
         {hasFilters && (
           <Button

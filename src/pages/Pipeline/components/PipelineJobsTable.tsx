@@ -25,9 +25,16 @@ import { PIPELINE_JOB_KIND_LABEL } from "../../Sandbox/components/CompactJobCard
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import { KIND_COLOR } from "../../Plans/utils/planChipColors";
 import { PLANS_TABLE_CLASS_NAMES } from "../../Plans/utils/tableClassNames";
-import type { PipelineStage } from "../hooks/useJobBucketCounts";
+import type { PipelineStageOrAll } from "../hooks/useJobBucketCounts";
 import type { JobBucket } from "../utils/jobBuckets";
 import { JOB_BUCKET_LABELS } from "../utils/jobBuckets";
+
+/** Label del stage para el copy de la tabla ("Sin corridas de …"). Cuando
+ *  la vista combina las 3 etapas caemos a un genérico. */
+function stageCopyLabel(stage: PipelineStageOrAll): string {
+  if (stage === "all") return "corridas";
+  return `corridas de ${PIPELINE_JOB_KIND_LABEL[stage].toLowerCase()}`;
+}
 
 type ColumnKey =
   | "id"
@@ -81,7 +88,7 @@ function responsiveClass(key: ColumnKey): string {
 
 export interface PipelineJobsTableProps {
   items: PipelineJob[];
-  stage: PipelineStage;
+  stage: PipelineStageOrAll;
   bucket: JobBucket;
   totalUnfiltered: number;
   isLoading: boolean;
@@ -94,6 +101,10 @@ export interface PipelineJobsTableProps {
   /** Cuando hay serviceSlug filtrado, ocultamos la columna Service (redundante).
    *  Igual el user puede prenderla desde el menú si quiere. */
   hasServiceFilter: boolean;
+  /** Cuando se provee, la tabla asume que los items ya fueron pre-filtrados
+   *  al `plan_id` buscado (ver `PipelineJobsSection`). El label del contador
+   *  y el empty state cambian para reflejar el modo "búsqueda por ID". */
+  focusPlanId?: number | null;
 }
 
 /** Tabla de jobs de UNA stage del pipeline. Reusa `PLANS_TABLE_CLASS_NAMES`
@@ -102,7 +113,7 @@ export interface PipelineJobsTableProps {
  *  (el consumer setea el `view` del `PipelineJobDetailModal`). */
 export function PipelineJobsTable({
   items, stage, bucket, totalUnfiltered, isLoading, error, approx,
-  tableIdPrefix, onSelectJob, hasServiceFilter,
+  tableIdPrefix, onSelectJob, hasServiceFilter, focusPlanId,
 }: PipelineJobsTableProps) {
   const tableId = `${tableIdPrefix}-${stage}`;
 
@@ -149,13 +160,14 @@ export function PipelineJobsTable({
   }
   if (error) return <ApiErrorMessage error={error} />;
   if (items.length === 0) {
+    const label = stageCopyLabel(stage);
     return (
       <p className="text-default-500 mt-2">
-        {bucket === "all"
-          ? `Sin corridas de ${PIPELINE_JOB_KIND_LABEL[stage].toLowerCase()} `
-            + `con los filtros actuales.`
-          : `Sin corridas de ${PIPELINE_JOB_KIND_LABEL[stage].toLowerCase()} `
-            + `en "${JOB_BUCKET_LABELS[bucket]}".`}
+        {focusPlanId != null
+          ? `Sin ${label} para el plan #${focusPlanId}.`
+          : bucket === "all"
+          ? `Sin ${label} con los filtros actuales.`
+          : `Sin ${label} en "${JOB_BUCKET_LABELS[bucket]}".`}
       </p>
     );
   }
@@ -164,9 +176,18 @@ export function PipelineJobsTable({
     <div className="flex flex-col h-full gap-2">
       <div className="flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
         <p className="text-xs text-default-500">
-          {items.length} de {totalUnfiltered}
-          {approx && <> · aprox. (cap {totalUnfiltered}+)</>}
-          {bucket !== "all" && <> · filtro "{JOB_BUCKET_LABELS[bucket]}"</>}
+          {focusPlanId != null ? (
+            <>
+              {items.length} para plan #{focusPlanId}
+              {" · ID exacto ignora bucket/service/status"}
+            </>
+          ) : (
+            <>
+              {items.length} de {totalUnfiltered}
+              {approx && <> · aprox. (cap {totalUnfiltered}+)</>}
+              {bucket !== "all" && <> · filtro "{JOB_BUCKET_LABELS[bucket]}"</>}
+            </>
+          )}
         </p>
         <TableColumnsMenu
           columns={columns}
@@ -176,7 +197,7 @@ export function PipelineJobsTable({
       </div>
       <div className="flex-1 min-h-0 overflow-auto">
         <Table
-          aria-label={`Jobs de ${PIPELINE_JOB_KIND_LABEL[stage].toLowerCase()}`}
+          aria-label={`Jobs de ${stageCopyLabel(stage)}`}
           removeWrapper
           classNames={PLANS_TABLE_CLASS_NAMES}
           selectionMode="single"

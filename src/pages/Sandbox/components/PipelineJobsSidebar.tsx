@@ -46,6 +46,11 @@ export interface PipelineJobsSidebarProps {
    *  Pipeline` (`"feature_request"`) para que las tabs dejen de mezclar
    *  kinds. Undefined = sin filtro (comportamiento de `/sandbox?view=pipeline`). */
   planKindFilter?: PlanKind;
+  /** Cuando se provee, cada lista se filtra client-side a los jobs con ese
+   *  `plan_id`. Usado por el jump-to-job de la barra de búsqueda de Planes
+   *  para que el user vea sólo los jobs del plan buscado (en lugar de
+   *  auto-abrir el modal — ver PipelineView). */
+  focusPlanId?: number | null;
 }
 
 /** Sidebar de /sandbox?view=pipeline: sub-tabs (Triage/Diseño/Feature/
@@ -58,6 +63,7 @@ export function PipelineJobsSidebar(
     tab, onChangeTab, serviceSlug, status,
     selectedJobId, onSelectJob, bucket = "all",
     showActivityTab = true, tabBadges, planKindFilter,
+    focusPlanId,
   }: PipelineJobsSidebarProps,
 ) {
   return (
@@ -78,6 +84,7 @@ export function PipelineJobsSidebar(
             onSelectJob={onSelectJob}
             bucket={bucket}
             planKindFilter={planKindFilter}
+            focusPlanId={focusPlanId}
           />
         )}
         {tab === "design" && (
@@ -88,6 +95,7 @@ export function PipelineJobsSidebar(
             onSelectJob={onSelectJob}
             bucket={bucket}
             planKindFilter={planKindFilter}
+            focusPlanId={focusPlanId}
           />
         )}
         {tab === "feature" && (
@@ -98,6 +106,7 @@ export function PipelineJobsSidebar(
             onSelectJob={onSelectJob}
             bucket={bucket}
             planKindFilter={planKindFilter}
+            focusPlanId={focusPlanId}
           />
         )}
         {tab === "activity" && (
@@ -211,6 +220,7 @@ interface ListProps {
   onSelectJob: (job: PipelineJob) => void;
   bucket: JobBucket;
   planKindFilter?: PlanKind;
+  focusPlanId?: number | null;
 }
 
 function emptyMessage(bucket: JobBucket, stage: "triage" | "design" | "feature"): string {
@@ -222,6 +232,7 @@ function emptyMessage(bucket: JobBucket, stage: "triage" | "design" | "feature")
 
 function TriageList({
   serviceSlug, status, selectedJobId, onSelectJob, bucket, planKindFilter,
+  focusPlanId,
 }: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
@@ -245,10 +256,13 @@ function TriageList({
 
   const jobs = useMemo(
     () => {
-      const arr = (data?.triage_jobs ?? []).filter(Boolean);
+      let arr = (data?.triage_jobs ?? []).filter(Boolean);
+      // Filtro por ID exacto bypasea el bucket — consistente con `idLocked`
+      // de PlansFilters. Si no hay id, aplicamos el bucket normal.
+      if (focusPlanId != null) return arr.filter((j) => j.plan_id === focusPlanId);
       return arr.filter((j) => matchesBucket(j, bucket));
     },
-    [data, bucket],
+    [data, bucket, focusPlanId],
   );
 
   // Auto-select del primer job cuando no hay selectedJobId, o cuando el
@@ -296,6 +310,7 @@ function TriageList({
 
 function DesignList({
   serviceSlug, status, selectedJobId, onSelectJob, bucket, planKindFilter,
+  focusPlanId,
 }: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
@@ -319,10 +334,11 @@ function DesignList({
 
   const jobs = useMemo(
     () => {
-      const arr = (data?.design_jobs ?? []).filter(Boolean);
+      let arr = (data?.design_jobs ?? []).filter(Boolean);
+      if (focusPlanId != null) return arr.filter((j) => j.plan_id === focusPlanId);
       return arr.filter((j) => matchesBucket(j, bucket));
     },
-    [data, bucket],
+    [data, bucket, focusPlanId],
   );
 
   useEffect(() => {
@@ -365,6 +381,7 @@ function DesignList({
 
 function FeatureList({
   serviceSlug, status, selectedJobId, onSelectJob, bucket, planKindFilter,
+  focusPlanId,
 }: ListProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: [
@@ -388,10 +405,11 @@ function FeatureList({
 
   const jobs = useMemo(
     () => {
-      const arr = (data?.feature_jobs ?? []).filter(Boolean);
+      let arr = (data?.feature_jobs ?? []).filter(Boolean);
+      if (focusPlanId != null) return arr.filter((j) => j.plan_id === focusPlanId);
       return arr.filter((j) => matchesBucket(j, bucket));
     },
-    [data, bucket],
+    [data, bucket, focusPlanId],
   );
 
   useEffect(() => {

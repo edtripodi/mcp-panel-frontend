@@ -23,6 +23,48 @@ test("una sola pregunta (fallback silencioso)", () => {
   assert.deepEqual(parseDesignQuestions("- sola pregunta"), []);
 });
 
+test("headings sin marcador de pregunta → [] (bloques de contexto)", () => {
+  // Cuerpo típico del worker: contexto + una única sección de preguntas
+  // (que sola queda por debajo del umbral ≥2 → fallback blob).
+  const md = [
+    "## Estado actual",
+    "El branch tiene 3 commits pendientes de revisión.",
+    "",
+    "## Contexto",
+    "El validador de diff rebotó por un rename no cubierto.",
+  ].join("\n");
+  assert.deepEqual(parseDesignQuestions(md), []);
+});
+
+test("mezcla contexto + preguntas → sólo preguntas cortadas", () => {
+  const md = [
+    "## Estado actual",
+    "contexto que NO es pregunta",
+    "",
+    "## Pregunta 1: ¿va a sandbox?",
+    "detalle",
+    "",
+    "## Pregunta 2: ¿backfill?",
+    "detalle",
+  ].join("\n");
+  const out = parseDesignQuestions(md);
+  assert.equal(out.length, 2);
+  assert.match(out[0].text, /^## Pregunta 1/);
+  assert.match(out[1].text, /^## Pregunta 2/);
+});
+
+test("headings con `¿…?` sin la palabra 'pregunta' también matchean", () => {
+  const md = [
+    "## ¿Se corre en sandbox o prod?",
+    "detalle",
+    "",
+    "## ¿Backfill necesario?",
+    "detalle",
+  ].join("\n");
+  const out = parseDesignQuestions(md);
+  assert.equal(out.length, 2);
+});
+
 test("prosa suelta sin marcadores → []", () => {
   const md = "Necesito que me confirmes el criterio de idempotencia y también el TTL del cache.";
   assert.deepEqual(parseDesignQuestions(md), []);
@@ -30,13 +72,22 @@ test("prosa suelta sin marcadores → []", () => {
 
 // ─── Detectores ───
 
-test("headings ≥2 → parseados", () => {
-  const md = "## Uno\ncuerpo A\n\n## Dos\ncuerpo B\n\n## Tres\ncuerpo C";
+test("headings ≥2 con marcador de pregunta → parseados", () => {
+  const md = [
+    "## Pregunta uno",
+    "cuerpo A",
+    "",
+    "## Pregunta dos",
+    "cuerpo B",
+    "",
+    "## Pregunta tres",
+    "cuerpo C",
+  ].join("\n");
   const out = parseDesignQuestions(md);
   assert.equal(out.length, 3);
-  assert.match(out[0].text, /^## Uno/);
-  assert.match(out[1].text, /^## Dos/);
-  assert.match(out[2].text, /^## Tres/);
+  assert.match(out[0].text, /^## Pregunta uno/);
+  assert.match(out[1].text, /^## Pregunta dos/);
+  assert.match(out[2].text, /^## Pregunta tres/);
 });
 
 test("lista numerada ≥2 → parseados", () => {
@@ -60,20 +111,20 @@ test("bullets ≥2 → parseados", () => {
 
 test("prioridad: headings ganan sobre listas si ambos hay", () => {
   const md = [
-    "## Q1",
+    "## Pregunta Q1",
     "cuerpo con:",
     "- item A",
     "- item B",
     "",
-    "## Q2",
+    "## Pregunta Q2",
     "cuerpo con:",
     "- item C",
     "- item D",
   ].join("\n");
   const out = parseDesignQuestions(md);
   assert.equal(out.length, 2, "debe partir por headings, no por bullets");
-  assert.match(out[0].text, /^## Q1/);
-  assert.match(out[1].text, /^## Q2/);
+  assert.match(out[0].text, /^## Pregunta Q1/);
+  assert.match(out[1].text, /^## Pregunta Q2/);
   assert.match(out[0].text, /- item A/);
 });
 
