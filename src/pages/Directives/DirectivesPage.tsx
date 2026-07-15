@@ -21,10 +21,10 @@ import { readPinnedView, writePinnedView } from "../Plans/utils/pinnedView";
 import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
+import { PipelineJobsSection } from "../Pipeline/components/PipelineJobsSection";
 import {
   activePipelineCount, useJobBucketCounts,
 } from "../Pipeline/hooks/useJobBucketCounts";
-import { PipelineView } from "../Sandbox/views/PipelineView";
 import {
   DirectivesTabsNav, type DirectivesTab,
 } from "./components/DirectivesTabsNav";
@@ -156,16 +156,30 @@ export function DirectivesPage() {
     pipeline: activePipelineCount(bucketCounts),
   };
 
+  const isPipeline = tab === "pipeline";
+
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Directivas</h1>
+          <h1 className="text-2xl font-bold text-foreground">
+            {isPipeline ? "Jobs en el Pipeline" : "Directivas"}
+          </h1>
           <p className="text-sm text-default-500 mt-1">
-            To-dos generados automáticamente al cerrar planes BE con
-            <code className="mx-1">notify_consumers=true</code>. Cada FE
-            consumidor del backend recibe la directiva en su bandeja para
-            integrar el changelog.
+            {isPipeline ? (
+              <>
+                Bandejas de jobs (triage → diseño → feature) para las
+                directivas. Resolvé los gates humanos: contestar preguntas,
+                aprobar diseño, aprobar merge.
+              </>
+            ) : (
+              <>
+                To-dos generados automáticamente al cerrar planes BE con
+                <code className="mx-1">notify_consumers=true</code>. Cada FE
+                consumidor del backend recibe la directiva en su bandeja para
+                integrar el changelog.
+              </>
+            )}
           </p>
         </div>
       </header>
@@ -233,11 +247,13 @@ export function DirectivesPage() {
 
           {tab === "pipeline" && (
             <div className="flex-1 min-h-0 flex flex-col">
-              <PipelineView
+              <PipelineJobsSection
                 variant="management"
-                useUrlState={false}
-                hideActivityTab
+                tableIdPrefix="pipeline-jobs-directives"
+                viewModeSection="directives-pipeline"
                 focusPlanId={filters.id ? Number(filters.id) : null}
+                onOpenPlan={(planId) =>
+                  setKey("modalView", { kind: "detail", planId })}
                 filtersSlot={
                   <PlansFilters
                     filters={filters}

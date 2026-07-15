@@ -16,9 +16,9 @@ import { usePlansTabCounters } from "../Plans/hooks/usePlansTabCounters";
 import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
+import { PipelineJobsSection } from "../Pipeline/components/PipelineJobsSection";
 import { activePipelineCount } from "../Pipeline/hooks/useJobBucketCounts";
 import { usePipelineSummary } from "../Pipeline/hooks/usePipelineSummary";
-import { PipelineView } from "../Sandbox/views/PipelineView";
 import { BugsAutoFixTab } from "./components/BugsAutoFixTab";
 import { BugsListTab } from "./components/BugsListTab";
 import { BugsTabsNav, type BugsTab } from "./components/BugsTabsNav";
@@ -30,6 +30,9 @@ interface PageState {
   tab: BugsTab;
   modalView: PlansModalView;
 }
+
+const PIPELINE_TITLE = "Jobs en el Pipeline";
+const DEFAULT_TITLE = "Bugs";
 
 export function BugsPage() {
   const [state, setState] = useState<PageState>({
@@ -102,14 +105,28 @@ export function BugsPage() {
     pipeline: activePipelineCount(bucketCounts),
   };
 
+  const isPipeline = state.tab === "pipeline";
+
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Bugs</h1>
+          <h1 className="text-2xl font-bold text-foreground">
+            {isPipeline ? PIPELINE_TITLE : DEFAULT_TITLE}
+          </h1>
           <p className="text-sm text-default-500 mt-1">
-            Listado de bugs y panel del bot de auto-fix. La ACL recorta
-            automáticamente lo que cada caller puede ver.
+            {isPipeline ? (
+              <>
+                Bandejas de jobs (triage → diseño → feature) para los bugs.
+                Resolvé los gates humanos: contestar preguntas, aprobar
+                diseño, aprobar merge.
+              </>
+            ) : (
+              <>
+                Listado de bugs y panel del bot de auto-fix. La ACL recorta
+                automáticamente lo que cada caller puede ver.
+              </>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -145,12 +162,13 @@ export function BugsPage() {
               />
             )}
             {state.tab === "pipeline" && (
-              <PipelineView
+              <PipelineJobsSection
                 variant="management"
-                useUrlState={false}
-                hideActivityTab
-                focusPlanId={filters.id ? Number(filters.id) : null}
                 planKindFilter="bug"
+                tableIdPrefix="pipeline-jobs-bugs"
+                viewModeSection="bugs-pipeline"
+                focusPlanId={filters.id ? Number(filters.id) : null}
+                onOpenPlan={(planId) => openDetail(planId)}
                 filtersSlot={
                   <PlansFilters
                     filters={filters}

@@ -23,9 +23,9 @@ import {
   filtersFromUrl, filtersToUrl,
 } from "../Plans/utils/serializeFilters";
 import { PlansSummaryTable } from "../Plans/components/PlansSummaryTable";
+import { PipelineJobsSection } from "../Pipeline/components/PipelineJobsSection";
 import { activePipelineCount } from "../Pipeline/hooks/useJobBucketCounts";
 import { usePipelineSummary } from "../Pipeline/hooks/usePipelineSummary";
-import { PipelineView } from "../Sandbox/views/PipelineView";
 import {
   FeatureRequestsTabsNav, type FeatureRequestsTab,
 } from "./components/FeatureRequestsTabsNav";
@@ -172,20 +172,32 @@ export function FeatureRequestsPage() {
     pipeline: activePipelineCount(bucketCounts),
   };
 
+  const isPipeline = tab === "pipeline";
+
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3 flex-shrink-0">
         <div className="flex-1 min-w-0">
           <h1 className="text-2xl font-bold text-foreground">
-            Feature requests
+            {isPipeline ? "Jobs en el Pipeline" : "Feature requests"}
           </h1>
           <p className="text-sm text-default-500 mt-1">
-            Pedidos de superficie nueva (endpoints, vistas, capacidades) sobre
-            backends y frontends. Se auto-ejecutan por el pipeline (triage →
-            diseño → feature). El tab <strong>Listado</strong> muestra los FRs
-            como planes (con el chip Pipeline por fila); <strong>Pipeline</strong>
-            {" "}muestra las bandejas de jobs directamente para resolver los
-            gates humanos.
+            {isPipeline ? (
+              <>
+                Bandejas de jobs (triage → diseño → feature) para los feature
+                requests. Resolvé los gates humanos: contestar preguntas,
+                aprobar diseño, aprobar merge.
+              </>
+            ) : (
+              <>
+                Pedidos de superficie nueva (endpoints, vistas, capacidades) sobre
+                backends y frontends. Se auto-ejecutan por el pipeline (triage →
+                diseño → feature). El tab <strong>Listado</strong> muestra los FRs
+                como planes (con el chip Pipeline por fila); <strong>Pipeline</strong>
+                {" "}muestra las bandejas de jobs directamente para resolver los
+                gates humanos.
+              </>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -277,12 +289,14 @@ export function FeatureRequestsPage() {
           )}
 
           {tab === "pipeline" && (
-            <PipelineView
+            <PipelineJobsSection
               variant="management"
-              useUrlState={false}
-              hideActivityTab
-              focusPlanId={filters.id ? Number(filters.id) : null}
               planKindFilter="feature_request"
+              tableIdPrefix="pipeline-jobs-frs"
+              viewModeSection="feature-requests-pipeline"
+              focusPlanId={filters.id ? Number(filters.id) : null}
+              onOpenPlan={(planId) =>
+                setKey("modalView", { kind: "detail", planId })}
               filtersSlot={
                 <PlansFilters
                   filters={filters}
