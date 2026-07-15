@@ -21,9 +21,9 @@ import { CopyButton } from "../../../../components/CopyButton";
 import { PlanEventPayload } from "../../../../components/PlanEventPayload";
 import { VerdictChip } from "../../../../components/VerdictChip";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
-import { DesignAnswerForm } from "../../../Pipeline/components/forms/DesignAnswerForm";
+import { DesignJobDetail } from "../../../Pipeline/components/DesignJobDetail";
+import { FeatureJobDetail } from "../../../Pipeline/components/FeatureJobDetail";
 import { DesignApproveForm } from "../../../Pipeline/components/forms/DesignApproveForm";
-import { FeatureAnswerForm } from "../../../Pipeline/components/forms/FeatureAnswerForm";
 import { FeatureApproveMergeForm } from "../../../Pipeline/components/forms/FeatureApproveMergeForm";
 import { FeatureRequeueForm } from "../../../Pipeline/components/forms/FeatureRequeueForm";
 import { latestVerdicts } from "../../../Pipeline/utils/featureVerdicts";
@@ -50,14 +50,14 @@ function buildCopyText(flow: FeatureFlow): string {
   lines.push("\n## 2 · Diseño");
   lines.push(
     flow.design_job
-      ? `Design job #${flow.design_job.id} · status ${flow.design_job.status} · ${flow.design_job.rounds} ronda(s)`
+      ? `Diseño #${flow.design_job.id} · status ${flow.design_job.status} · ${flow.design_job.rounds} ronda(s)`
       : "(sin etapa de diseño)",
   );
 
   lines.push("\n## 3 · Implementación");
   if (flow.feature_job) {
     const verdicts = latestVerdicts(flow.feature_job.verdicts);
-    lines.push(`Feature job #${flow.feature_job.id} · status ${flow.feature_job.status}`);
+    lines.push(`Feature #${flow.feature_job.id} · status ${flow.feature_job.status}`);
     if (verdicts.length > 0) {
       const verdictLine = verdicts
         .map((v) =>
@@ -183,7 +183,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
         {design ? (
           <div className="border border-default-200 rounded-md p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <code className="text-xs text-default-500">job #{design.id}</code>
+              <code className="text-xs text-default-500">Diseño #{design.id}</code>
               <Chip
                 size="sm"
                 variant="flat"
@@ -215,7 +215,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
                     variant="flat"
                     startContent={<MessageSquare size={14} />}
                     onPress={() =>
-                      setModalView({ kind: "design_answer", job: design })}
+                      setModalView({ kind: "design_detail", job: design })}
                   >
                     Responder al designer
                   </Button>
@@ -248,7 +248,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
         {feature ? (
           <div className="border border-default-200 rounded-md p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <code className="text-xs text-default-500">job #{feature.id}</code>
+              <code className="text-xs text-default-500">Feature #{feature.id}</code>
               <Chip
                 size="sm"
                 variant="flat"
@@ -279,7 +279,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
                     variant="flat"
                     startContent={<MessageSquare size={14} />}
                     onPress={() =>
-                      setModalView({ kind: "feature_answer", job: feature })}
+                      setModalView({ kind: "feature_detail", job: feature })}
                   >
                     Responder al executor
                   </Button>
@@ -354,22 +354,22 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
         scrollBehavior="inside"
       >
         <ModalContent className="h-[85vh] flex flex-col overflow-hidden">
-          {modalView?.kind === "design_answer" && (
-            <DesignAnswerForm
-              job={modalView.job}
-              onSuccess={handleSuccess}
-              onCancel={closeModal}
+          {modalView?.kind === "design_detail" && (
+            <DesignJobDetail
+              lite={modalView.job}
+              onClose={closeModal}
+              onOpenAction={setModalView}
+            />
+          )}
+          {modalView?.kind === "feature_detail" && (
+            <FeatureJobDetail
+              lite={modalView.job}
+              onClose={closeModal}
+              onOpenAction={setModalView}
             />
           )}
           {modalView?.kind === "design_approve" && (
             <DesignApproveForm
-              job={modalView.job}
-              onSuccess={handleSuccess}
-              onCancel={closeModal}
-            />
-          )}
-          {modalView?.kind === "feature_answer" && (
-            <FeatureAnswerForm
               job={modalView.job}
               onSuccess={handleSuccess}
               onCancel={closeModal}

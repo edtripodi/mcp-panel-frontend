@@ -10,16 +10,14 @@ import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { CopyButton } from "../../../components/CopyButton";
 import { MarkdownView } from "../../../components/MarkdownView";
-import { useChatPrefill } from "../../../contexts/ChatPrefillContext";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../types/modalView";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
-import {
-  buildDesignAnswerContext,
-  buildDesignAnswerPrefill,
-} from "../utils/answerPrefill";
 import { humanizeValidatorHeadings } from "../utils/humanizeValidatorHeadings";
 import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
+import { useAnswerDraft } from "../utils/useAnswerDraft";
+import { useAnswerDesignJob } from "../hooks/useDesignJobMutations";
+import { AnswerQuestionsInline } from "./AnswerQuestionsInline";
 import { JobPlanSummary } from "./JobPlanSummary";
 import { PlanChip } from "./PlanChip";
 import { PipelineTraceability } from "./PipelineTraceability";
@@ -27,7 +25,7 @@ import { PipelineTraceability } from "./PipelineTraceability";
 function buildCopyText(job: DesignJob): string {
   const runSeconds = durationSeconds(job.requested_at, job.finished_at);
   return [
-    `# Diseño · job #${job.id}`,
+    `# Diseño #${job.id}`,
     `FR de origen: #${job.plan_id}`,
     `Service: ${job.service_slug ?? "—"}`,
     `Status: ${designJobStatusLabel(job.status)}`,
@@ -61,12 +59,12 @@ export interface DesignJobDetailProps {
 
 /** Detalle de una corrida del designer (`GET /design_jobs/{id}`): preguntas
  *  abiertas del ping-pong + diseño producido. Expone las acciones answer
- *  (gate read_public) y approve (gate staff-BE del slug o admin). */
+ *  (gate read_public, inline en el warning card) y approve (gate staff-BE
+ *  del slug o admin). */
 export function DesignJobDetail({
   lite, onClose, onOpenAction, onOpenPlan, variant = "management",
 }: DesignJobDetailProps) {
   const { isAdmin, has } = useWorkspace();
-  const { openChatWithPrefill } = useChatPrefill();
   const jobId = lite.id;
 
   const { data, isLoading, error } = useQuery({
@@ -89,6 +87,14 @@ export function DesignJobDetail({
   // answer: gate read_public → cualquiera que vea el job puede contestar.
   const canAnswer = job?.status === "awaiting_answers";
   const canOpenApprove = job?.status === "ready";
+  const interactive = variant === "management" && canAnswer;
+
+  const draft = useAnswerDraft("design", jobId, job?.questions_md);
+  const answer = useAnswerDesignJob({ id: jobId, plan_id: lite.plan_id });
+
+  const submitAnswer = () => {
+    answer.mutate(draft.composed, { onSuccess: () => draft.reset() });
+  };
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 overflow-hidden">
@@ -96,7 +102,7 @@ export function DesignJobDetail({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <h2 className="text-base md:text-lg font-semibold text-foreground">
-              Diseño · job #{jobId}
+              Diseño #{jobId}
             </h2>
             {job && (
               <Chip size="sm" variant="flat" color={designJobStatusColor(job.status)}>
@@ -169,14 +175,33 @@ export function DesignJobDetail({
               </section>
             )}
             {job.questions_md?.trim() && (
-              <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-2">
-                <p className="text-xs font-semibold text-warning-700 uppercase">
-                  Preguntas del designer
-                </p>
-                <MarkdownView
-                  source={humanizeValidatorHeadings(job.questions_md)}
-                  enhanceCode
-                />
+              <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-warning-700 uppercase">
+                    Preguntas del designer
+                  </p>
+                  {interactive && draft.isStructured && (
+                    <span className="text-xs text-warning-700">
+                      {draft.answeredCount} de {draft.questions.length} respondidas
+                    </span>
+                  )}
+                </div>
+                {interactive ? (
+                  <>
+                    <AnswerQuestionsInline
+                      draft={draft}
+                      humanizedQuestionsMd={humanizeValidatorHeadings(job.questions_md)}
+                      fallbackPlaceholder="Markdown libre. Retoma la MISMA sesión del designer (no arranca de cero)."
+                      fallbackDescription="El design-worker suma un round y sigue con tu respuesta. Podés dejar preguntas sin responder — se re-preguntan la próxima ronda."
+                    />
+                    {answer.isError && <ApiErrorMessage error={answer.error} />}
+                  </>
+                ) : (
+                  <MarkdownView
+                    source={humanizeValidatorHeadings(job.questions_md)}
+                    enhanceCode
+                  />
+                )}
               </section>
             )}
             {job.design_md?.trim() ? (
@@ -201,19 +226,16 @@ export function DesignJobDetail({
       </main>
 
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
-        {variant === "management" && job && canAnswer && (
+        {interactive && job && (
           <Button
             size="sm"
             color="primary"
-            variant="flat"
             startContent={<MessageSquare size={14} />}
-            onPress={() =>
-              openChatWithPrefill(
-                buildDesignAnswerPrefill(job),
-                buildDesignAnswerContext(job),
-              )}
+            isDisabled={!draft.canSubmit || answer.isPending}
+            isLoading={answer.isPending}
+            onPress={submitAnswer}
           >
-            Contestar preguntas
+            {draft.isStructured ? "Enviar respuestas" : "Enviar respuesta"}
           </Button>
         )}
         {variant === "management" && job && canOpenApprove && (

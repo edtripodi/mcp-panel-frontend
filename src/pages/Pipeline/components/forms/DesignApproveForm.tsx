@@ -36,7 +36,7 @@ export function DesignApproveForm({ job, onSuccess, onCancel }: DesignApproveFor
           Revisar / aprobar diseño
         </h2>
         <p className="text-xs text-default-500 mt-1">
-          Diseño · job #{job.id} · plan #{job.plan_id}
+          Diseño #{job.id} · plan #{job.plan_id}
         </p>
       </header>
 

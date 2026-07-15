@@ -12,7 +12,7 @@ import {
   PenLine,
   RotateCw,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   designJobStatusColor,
   designJobStatusLabel,
@@ -29,16 +29,17 @@ import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { MarkdownView } from "../../../../components/MarkdownView";
 import { FeatureApproveMergeForm } from "../../../Pipeline/components/forms/FeatureApproveMergeForm";
 import { FeatureRequeueForm } from "../../../Pipeline/components/forms/FeatureRequeueForm";
+import { AnswerQuestionsInline } from "../../../Pipeline/components/AnswerQuestionsInline";
 import {
   useAnswerDesignJob,
   useApproveDesignJob,
 } from "../../../Pipeline/hooks/useDesignJobMutations";
 import { useAnswerFeatureJob } from "../../../Pipeline/hooks/useFeatureJobMutations";
 import {
-  composeStructuredAnswers,
-  parseDesignQuestions,
-  type ParsedQuestion,
-} from "../../../Pipeline/utils/parseQuestions";
+  useAnswerDraft,
+  type AnswerDraftKind,
+} from "../../../Pipeline/utils/useAnswerDraft";
+import { humanizeValidatorHeadings } from "../../../Pipeline/utils/humanizeValidatorHeadings";
 
 export interface PlanResolutionActionsProps {
   pipeline: PlanPipelineState;
@@ -82,7 +83,7 @@ function DesignResolutionActions(
 
   return (
     <ActionsSurface
-      title={`Diseño · job #${pipeline.job_id}`}
+      title={`Diseño #${pipeline.job_id}`}
       statusColor={designJobStatusColor(job?.status ?? pipeline.job_status)}
       statusLabel={designJobStatusLabel(job?.status ?? pipeline.job_status)}
     >
@@ -109,13 +110,22 @@ function DesignAnswerInline(
   { job, onSent }: { job: DesignJob; onSent?: () => void },
 ) {
   const answer = useAnswerDesignJob(job);
-  const send = (text: string) => answer.mutate(text, { onSuccess: onSent });
+  const draft = useAnswerDraft("design", job.id, job.questions_md);
+  const send = () =>
+    answer.mutate(draft.composed, {
+      onSuccess: () => {
+        draft.reset();
+        onSent?.();
+      },
+    });
 
   return (
-    <AnswerInline
+    <AnswerInlineBlock
+      kind="design"
       title="Contestar al designer"
-      questionsMd={job.questions_md}
       description="Retoma la MISMA sesión del designer (+1 round). Podés dejar preguntas sin responder — se re-preguntan la próxima ronda."
+      questionsMd={job.questions_md}
+      draft={draft}
       isPending={answer.isPending}
       isError={answer.isError}
       error={answer.error}
@@ -228,7 +238,7 @@ function FeatureResolutionActions(
   return (
     <>
       <ActionsSurface
-        title={`Feature · job #${pipeline.job_id}`}
+        title={`Feature #${pipeline.job_id}`}
         statusColor={featureJobStatusColor(job?.status ?? pipeline.job_status)}
         statusLabel={featureJobStatusLabel(job?.status ?? pipeline.job_status)}
       >
@@ -306,13 +316,22 @@ function FeatureAnswerInline(
   { job, onSent }: { job: FeatureJob; onSent?: () => void },
 ) {
   const answer = useAnswerFeatureJob(job);
-  const send = (text: string) => answer.mutate(text, { onSuccess: onSent });
+  const draft = useAnswerDraft("feature", job.id, job.questions_md);
+  const send = () =>
+    answer.mutate(draft.composed, {
+      onSuccess: () => {
+        draft.reset();
+        onSent?.();
+      },
+    });
 
   return (
-    <AnswerInline
+    <AnswerInlineBlock
+      kind="feature"
       title="Contestar al executor"
-      questionsMd={job.questions_md}
       description="Retoma la MISMA sesión del executor (+1 round). Podés dejar preguntas sin responder — se re-preguntan la próxima ronda."
+      questionsMd={job.questions_md}
+      draft={draft}
       isPending={answer.isPending}
       isError={answer.isError}
       error={answer.error}
@@ -323,111 +342,40 @@ function FeatureAnswerInline(
 
 // ─── Answer inline compartido ──────────────────────────────────────────────
 
-interface AnswerInlineProps {
+interface AnswerInlineBlockProps {
+  kind: AnswerDraftKind;
   title: string;
   questionsMd: string | null | undefined;
   description: string;
+  draft: ReturnType<typeof useAnswerDraft>;
   isPending: boolean;
   isError: boolean;
   error: unknown;
-  onSend: (text: string) => void;
+  onSend: () => void;
 }
 
-/** N textareas cuando el parser detecta preguntas discretas (≥2), o 1 sola
- *  cuando el `questions_md` es prosa suelta / lista de 1 / vacía. En modo
- *  estructurado, respuestas parciales están permitidas: se envían sólo las
- *  no vacías y las restantes se re-preguntan en la próxima ronda. */
-function AnswerInline(
+/** Wrapper local del `AnswerQuestionsInline` compartido: agrega `h4` de
+ *  título, descripción bajo los inputs, error del mutation y botón "Enviar
+ *  respuestas" + contador. Vive dentro del `ActionsSurface` (chrome warning
+ *  ya provisto por el chip status). */
+function AnswerInlineBlock(
   {
-    title, questionsMd, description,
+    title, questionsMd, description, draft,
     isPending, isError, error, onSend,
-  }: AnswerInlineProps,
+  }: AnswerInlineBlockProps,
 ) {
-  const questions: ParsedQuestion[] = useMemo(
-    () => parseDesignQuestions(questionsMd),
-    [questionsMd],
-  );
-  const isStructured = questions.length > 0;
-
-  const [structured, setStructured] = useState<string[]>([]);
-  const [blob, setBlob] = useState("");
-
-  const answers = useMemo(() => {
-    if (!isStructured) return structured;
-    if (structured.length === questions.length) return structured;
-    return questions.map((_, i) => structured[i] ?? "");
-  }, [isStructured, questions, structured]);
-
-  const composed = isStructured
-    ? composeStructuredAnswers(questions, answers)
-    : blob;
-
-  const answeredCount = isStructured
-    ? answers.filter((a) => a.trim().length > 0).length
-    : (blob.trim().length > 0 ? 1 : 0);
-
-  const canSubmit = composed.trim().length > 0 && !isPending;
-
-  const setStructuredAt = (i: number, v: string) => {
-    setStructured((prev) => {
-      const next = prev.length === questions.length
-        ? [...prev]
-        : questions.map((_, k) => prev[k] ?? "");
-      next[i] = v;
-      return next;
-    });
-  };
+  const canSubmit = draft.canSubmit && !isPending;
 
   return (
     <div className="space-y-3">
       <h4 className="text-sm font-semibold text-foreground">{title}</h4>
 
-      {isStructured ? (
-        <ol className="space-y-3">
-          {questions.map((q, i) => (
-            <li
-              key={q.id}
-              className="rounded-md border border-default-200 bg-default-50 p-3 space-y-2"
-            >
-              <div className="text-xs text-default-700">
-                <MarkdownView source={q.text} />
-              </div>
-              <Textarea
-                size="sm"
-                variant="bordered"
-                label={`Respuesta ${i + 1}`}
-                placeholder="Markdown libre"
-                minRows={2}
-                value={answers[i] ?? ""}
-                onValueChange={(v) => setStructuredAt(i, v)}
-              />
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <>
-          {questionsMd?.trim() && (
-            <div className="bg-warning-50 border border-warning-200 rounded-md p-3">
-              <p className="text-xs font-semibold text-warning-700 uppercase mb-1">
-                Preguntas abiertas
-              </p>
-              <p className="text-xs text-warning-700 whitespace-pre-wrap">
-                {questionsMd}
-              </p>
-            </div>
-          )}
-          <Textarea
-            size="sm"
-            variant="bordered"
-            label="Tu respuesta"
-            placeholder="Markdown libre"
-            minRows={5}
-            isRequired
-            value={blob}
-            onValueChange={setBlob}
-          />
-        </>
-      )}
+      <AnswerQuestionsInline
+        draft={draft}
+        humanizedQuestionsMd={
+          questionsMd ? humanizeValidatorHeadings(questionsMd) : null
+        }
+      />
 
       <p className="text-xs text-default-500">{description}</p>
 
@@ -435,9 +383,9 @@ function AnswerInline(
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-default-500">
-          {isStructured
-            ? `${answeredCount} de ${questions.length} respondidas`
-            : (answeredCount === 1 ? "Lista para enviar" : "Vacía")}
+          {draft.isStructured
+            ? `${draft.answeredCount} de ${draft.questions.length} respondidas`
+            : (draft.answeredCount === 1 ? "Lista para enviar" : "Vacía")}
         </span>
         <Button
           size="sm"
@@ -445,9 +393,9 @@ function AnswerInline(
           startContent={<MessageSquare size={14} />}
           isDisabled={!canSubmit}
           isLoading={isPending}
-          onPress={() => onSend(composed)}
+          onPress={onSend}
         >
-          Enviar respuestas
+          {draft.isStructured ? "Enviar respuestas" : "Enviar respuesta"}
         </Button>
       </div>
     </div>
@@ -493,7 +441,7 @@ function StageInfoBanner({ pipeline }: { pipeline: PlanPipelineState }) {
       <Info size={16} className="text-default-500 shrink-0" />
       <p className="text-xs text-default-600">
         Pipeline en stage <code>{pipeline.stage ?? "desconocido"}</code> ·
-        job #{pipeline.job_id} · status{" "}
+        #{pipeline.job_id} · status{" "}
         <code>{pipeline.job_status}</code>. Sin acción humana disponible desde
         acá.
       </p>

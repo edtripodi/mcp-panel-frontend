@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FeatureJob, FeatureVerdictEntry } from "../../../../../api/types";
+import { ApiErrorMessage } from "../../../../../components/ApiErrorMessage";
 import {
   AppTooltip, CHART_TOOLTIP_CLASSES,
 } from "../../../../../components/ChartTooltipCard";
@@ -16,7 +17,9 @@ import {
 } from "../../../../../api/labels";
 import { latestVerdicts } from "../../../utils/featureVerdicts";
 import { humanizeValidatorHeadings } from "../../../utils/humanizeValidatorHeadings";
+import type { AnswerDraft } from "../../../utils/useAnswerDraft";
 import { verdictCounts } from "../../../utils/verdictCounts";
+import { AnswerQuestionsInline } from "../../AnswerQuestionsInline";
 import { JobPlanSummary } from "../../JobPlanSummary";
 import { PipelineTraceability } from "../../PipelineTraceability";
 
@@ -24,6 +27,13 @@ export interface SummaryTabProps {
   job: FeatureJob;
   onOpenPlan?: (planId: number) => void;
   onSelectVerdict: (validatorKey: string) => void;
+  /** Draft de respuesta owned by el shell. `null` cuando el job no está en
+   *  `awaiting_answers` o el detalle corre en `variant="audit"` — la card
+   *  amarilla degrada a read-only. El botón de submit vive en el footer del
+   *  shell, no acá. */
+  answerDraft?: AnswerDraft | null;
+  /** Error del mutation de answer, para renderizar bajo la card amarilla. */
+  answerError?: unknown;
 }
 
 /** Vista resumen — feature-parity con el detalle previo pero en grid 12-col
@@ -31,11 +41,14 @@ export interface SummaryTabProps {
  *  - `JobPlanSummary` + `PipelineTraceability` (span-12) en la fila superior.
  *  - Strip de verdict chips (span-8) + git/error card (span-4) en la del medio.
  *  - `questions_md` (span-12) cerca del CTA "Contestar preguntas" del footer. */
-export function SummaryTab({ job, onOpenPlan, onSelectVerdict }: SummaryTabProps) {
+export function SummaryTab({
+  job, onOpenPlan, onSelectVerdict, answerDraft, answerError,
+}: SummaryTabProps) {
   const verdicts = latestVerdicts(job.verdicts);
   const shortSha = job.result_commit ? job.result_commit.slice(0, 12) : null;
   const lastError = job.last_error?.trim();
   const questions = job.questions_md?.trim();
+  const interactive = answerDraft != null;
 
   return (
     <div className="h-full min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
@@ -104,14 +117,33 @@ export function SummaryTab({ job, onOpenPlan, onSelectVerdict }: SummaryTabProps
       )}
 
       {questions && (
-        <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-2">
-          <p className="text-xs font-semibold text-warning-700 uppercase flex items-center gap-1">
-            <GitPullRequestArrow size={12} /> Preguntas del executor
-          </p>
-          <MarkdownView
-            source={humanizeValidatorHeadings(questions)}
-            enhanceCode
-          />
+        <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-warning-700 uppercase flex items-center gap-1">
+              <GitPullRequestArrow size={12} /> Preguntas del executor
+            </p>
+            {interactive && answerDraft.isStructured && (
+              <span className="text-xs text-warning-700">
+                {answerDraft.answeredCount} de {answerDraft.questions.length} respondidas
+              </span>
+            )}
+          </div>
+          {interactive ? (
+            <>
+              <AnswerQuestionsInline
+                draft={answerDraft}
+                humanizedQuestionsMd={humanizeValidatorHeadings(questions)}
+                fallbackPlaceholder="Markdown libre. Retoma la MISMA sesión del executor (no arranca de cero)."
+                fallbackDescription="El feature-worker suma un round y sigue con tu respuesta. Podés dejar preguntas sin responder — se re-preguntan la próxima ronda."
+              />
+              {answerError != null && <ApiErrorMessage error={answerError} />}
+            </>
+          ) : (
+            <MarkdownView
+              source={humanizeValidatorHeadings(questions)}
+              enhanceCode
+            />
+          )}
         </section>
       )}
     </div>

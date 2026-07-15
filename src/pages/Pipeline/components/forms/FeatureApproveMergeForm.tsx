@@ -54,7 +54,7 @@ export function FeatureApproveMergeForm({
           Aprobar merge del feature
         </h2>
         <p className="text-xs text-default-500 mt-1">
-          Feature · job #{job.id} · plan #{job.plan_id}
+          Feature #{job.id} · plan #{job.plan_id}
         </p>
       </header>
 

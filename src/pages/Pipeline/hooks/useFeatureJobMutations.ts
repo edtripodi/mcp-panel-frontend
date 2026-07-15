@@ -19,8 +19,9 @@ function invalidateFeatureQueries(
   qc.invalidateQueries({ queryKey: ["getListarPlans"] });
 }
 
-/** Contesta al executor. Consumido por FeatureAnswerForm (modal) y por el
- *  bloque inline del PlanProgressTab. */
+/** Contesta al executor. Consumido por el `AnswerQuestionsInline` inline
+ *  del `FeatureJobDetail/tabs/SummaryTab` y por el `AnswerInlineBlock` del
+ *  PlanResolutionActions. */
 export function useAnswerFeatureJob(job: FeatureJobRef) {
   const qc = useQueryClient();
   return useMutation({

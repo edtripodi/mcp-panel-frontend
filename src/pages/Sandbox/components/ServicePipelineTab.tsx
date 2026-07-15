@@ -168,7 +168,7 @@ function PipelineSection(
 function TriageRow({ job }: { job: TriageJob }) {
   return (
     <li className="border border-default-200 rounded-md p-2 flex flex-wrap items-center gap-2">
-      <code className="text-xs text-default-500">job #{job.id}</code>
+      <code className="text-xs text-default-500">Triage #{job.id}</code>
       <Chip size="sm" variant="flat" color="default">
         {triageJobStatusLabel(job.status)}
       </Chip>
@@ -193,7 +193,7 @@ function TriageRow({ job }: { job: TriageJob }) {
 function DesignRow({ job }: { job: DesignJob }) {
   return (
     <li className="border border-default-200 rounded-md p-2 flex flex-wrap items-center gap-2">
-      <code className="text-xs text-default-500">job #{job.id}</code>
+      <code className="text-xs text-default-500">Diseño #{job.id}</code>
       <Chip size="sm" variant="flat" color={designJobStatusColor(job.status)}>
         {designJobStatusLabel(job.status)}
       </Chip>
@@ -214,7 +214,7 @@ function DesignRow({ job }: { job: DesignJob }) {
 function FeatureRow({ job }: { job: FeatureJob }) {
   return (
     <li className="border border-default-200 rounded-md p-2 flex flex-wrap items-center gap-2">
-      <code className="text-xs text-default-500">job #{job.id}</code>
+      <code className="text-xs text-default-500">Feature #{job.id}</code>
       <Chip size="sm" variant="flat" color={featureJobStatusColor(job.status)}>
         {featureJobStatusLabel(job.status)}
       </Chip>

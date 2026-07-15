@@ -3,7 +3,7 @@ import { Clock, MessageCircle } from "lucide-react";
 import {
   featureJobStatusColor, featureJobStatusLabel,
 } from "../../../../api/labels";
-import type { FeatureJob } from "../../../../api/types";
+import type { FeatureJob, PlanKind } from "../../../../api/types";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { CopyButton } from "../../../../components/CopyButton";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
@@ -14,6 +14,12 @@ export interface FeatureJobHeaderProps {
   jobId: number;
   job: FeatureJob | undefined;
   planId: number;
+  /** Kind del plan asociado — resuelto por el caller como
+   *  `job?.plan_kind ?? lite.plan_kind` porque el detail del feature_job
+   *  devuelve `plan_kind: null` (bug MCP #1991) y el spread `{...lite, ...data}`
+   *  pisa el valor bueno del lite. Sin este fallback el chip cae al
+   *  label genérico "plan #<id>" en lugar de "Feature request #<id>". */
+  planKindHint?: PlanKind | null;
   onOpenPlan?: (planId: number) => void;
   copyText?: string;
 }
@@ -22,7 +28,7 @@ export interface FeatureJobHeaderProps {
  *  en la fila superior, meta (service/rondas/design/feedback/timestamps) en
  *  la fila inferior. Compacto — no aporta scroll. */
 export function FeatureJobHeader({
-  jobId, job, planId, onOpenPlan, copyText,
+  jobId, job, planId, planKindHint, onOpenPlan, copyText,
 }: FeatureJobHeaderProps) {
   const runSeconds = durationSeconds(job?.requested_at, job?.finished_at);
   const showFeedback = typeof job?.feedback_count === "number"
@@ -32,7 +38,7 @@ export function FeatureJobHeader({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <h2 className="text-base md:text-lg font-semibold text-foreground">
-            Feature · job #{jobId}
+            Feature #{jobId}
           </h2>
           {job && (
             <Chip size="sm" variant="flat" color={featureJobStatusColor(job.status)}>
@@ -47,7 +53,7 @@ export function FeatureJobHeader({
           <PlanChip
             planId={planId}
             onOpen={onOpenPlan}
-            planKindHint={job?.plan_kind}
+            planKindHint={planKindHint}
           />
         </div>
         {job && copyText && (
@@ -63,9 +69,9 @@ export function FeatureJobHeader({
           {job.service_slug ? <code>{job.service_slug}</code> : null}
           <span>{job.rounds === 1 ? "1 ronda" : `${job.rounds} rondas`}</span>
           {typeof job.design_job_id === "number" && (
-            <AppTooltip variant="action" title={`Diseño de origen: design_job #${job.design_job_id}`}>
+            <AppTooltip variant="action" title={`Diseño de origen: Diseño #${job.design_job_id}`}>
               <Chip size="sm" variant="flat" color="secondary">
-                design #{job.design_job_id}
+                Diseño #{job.design_job_id}
               </Chip>
             </AppTooltip>
           )}

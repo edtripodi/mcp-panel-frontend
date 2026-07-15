@@ -20,10 +20,11 @@ function invalidateDesignQueries(
   qc.invalidateQueries({ queryKey: ["getListarPlans"] });
 }
 
-/** Contesta al designer. Consumido por el modal DesignAnswerForm y por el
- *  bloque inline del PlanProgressTab — un solo lugar que centraliza el POST
- *  + los invalidates. Callers pueden pasar su propio `onSuccess` en `mutate`;
- *  react-query lo ejecuta después del interno del hook. */
+/** Contesta al designer. Consumido por el `AnswerQuestionsInline` inline
+ *  del `DesignJobDetail` y por el `AnswerInlineBlock` del PlanResolutionActions
+ *  — un solo lugar que centraliza el POST + los invalidates. Callers pueden
+ *  pasar su propio `onSuccess` en `mutate`; react-query lo ejecuta después
+ *  del interno del hook. */
 export function useAnswerDesignJob(job: DesignJobRef) {
   const qc = useQueryClient();
   return useMutation({

@@ -19,6 +19,17 @@ export type PipelineJob =
   | { kind: "design"; job: DesignJob }
   | { kind: "feature"; job: FeatureJob };
 
+/** Label humano del kind del job — se usa como sustantivo en los cards del
+ *  sidebar y en headers/copy text de los detail. Reemplaza al genérico "job"
+ *  para que un `Triage #247` sea inequívocamente distinto de un `Feature #247`
+ *  (los tres tipos comparten espacio de IDs y antes se veía "job #247" en los
+ *  3, dependiendo del sub-tab activo). */
+export const PIPELINE_JOB_KIND_LABEL: Record<PipelineJobKind, string> = {
+  triage: "Triage",
+  design: "Diseño",
+  feature: "Feature",
+};
+
 export interface CompactJobCardProps {
   entry: PipelineJob;
   isSelected: boolean;
@@ -50,7 +61,7 @@ export function CompactJobCard(
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
           <code className="text-xs font-semibold text-foreground">
-            job #{entry.job.id}
+            {PIPELINE_JOB_KIND_LABEL[entry.kind]} #{entry.job.id}
           </code>
           {showServiceSlug && entry.job.service_slug && (
             <code className="text-[10px] text-default-500">

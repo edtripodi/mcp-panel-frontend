@@ -29,7 +29,7 @@ function isFeatureRoute(job: TriageJob): boolean {
 function buildCopyText(job: TriageJob): string {
   const runSeconds = durationSeconds(job.picked_at, job.finished_at);
   return [
-    `# Triage · job #${job.id}`,
+    `# Triage #${job.id}`,
     `Plan de origen: #${job.plan_id}`,
     job.plan_status ? `Estado del plan: ${planStatusLabel(job.plan_status)}` : null,
     `Service: ${job.service_slug ?? "—"}`,
@@ -91,7 +91,7 @@ export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailPr
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <h2 className="text-base md:text-lg font-semibold text-foreground">
-              Triage · job #{jobId}
+              Triage #{jobId}
             </h2>
             {job && (
               <Chip size="sm" variant="flat" color={triageJobStatusColor(job.status)}>

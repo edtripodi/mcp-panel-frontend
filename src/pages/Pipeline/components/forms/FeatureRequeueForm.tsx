@@ -50,7 +50,7 @@ export function FeatureRequeueForm({ job, onSuccess, onCancel }: FeatureRequeueF
           Reintentar feature
         </h2>
         <p className="text-xs text-default-500 mt-1">
-          Feature · job #{job.id} · plan #{job.plan_id}
+          Feature #{job.id} · plan #{job.plan_id}
         </p>
       </header>
 

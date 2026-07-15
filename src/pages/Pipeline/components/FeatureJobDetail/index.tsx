@@ -10,13 +10,11 @@ import { mcp } from "../../../../api/managementClient";
 import type { FeatureJob } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
-import { useChatPrefill } from "../../../../contexts/ChatPrefillContext";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../../types/modalView";
-import {
-  buildFeatureAnswerContext, buildFeatureAnswerPrefill,
-} from "../../utils/answerPrefill";
+import { useAnswerFeatureJob } from "../../hooks/useFeatureJobMutations";
 import { latestVerdicts } from "../../utils/featureVerdicts";
+import { useAnswerDraft } from "../../utils/useAnswerDraft";
 import { distinctValidators } from "../../utils/verdictCounts";
 import { buildCopyText } from "./buildCopyText";
 import { FeatureJobHeader } from "./FeatureJobHeader";
@@ -55,13 +53,12 @@ export interface FeatureJobDetailProps {
  *  scroll gigante. El header y footer son sticky; el contenido de cada tab
  *  se contiene en su propia superficie.
  *
- *  Expone answer (gate read_public), approve_merge y requeue (gate staff-BE
- *  del slug o admin). */
+ *  Expone answer (gate read_public, inline en el warning card del Resumen),
+ *  approve_merge y requeue (gate staff-BE del slug o admin). */
 export function FeatureJobDetail({
   lite, onClose, onOpenAction, onOpenPlan, variant = "management",
 }: FeatureJobDetailProps) {
   const { isAdmin, has } = useWorkspace();
-  const { openChatWithPrefill } = useChatPrefill();
   const jobId = lite.id;
   const { data, isLoading, error } = useQuery({
     queryKey: ["getFeatureJob", jobId],
@@ -115,6 +112,23 @@ export function FeatureJobDetail({
   const canAnswer = job?.status === "awaiting_answers";
   const canMerge = job?.status === "ready_review" || job?.status === "awaiting_merge";
   const canRequeue = job?.status === "need_human" || job?.status === "failed";
+  const interactive = variant === "management" && canAnswer;
+
+  // Draft de respuesta vive en el shell para poder rendear el botón "Enviar
+  // respuestas" en el footer sticky mientras los inputs viven adentro del
+  // SummaryTab. Cuando el user cambia de tab los drafts persisten en state
+  // + localStorage.
+  const draft = useAnswerDraft("feature", jobId, job?.questions_md);
+  const answer = useAnswerFeatureJob({ id: jobId, plan_id: lite.plan_id });
+
+  const submitAnswer = () => {
+    answer.mutate(draft.composed, {
+      onSuccess: () => {
+        draft.reset();
+        setTab("summary");
+      },
+    });
+  };
 
   const copyText = job ? buildCopyText(job) : undefined;
 
@@ -124,6 +138,7 @@ export function FeatureJobDetail({
         jobId={jobId}
         job={job}
         planId={lite.plan_id}
+        planKindHint={job?.plan_kind ?? lite.plan_kind}
         onOpenPlan={onOpenPlan}
         copyText={copyText}
       />
@@ -173,6 +188,8 @@ export function FeatureJobDetail({
                 job={job}
                 onOpenPlan={onOpenPlan}
                 onSelectVerdict={openVerdict}
+                answerDraft={interactive ? draft : null}
+                answerError={interactive && answer.isError ? answer.error : null}
               />
             )}
             {tab === "verification" && (
@@ -194,20 +211,22 @@ export function FeatureJobDetail({
         </>
       )}
 
-      <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
-        {variant === "management" && job && canAnswer && (
+      <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
+        {interactive && job && draft.isStructured && (
+          <span className="text-xs text-default-500 mr-auto">
+            {draft.answeredCount} de {draft.questions.length} respondidas
+          </span>
+        )}
+        {interactive && job && (
           <Button
             size="sm"
             color="primary"
-            variant="flat"
             startContent={<MessageSquare size={14} />}
-            onPress={() =>
-              openChatWithPrefill(
-                buildFeatureAnswerPrefill(job),
-                buildFeatureAnswerContext(job),
-              )}
+            isDisabled={!draft.canSubmit || answer.isPending}
+            isLoading={answer.isPending}
+            onPress={submitAnswer}
           >
-            Contestar preguntas
+            {draft.isStructured ? "Enviar respuestas" : "Enviar respuesta"}
           </Button>
         )}
         {variant === "management" && job && canRequeue && (

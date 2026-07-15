@@ -18,13 +18,13 @@ export function buildCopyText(job: FeatureJob): string {
     : null;
   const runSeconds = durationSeconds(job.requested_at, job.finished_at);
   return [
-    `# Feature · job #${job.id}`,
+    `# Feature #${job.id}`,
     `FR de origen: #${job.plan_id}`,
     `Service: ${job.service_slug ?? "—"}`,
     `Status: ${featureJobStatusLabel(job.status)}`,
     `Rondas: ${job.rounds}`,
     typeof job.design_job_id === "number"
-      ? `Diseño de origen: design_job #${job.design_job_id}` : null,
+      ? `Diseño de origen: Diseño #${job.design_job_id}` : null,
     job.branch ? `Branch: ${job.branch}` : null,
     job.result_commit ? `Commit: ${job.result_commit}` : null,
     job.requested_at ? `Encolado: ${job.requested_at}` : null,

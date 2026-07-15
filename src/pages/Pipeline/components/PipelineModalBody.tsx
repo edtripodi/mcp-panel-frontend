@@ -2,9 +2,7 @@ import type { PipelineModalView } from "../types/modalView";
 import { DesignJobDetail } from "./DesignJobDetail";
 import { FeatureJobDetail } from "./FeatureJobDetail";
 import { TriageJobDetail } from "./TriageJobDetail";
-import { DesignAnswerForm } from "./forms/DesignAnswerForm";
 import { DesignApproveForm } from "./forms/DesignApproveForm";
-import { FeatureAnswerForm } from "./forms/FeatureAnswerForm";
 import { FeatureApproveMergeForm } from "./forms/FeatureApproveMergeForm";
 import { FeatureRequeueForm } from "./forms/FeatureRequeueForm";
 
@@ -19,10 +17,11 @@ export interface PipelineModalBodyProps {
 }
 
 /** Renderiza el detalle de un job del pipeline o el form de una acción
- *  (answer/approve/merge/requeue). Es content-only — no incluye `<Modal>`
- *  wrapper. Se reusa desde `PipelineModal` (en /pipeline) y desde
- *  `PipelineJobEmbed` (embebido en PlansModal cuando el chooser elige
- *  "Abrir aquí"). */
+ *  (approve/merge/requeue). La acción "answer" es inline dentro del
+ *  respectivo `*JobDetail` (warning card + botón en footer), no un form
+ *  separado. Es content-only — no incluye `<Modal>` wrapper. Se reusa desde
+ *  `PipelineModal` (en /pipeline) y desde `PipelineJobEmbed` (embebido en
+ *  PlansModal cuando el chooser elige "Abrir aquí"). */
 export function PipelineModalBody({
   view, onClose, onSetView, onOpenPlan,
 }: PipelineModalBodyProps) {
@@ -48,28 +47,12 @@ export function PipelineModalBody({
           onOpenPlan={onOpenPlan}
         />
       );
-    case "design_answer":
-      return (
-        <DesignAnswerForm
-          job={view.job}
-          onSuccess={onClose}
-          onCancel={() => onSetView({ kind: "design_detail", job: view.job })}
-        />
-      );
     case "design_approve":
       return (
         <DesignApproveForm
           job={view.job}
           onSuccess={onClose}
           onCancel={() => onSetView({ kind: "design_detail", job: view.job })}
-        />
-      );
-    case "feature_answer":
-      return (
-        <FeatureAnswerForm
-          job={view.job}
-          onSuccess={onClose}
-          onCancel={() => onSetView({ kind: "feature_detail", job: view.job })}
         />
       );
     case "feature_merge":
