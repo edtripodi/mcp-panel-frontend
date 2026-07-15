@@ -41,10 +41,15 @@ function parseStage(raw: string | null): PipelineStage {
     : "triage";
 }
 
+/** Default del filtro de bucket en las tabs Pipeline embebidas: caemos en
+ *  "Esperando respuesta" porque ése es el bucket donde el user tiene que
+ *  actuar primero (gates humanos abiertos). "Todas" queda como opt-in. */
+const DEFAULT_BUCKET: JobBucket = "awaiting_answers";
+
 function parseBucket(raw: string | null): JobBucket {
   return raw && VALID_BUCKETS.has(raw as JobBucket)
     ? (raw as JobBucket)
-    : "all";
+    : DEFAULT_BUCKET;
 }
 
 export interface PipelineJobsSectionProps {
@@ -131,7 +136,7 @@ export function PipelineJobsSection({
         else params.set("stage", patchObj.stage);
       }
       if ("bucket" in patchObj && patchObj.bucket !== undefined) {
-        if (patchObj.bucket === "all") params.delete("bucket");
+        if (patchObj.bucket === DEFAULT_BUCKET) params.delete("bucket");
         else params.set("bucket", patchObj.bucket);
       }
       if ("serviceSlug" in patchObj && patchObj.serviceSlug !== undefined) {
