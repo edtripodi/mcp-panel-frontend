@@ -22,7 +22,7 @@ export function PipelineModal({ view, onClose, onSetView }: PipelineModalProps) 
       size="3xl"
       scrollBehavior="inside"
     >
-      <ModalContent className="h-[85vh] flex flex-col overflow-hidden">
+      <ModalContent className="h-[85vh] max-w-[57.6rem] flex flex-col overflow-hidden">
         <PipelineModalBody
           view={view}
           onClose={onClose}

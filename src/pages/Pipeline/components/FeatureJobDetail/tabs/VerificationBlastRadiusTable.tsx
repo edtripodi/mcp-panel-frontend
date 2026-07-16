@@ -27,8 +27,8 @@ export function VerificationBlastRadiusTable({
           {entries.length} · {affected} afectado{affected === 1 ? "" : "s"}
         </span>
       </div>
-      <div className="rounded-md border border-divider overflow-hidden">
-        <table className="w-full text-xs">
+      <div className="rounded-md border border-divider overflow-x-auto">
+        <table className="w-full min-w-[640px] text-xs">
           <thead className="bg-default-50 text-default-600">
             <tr>
               <th className="text-left px-2 py-1 font-medium">Símbolo</th>
