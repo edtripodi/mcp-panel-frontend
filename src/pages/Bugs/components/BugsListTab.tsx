@@ -115,6 +115,7 @@ export function BugsListTab({ onSelectBug, onOpenBugFlow }: BugsListTabProps) {
               onPatch={handlePatchFilters}
               onReset={handleResetFilters}
               showKindFilter={false}
+              kindsOverride={BUG_ONLY}
               awaitingConfig={{ kinds: BUG_ONLY, cacheNamespace: "bugs" }}
               compact
             />

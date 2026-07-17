@@ -169,6 +169,7 @@ export function PlansPage() {
                   filters={filters}
                   onPatch={handlePatchFilters}
                   onReset={handleResetFilters}
+                  kindsOverride={kindsOverride}
                   compact
                 />
               }

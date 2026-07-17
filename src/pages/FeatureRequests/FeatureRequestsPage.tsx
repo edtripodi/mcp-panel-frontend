@@ -158,7 +158,7 @@ export function FeatureRequestsPage() {
                   onPatch={handlePatchFilters}
                   onReset={handleResetFilters}
                   showKindFilter={false}
-                  showXlsxExport={false}
+                  kindsOverride={FEATURE_REQUEST_ONLY}
                   awaitingConfig={{
                     kinds: FEATURE_REQUEST_ONLY,
                     cacheNamespace: "feature_requests",

@@ -136,6 +136,7 @@ export function DirectivesPage() {
                   onPatch={handlePatchFilters}
                   onReset={handleResetFilters}
                   showKindFilter={false}
+                  kindsOverride={DIRECTIVE_ONLY}
                   compact
                 />
               }

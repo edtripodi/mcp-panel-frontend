@@ -67,9 +67,13 @@ export interface PlansFiltersProps {
    *  kind queda lockeado a 'bug'). Default true. */
   showKindFilter?: boolean;
   /** Muestra el botón "Exportar XLSX" en la barra. Default true. Se apaga en
-   *  secciones que no necesitan export dedicado (ej. /feature-requests, donde
-   *  el resumen por scope reemplaza al dump XLSX como resumen operativo). */
+   *  secciones que no necesitan export dedicado. */
   showXlsxExport?: boolean;
+  /** Kinds efectivos de la sección (ej. `['bug']` en /bugs). El export lo usa
+   *  para acotar el dump al mismo pool que la tabla muestra — matchea el
+   *  `kindsOverride` de `PlansTable`. Cuando `undefined`, el export cae a
+   *  `filters.kinds` (secciones sin lock de kind, ej. /pipeline). */
+  kindsOverride?: PlanKind[];
   /** Habilita la tira de chips-toggle "Pendientes" (server-side por
    *  `awaiting_human` / `pending_action`). Sólo tiene sentido en secciones
    *  cuyo kind trae pipeline: `bug` y `feature_request`. Cuando `undefined`,
@@ -207,6 +211,7 @@ const LOCK_TOOLTIP = "Filtrando por ID exacto — los demás filtros no aplican"
 export function PlansFilters({
   filters, onPatch, onReset, showKindFilter = true,
   showXlsxExport = true,
+  kindsOverride,
   awaitingConfig,
   compact = false,
 }: PlansFiltersProps) {
@@ -335,7 +340,9 @@ export function PlansFilters({
   );
 
   const extraActions =
-    showXlsxExport && canExport ? <ExportXlsxButton filters={filters} /> : null;
+    showXlsxExport && canExport
+      ? <ExportXlsxButton filters={filters} kindsOverride={kindsOverride} />
+      : null;
 
   // En compact la fila hermana muestra sólo los toggles (Mine only /
   // Top-level only) debajo del input — export/reset y chips awaiting viven
@@ -616,20 +623,32 @@ function AdvancedFiltersIconButton({
 
 // ---- Export XLSX (progress-logs) ------------------------------------
 
-function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
-  // El Popover (no-controlado) abre al presionar el botón y muestra el
-  // progreso y, al terminar, el link de descarga. NO abrimos la pestaña con
-  // window.open en onSuccess — al vivir en un callback async (fuera del gesto
-  // de click) los navegadores lo bloquean como popup. En su lugar renderizamos
-  // un ancla real que el usuario cliquea: ese sí es gesto directo, nunca se
-  // bloquea, y de paso el enlace presigned queda visible/reintentable.
+function ExportXlsxButton({
+  filters, kindsOverride,
+}: {
+  filters: PlansFilters;
+  kindsOverride?: PlanKind[];
+}) {
+  // Popover CONTROLADO: `PopoverTrigger` de HeroUI clona su hijo e inyecta su
+  // propio `onPress` para abrir/cerrar, sobrescribiendo cualquier `onPress`
+  // custom del Button. Por eso disparamos la mutación desde `onOpenChange`
+  // (evento del propio Popover) en vez de `onPress` del Button.
+  // NO abrimos la pestaña con window.open en onSuccess — al vivir en un
+  // callback async (fuera del gesto de click) los navegadores lo bloquean como
+  // popup. En su lugar renderizamos un ancla real que el usuario cliquea: ese
+  // sí es gesto directo, nunca se bloquea, y de paso el enlace presigned queda
+  // visible/reintentable.
+  const [isOpen, setIsOpen] = useState(false);
   const exportReport = useMutation({
     mutationFn: async () => {
       // El body acepta los mismos filtros que /plans para acotar el export.
-      // Si el endpoint los ignora, el server hace dump completo (fine).
+      // `kindsOverride` matchea el lock de kind de la sección (bug / directive
+      // / feature_request), así el XLSX no sale de ese pool.
       // Saco page/page_size porque el export no pagina (es un dump).
       const { page: _page, page_size: _page_size, ...body } =
-        filtersToServerParams(filters, { page: 1, page_size: 1 });
+        filtersToServerParams(filters, {
+          page: 1, page_size: 1, kindsOverride,
+        });
       return (
         await mcp.post<ProgressLogsReportResponse>(
           "/api/management/reports/progress-logs", body,
@@ -638,13 +657,25 @@ function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
     },
   });
 
+  const handleOpenChange = (next: boolean) => {
+    setIsOpen(next);
+    // Cada apertura re-lanza el reporte con los filtros actuales — así el user
+    // puede reabrir después de cambiar filtros y obtener un XLSX fresco. No
+    // disparamos si ya hay una request en vuelo.
+    if (next && !exportReport.isPending) exportReport.mutate();
+  };
+
   const res = exportReport.data;
   const expiresLabel = typeof res?.expires_in === "number"
     ? `El enlace expira en ~${Math.max(1, Math.round(res.expires_in / 60))} min.`
     : "El enlace expira en unos minutos.";
 
   return (
-    <Popover placement="bottom-end">
+    <Popover
+      placement="bottom-end"
+      isOpen={isOpen}
+      onOpenChange={handleOpenChange}
+    >
       <PopoverTrigger>
         <Button
           size="sm"
@@ -652,7 +683,6 @@ function ExportXlsxButton({ filters }: { filters: PlansFilters }) {
           color="default"
           startContent={<Download size={14} />}
           isLoading={exportReport.isPending}
-          onPress={() => exportReport.mutate()}
         >
           Exportar XLSX
         </Button>
