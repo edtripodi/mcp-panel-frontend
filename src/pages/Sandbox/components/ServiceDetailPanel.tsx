@@ -1,7 +1,14 @@
-import { Button } from "@heroui/button";
-import { X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { mcp } from "../../../api/managementClient";
 import type { MountState } from "../../../api/types";
+import { SandboxActionStrip } from "./SandboxActionStrip";
 import { ServiceDetailTabs, type ServiceDetailTab } from "./ServiceDetailTabs";
+
+/** Cache dedup: mismo queryKey + params que el `mountQuery` de
+ *  `ServiceDetailTabs` — el fetch se hace UNA vez y ambos consumidores leen la
+ *  misma cache. `staleTime` alto porque el detail panel no es la fuente de
+ *  actualización; los mutations que impactan mount invalidan explícitamente. */
+const MOUNT_STALE_MS = 5 * 60 * 1000;
 
 export interface ServiceDetailPanelProps {
   serviceSlug: string;
@@ -12,27 +19,37 @@ export interface ServiceDetailPanelProps {
   onNavigateToPipeline?: () => void;
 }
 
-/** Panel in-page del detalle del sandbox de un service. Reemplaza al
- *  `ServiceDetailDrawer` (drawer overlay con backdrop) por un split
- *  master-detail: el detalle vive al lado del sidebar de cards
- *  compactas, sin tapar el resto del layout.
+/** Panel in-page del detalle del sandbox de un service. Master-detail:
+ *  vive al lado del sidebar de cards compactas, sin tapar el resto del
+ *  layout.
  *
- *  Sin paddings extra: el header y el contenido usan el mismo `px` que
- *  el resto del `Card` de la vista, y el `ServiceDetailTabs` (que ya es
- *  agnóstico al contenedor — CLAUDE.md regla 18) aprovecha todo el
- *  ancho disponible. */
+ *  Header con action strip icon-only (patrón proyecto): Cambiar branch,
+ *  Reclamar, Nuevo worktree, Renovar, Liberar, Cerrar. El resto del detalle
+ *  se organiza en tabs (`ServiceDetailTabs`) — Resumen / Worktrees / Commits
+ *  / Historial / Cola / Pipeline. */
 export function ServiceDetailPanel(
   {
     serviceSlug, initialTab, onClose,
     onRequestMount, onCreateWorktree, onNavigateToPipeline,
   }: ServiceDetailPanelProps,
 ) {
+  const mountQuery = useQuery({
+    queryKey: ["getMountState", serviceSlug],
+    queryFn: async () => (
+      await mcp.get<MountState>(
+        `/api/management/services/${serviceSlug}/mount`,
+      )
+    ).data,
+    staleTime: MOUNT_STALE_MS,
+    refetchOnMount: false,
+  });
+
   return (
     <section
       aria-label={`Detalle del sandbox de ${serviceSlug}`}
       className="flex flex-col h-full min-h-0 bg-content1"
     >
-      <header className="flex items-start justify-between gap-3 px-4 py-3 border-b border-divider flex-shrink-0">
+      <header className="flex flex-col gap-2 px-4 py-3 border-b border-divider flex-shrink-0">
         <div className="min-w-0">
           <code className="text-base font-semibold text-foreground block truncate">
             {serviceSlug}
@@ -41,15 +58,13 @@ export function ServiceDetailPanel(
             Sandbox — estado del mount, worktrees, historial y cola.
           </span>
         </div>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="light"
-          aria-label="Cerrar detalle"
-          onPress={onClose}
-        >
-          <X size={16} />
-        </Button>
+        <SandboxActionStrip
+          serviceSlug={serviceSlug}
+          mount={mountQuery.data ?? null}
+          onRequestMount={onRequestMount}
+          onCreateWorktree={onCreateWorktree}
+          onClose={onClose}
+        />
       </header>
 
       <div className="flex-1 min-h-0 overflow-hidden px-4 pt-2 pb-3">

@@ -26,7 +26,6 @@ import { RequestMountModal } from "../components/RequestMountModal";
 import { SandboxEmptyState } from "../components/SandboxEmptyState";
 import type { ServiceRow } from "../components/ServiceRow";
 import { SandboxAuditCards } from "../components/audit/SandboxAuditCards";
-import { SandboxAuditDetailPanel } from "../components/audit/SandboxAuditDetailPanel";
 import { SandboxAuditFilters } from "../components/audit/SandboxAuditFilters";
 import { SandboxAuditKpiStrip } from "../components/audit/SandboxAuditKpiStrip";
 import {
@@ -169,10 +168,6 @@ export function SandboxAuditView() {
 
   const handleSelectSlug = useCallback((slug: string) => {
     writeUrl(filters, slug);
-  }, [filters, writeUrl]);
-
-  const handleCloseDetail = useCallback(() => {
-    writeUrl(filters, null);
   }, [filters, writeUrl]);
 
   const services = useQuery({
@@ -340,11 +335,6 @@ export function SandboxAuditView() {
     qc.invalidateQueries({ queryKey: ["getSandboxFrPendingSummary"] });
   }, [qc]);
 
-  const selectedRow = useMemo(
-    () => selectedSlug ? filteredRows.find((r) => r.service.slug === selectedSlug) ?? null : null,
-    [filteredRows, selectedSlug],
-  );
-
   const [columnVisibility, setColumnVisibility] = useState<
     TableColumnVisibility<SandboxAuditColumnKey>
   >(() => getStoredVisibility(SANDBOX_AUDIT_TABLE_ID, SANDBOX_AUDIT_COLUMNS));
@@ -372,6 +362,9 @@ export function SandboxAuditView() {
 
   const handleRequestMount = useCallback((row: AuditRow) => {
     if (row.mount) setModalView({ kind: "request_mount", row });
+  }, []);
+  const handleCreateWorktree = useCallback((row: AuditRow) => {
+    if (row.mount) setModalView({ kind: "create_worktree", row });
   }, []);
 
   // Modal del plan asociado al chip "plan #N" de la columna Pipeline.
@@ -425,22 +418,15 @@ export function SandboxAuditView() {
     <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden relative">
       {/* Antes envolvía en `<Card><CardBody>`; ahora es plano para embed
           dentro del Card del contenedor (`ServicesView` o `SandboxPage`).
-          El Card externo evita el nested-card y sus paddings duplicados. */}
-        {/* Columna principal: KPI + view switch + sub-tabs + filtros + listado.
-            Toma el ancho completo del Card; cuando hay detalle abierto,
-            se le agrega `pr-[480px+p-3]` para reservar el espacio del drawer
-            overlay (evita que el contenido quede tapado). En desktop la
-            tabla siempre queda accesible con scroll horizontal (los anchos
-            fijos de columnas fuerzan un intrinsic width mayor al available
-            cuando el drawer overlaya la parte derecha). En mobile, el
-            drawer ocupa todo el ancho y tapa la columna (padding-right no
-            aplica en < md). */}
+          El Card externo evita el nested-card y sus paddings duplicados.
+          Nota histórica: hasta 2026-07 este view tenía su propio drawer
+          overlay (`SandboxAuditDetailPanel`). Ahora es dead code — apenas
+          se setea `?slug=` en URL, `ServicesView` desmonta este view y
+          renderiza `ServiceDetailPanel` en su lugar (owner del detalle
+          expandido con tabs). Este view se enfoca en el dashboard: KPI +
+          view switch + sub-tabs + filtros + listado. */}
         <div
-          className={
-            "min-w-0 flex-1 min-h-0 flex flex-col gap-3 p-3 overflow-hidden "
-            + "transition-[padding] duration-150 "
-            + (selectedRow ? "md:pr-[calc(480px+0.75rem)]" : "")
-          }
+          className="min-w-0 flex-1 min-h-0 flex flex-col gap-3 p-3 overflow-hidden"
         >
           <div className="flex flex-col gap-2 flex-shrink-0">
             <div className="flex items-start justify-between gap-2">
@@ -495,6 +481,8 @@ export function SandboxAuditView() {
                   hasFilters={hasActiveLiveFilters}
                   columnVisibility={columnVisibility}
                   onOpenPlan={handleOpenPlan}
+                  onRequestMount={handleRequestMount}
+                  onCreateWorktree={handleCreateWorktree}
                 />
               ) : (
                 <SandboxAuditCards
@@ -532,31 +520,6 @@ export function SandboxAuditView() {
             </div>
           )}
         </div>
-
-        {/* Drawer (absolute overlay). En desktop se posiciona a la derecha
-            con ancho fijo (~480px), altura completa del CardBody, sombra
-            fuerte para separación visual. En mobile toma full-screen (tapa
-            la columna principal). Como es `absolute` NO empuja el flujo:
-            el padding-right de la columna principal reserva el espacio
-            visualmente y la tabla queda con scroll horizontal para las
-            columnas que caen bajo el drawer. */}
-        {selectedRow && (
-          <aside
-            key={selectedRow.service.slug}
-            className={
-              "absolute top-0 right-0 bottom-0 z-10 "
-              + "bg-content1 sandbox-detail-enter "
-              + "flex flex-col overflow-hidden "
-              + "w-full md:w-[480px] md:border-l md:border-divider md:shadow-2xl"
-            }
-          >
-            <SandboxAuditDetailPanel
-              row={selectedRow}
-              devsById={devsById}
-              onClose={handleCloseDetail}
-            />
-          </aside>
-        )}
 
       {modalView?.kind === "request_mount" && modalView.row.mount && (
         <RequestMountModal

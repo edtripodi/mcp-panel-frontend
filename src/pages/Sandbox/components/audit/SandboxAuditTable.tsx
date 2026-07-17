@@ -1,10 +1,12 @@
+import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import {
-  AlertTriangle, Bot, GitBranch, GitCommitHorizontal, User, Workflow,
+  AlertTriangle, Bot, GitBranch, GitBranchPlus, GitCommitHorizontal, Hand,
+  User, Workflow,
 } from "lucide-react";
 import { useMemo } from "react";
 import type { LocalDev } from "../../../../api/types";
@@ -20,6 +22,9 @@ import {
   appliedDiffersFromCanonical, needsHumanAttention,
   pickHeadGit, pickHeadWorktree,
 } from "../../utils/auditRows";
+import { SwitchWorktreePopover } from "../SwitchWorktreePopover";
+import { useWorkspace } from "../../../../contexts/WorkspaceContext";
+import { canManageWorktree, canMount } from "../../utils/mountCaps";
 
 export type SandboxAuditColumnKey =
   | "slug"
@@ -30,7 +35,8 @@ export type SandboxAuditColumnKey =
   | "when"
   | "holder"
   | "queue"
-  | "pipeline";
+  | "pipeline"
+  | "actions";
 
 export const SANDBOX_AUDIT_COLUMNS: ReadonlyArray<
   TableColumnSpec<SandboxAuditColumnKey>
@@ -44,14 +50,14 @@ export const SANDBOX_AUDIT_COLUMNS: ReadonlyArray<
   { key: "holder", label: "Holder · TTL" },
   { key: "queue", label: "Cola" },
   { key: "pipeline", label: "Pipeline" },
+  { key: "actions", label: "Acciones", alwaysVisible: true },
 ];
 
 /** Anchos fijos por columna. Sirven a dos propósitos: (1) rendering compacto
  *  para que quepan todas cuando el drawer está abierto, (2) forzar un
- *  intrinsic width del `<Table>` mayor al ancho útil (container - drawer),
- *  para que `overflow-x-auto` del padre siempre dispare scrollbar cuando
- *  el drawer overlaya el lado derecho. Suma total ~1600px — cabe holgado
- *  sin drawer en pantallas >=1700px, dispara scroll con drawer abierto. */
+ *  intrinsic width del `<Table>` mayor al ancho útil, para que
+ *  `overflow-x-auto` del padre siempre dispare scrollbar cuando el ancho
+ *  útil sea menor al total. */
 export const SANDBOX_AUDIT_COLUMN_WIDTHS: Record<SandboxAuditColumnKey, number> = {
   slug: 220,
   applied: 160,
@@ -62,6 +68,7 @@ export const SANDBOX_AUDIT_COLUMN_WIDTHS: Record<SandboxAuditColumnKey, number> 
   holder: 160,
   queue: 70,
   pipeline: 220,
+  actions: 140,
 };
 
 export const SANDBOX_AUDIT_TABLE_ID = "sandbox-audit-table";
@@ -98,6 +105,14 @@ export interface SandboxAuditTableProps {
    *  detalle del plan asociado al feature_job vivo. Sin este callback el
    *  chip queda no-clickeable (solo tooltip). */
   onOpenPlan?: (planId: number) => void;
+  /** Abre `RequestMountModal` con opciones avanzadas (preempt, prioridad,
+   *  source_plan_id). Se dispara desde el icon-button "Reclamar" de la
+   *  columna Acciones y desde "Opciones avanzadas" del popover de "Cambiar
+   *  branch". */
+  onRequestMount: (row: AuditRow) => void;
+  /** Abre `CreateWorktreeModal`. Se dispara desde el icon-button "Nuevo
+   *  worktree" de la columna Acciones. */
+  onCreateWorktree: (row: AuditRow) => void;
 }
 
 /** Tabla "Sandboxes vivos ahora" del dashboard de auditoría. 1 row por
@@ -106,7 +121,7 @@ export interface SandboxAuditTableProps {
  *  (`estructura-ui-ux`). Click en row abre el detail panel. */
 export function SandboxAuditTable({
   rows, devsById, selectedSlug, onSelectSlug, isLoading, hasFilters,
-  columnVisibility, onOpenPlan,
+  columnVisibility, onOpenPlan, onRequestMount, onCreateWorktree,
 }: SandboxAuditTableProps) {
   const visibleColumns = useMemo(
     () => SANDBOX_AUDIT_COLUMNS.filter(
@@ -181,7 +196,7 @@ export function SandboxAuditTable({
               <TableCell>
                 {renderCell(
                   item, columnKey as SandboxAuditColumnKey, devsById,
-                  onOpenPlan,
+                  onOpenPlan, onRequestMount, onCreateWorktree,
                 )}
               </TableCell>
             )}
@@ -199,6 +214,8 @@ function renderCell(
   key: SandboxAuditColumnKey,
   devsById: Map<number, LocalDev>,
   onOpenPlan: ((planId: number) => void) | undefined,
+  onRequestMount: (row: AuditRow) => void,
+  onCreateWorktree: (row: AuditRow) => void,
 ): React.ReactNode {
   const git = pickHeadGit(item.row.mount);
   const wt = pickHeadWorktree(item.row.mount);
@@ -407,9 +424,98 @@ function renderCell(
         <span className="text-xs text-default-400">—</span>
       );
 
+    case "actions":
+      return (
+        <RowActions
+          row={item.row}
+          onRequestMount={onRequestMount}
+          onCreateWorktree={onCreateWorktree}
+        />
+      );
+
     default:
       return null;
   }
+}
+
+interface RowActionsProps {
+  row: AuditRow;
+  onRequestMount: (row: AuditRow) => void;
+  onCreateWorktree: (row: AuditRow) => void;
+}
+
+/** Icon strip por row: 3 acciones fast-path que no requieren tener el
+ *  detail panel abierto — Cambiar branch (popover con fetch on-demand del
+ *  mount), Reclamar (RequestMountModal), Nuevo worktree
+ *  (CreateWorktreeModal). Renovar/Liberar se quedan afuera: dependen del
+ *  lease_token guardado en sesión, que sólo tiene sentido cuando el user
+ *  está trabajando activamente en ese sandbox (contexto del detail
+ *  panel).
+ *
+ *  Todos los botones usan `stopPropagation` para no gatear el `onRowAction`
+ *  del `<TableRow>` (que abre el detail panel). Sin eso, cada click en un
+ *  icon-button también seleccionaría la row. */
+function RowActions(
+  { row, onRequestMount, onCreateWorktree }: RowActionsProps,
+) {
+  const { has } = useWorkspace();
+  const slug = row.service.slug;
+  const mountAllowed = canMount(has, slug);
+  const manageWorktreeAllowed = canManageWorktree(has, slug);
+
+  return (
+    <div
+      className="flex items-center gap-0.5"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+      }}
+    >
+      <SwitchWorktreePopover
+        serviceSlug={slug}
+        mount={row.mount}
+        onOpenAdvanced={() => onRequestMount(row)}
+      />
+      <AppTooltip
+        variant="action"
+        title={
+          mountAllowed
+            ? "Reclamar sandbox (opciones avanzadas)"
+            : "Requiere capability mount_sandbox"
+        }
+      >
+        <Button
+          size="sm"
+          isIconOnly
+          variant="light"
+          aria-label="Reclamar sandbox"
+          isDisabled={!mountAllowed}
+          onPress={() => onRequestMount(row)}
+        >
+          <Hand size={14} />
+        </Button>
+      </AppTooltip>
+      <AppTooltip
+        variant="action"
+        title={
+          manageWorktreeAllowed
+            ? "Crear nuevo worktree"
+            : "Requiere capability manage_worktree"
+        }
+      >
+        <Button
+          size="sm"
+          isIconOnly
+          variant="light"
+          aria-label="Crear nuevo worktree"
+          isDisabled={!manageWorktreeAllowed}
+          onPress={() => onCreateWorktree(row)}
+        >
+          <GitBranchPlus size={14} />
+        </Button>
+      </AppTooltip>
+    </div>
+  );
 }
 
 function truncate(text: string, max: number): string {
