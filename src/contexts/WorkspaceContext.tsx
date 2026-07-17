@@ -71,10 +71,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const isAdmin = ws.me.is_admin;
     const has = (cap: string, scope?: ScopeRef): boolean => {
       if (isAdmin) return true;
-      const key = !scope || scope.type === "global"
-        ? "global:*"
-        : `${scope.type}:${scope.id}`;
-      const caps = ws.effective_capabilities[key];
+      const globalCaps = ws.effective_capabilities["global:*"];
+      if (Array.isArray(globalCaps) && globalCaps.includes(cap)) return true;
+      if (!scope || scope.type === "global") return false;
+      const caps = ws.effective_capabilities[`${scope.type}:${scope.id}`];
       return Array.isArray(caps) && caps.includes(cap);
     };
     const canManage = isAdmin
