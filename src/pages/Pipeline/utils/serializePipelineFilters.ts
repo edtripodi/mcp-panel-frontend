@@ -326,3 +326,41 @@ export function plansToJobFilters(
   if (p.pending_action) patch.pending_action = p.pending_action;
   return patch;
 }
+
+/** Aplica `PlansFilters` sobre un `PipelineJobFilters` como master
+ *  autoritativo: los campos shared se sobreescriben con el estado de plans
+ *  (incluidos los clears — un shared que quedó vacío en plans queda vacío
+ *  en jobs). Los campos exclusivos del pipeline (service_slug, status del
+ *  job, plan_kind, plan_ids, last_error, outcome, classification,
+ *  awaiting_kind, rangos requested/finished_at) se preservan.
+ *
+ *  Sirve para el bridge unidireccional `PlansFilters compact` → `job_*` en
+ *  `PipelinePage`: cada patch/reset sobre la barra shared se refleja en la
+ *  URL del pipeline. El popover local del pipeline puede seguir tocando los
+ *  mismos campos; el último write gana. */
+export function applyPlansToJobFilters(
+  job: PipelineJobFilters,
+  plans: PlansFilters,
+): PipelineJobFilters {
+  return {
+    ...job,
+    scope_type: plans.scope_type,
+    scope_id: plans.scope_type ? plans.scope_id : "",
+    assignee_dev_email: plans.assignee_email,
+    author_dev_email: plans.created_by_email,
+    assigned_team_role_slug: plans.team_role_slug,
+    sprint_id: plans.sprint_id,
+    plan_status: plans.status,
+    plan_priority: plans.priority,
+    mine_only: plans.mine_only,
+    only_top_level: plans.only_top_level,
+    parent_plan_id: plans.parent_plan_id,
+    include_subplans: plans.include_subplans,
+    created_since: plans.created_since,
+    created_until: plans.created_until,
+    deadline_since: plans.deadline_since,
+    deadline_until: plans.deadline_until,
+    awaiting_human: plans.awaiting_human,
+    pending_action: plans.pending_action,
+  };
+}
