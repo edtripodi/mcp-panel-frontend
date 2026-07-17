@@ -25,8 +25,8 @@ export function VerificationCallsTable({ calls }: VerificationCallsTableProps) {
           {calls.length} · {calls.filter((c) => !c.ok).length} falladas
         </span>
       </div>
-      <div className="rounded-md border border-divider overflow-hidden">
-        <table className="w-full text-xs">
+      <div className="rounded-md border border-divider overflow-x-auto">
+        <table className="w-full min-w-[640px] text-xs">
           <thead className="bg-default-50 text-default-600">
             <tr>
               <th className="text-left px-2 py-1 font-medium w-16">Método</th>
@@ -71,7 +71,7 @@ function CallRow({
         onClick={onToggle}
       >
         <td className="px-2 py-1 font-mono">{call.method}</td>
-        <td className="px-2 py-1 font-mono truncate max-w-xs" title={call.api}>
+        <td className="px-2 py-1 font-mono whitespace-nowrap" title={call.api}>
           {call.api}
         </td>
         <td className="px-2 py-1">
@@ -83,7 +83,7 @@ function CallRow({
             <span className="text-default-400">—</span>
           )}
         </td>
-        <td className="px-2 py-1 text-default-600 truncate max-w-xs" title={call.esperado}>
+        <td className="px-2 py-1 text-default-600 whitespace-nowrap" title={call.esperado}>
           {call.esperado ?? "—"}
         </td>
         <td className="px-2 py-1 text-right font-mono text-default-500">
