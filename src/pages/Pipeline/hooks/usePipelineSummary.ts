@@ -4,8 +4,14 @@ import { mcp } from "../../../api/managementClient";
 import type {
   PipelineStageSummary,
   PipelineSummaryResponse,
-  PlanKind,
 } from "../../../api/types";
+import {
+  EMPTY_JOB_FILTERS, type PipelineJobFilters,
+} from "../types/filters";
+import {
+  jobFiltersFingerprint,
+  jobFiltersToServerParams,
+} from "../utils/serializePipelineFilters";
 import {
   JOB_BUCKET_ORDER, bucketForStatus, type JobBucket,
 } from "../utils/jobBuckets";
@@ -13,9 +19,8 @@ import type { PipelineStage } from "./useJobBucketCounts";
 
 const STALE_MS = 60_000;
 
-/** Shape retornada por `usePipelineSummary`. Espejo del subset de counts
- *  de `JobBucketCounts` (sin `jobsByStage` — no hay lista, sólo counts).
- *  `approx` no existe: el server-side agrega con GROUP BY exacto. */
+/** Shape retornada por `usePipelineSummary`. `approx` no existe: el
+ *  server-side agrega con GROUP BY exacto. */
 export interface PipelineSummary {
   counts: Record<JobBucket, number>;
   countsByStage: Record<PipelineStage, Record<JobBucket, number>>;
@@ -47,21 +52,30 @@ function fillBuckets(
  *  del `PipelineView` — 3 queries paginadas con `limit=200` → 1 request
  *  agregado con GROUP BY server-side.
  *
- *  `planKindFilter` (opcional, FR MCP #1865) restringe a un `plan.kind`
- *  server-side. `serviceSlug` restringe a un backend. */
+ *  Recibe el mismo `PipelineJobFilters` que los otros hooks del pipeline
+ *  (FR MCP #1963). El endpoint del summary NO acepta filtros específicos
+ *  por stage (`outcome`, `classification`, `awaiting_kind`) — pasamos sólo
+ *  el subset cross-endpoint. */
 export function usePipelineSummary(
-  planKindFilter?: PlanKind,
-  serviceSlug?: string,
+  filters: PipelineJobFilters = EMPTY_JOB_FILTERS,
 ): PipelineSummary {
-  const kindKey = planKindFilter ?? "any";
-  const serviceKey = serviceSlug ?? "any";
+  const filtersFp = jobFiltersFingerprint(filters);
+  const svcKey = filters.service_slug || "any";
+  const kindKey = filters.plan_kind ?? "any";
 
   const query = useQuery({
-    queryKey: ["usePipelineSummary", kindKey, serviceKey],
+    queryKey: [
+      "usePipelineSummary", svcKey, kindKey, filtersFp,
+    ],
     queryFn: async () => {
-      const params: Record<string, string> = {};
-      if (planKindFilter) params.plan_kind = planKindFilter;
-      if (serviceSlug) params.service_slug = serviceSlug;
+      // El summary no discrimina endpoint — pasamos "triage" que ignora los
+      // específicos por stage (`outcome`/`classification`/`awaiting_kind`) y
+      // deja pasar los cross-endpoint. Los filtros específicos rompen el
+      // agregado (no aplican a las 3 stages).
+      const params = jobFiltersToServerParams(filters, "triage");
+      // El summary tampoco acepta `status` (la agrupación ES por status),
+      // así que lo sacamos si vino.
+      delete params.status;
       return (
         await mcp.get<PipelineSummaryResponse>(
           "/api/management/pipeline/summary", { params },

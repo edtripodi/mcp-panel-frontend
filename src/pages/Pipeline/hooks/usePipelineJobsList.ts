@@ -4,10 +4,16 @@ import { mcp } from "../../../api/managementClient";
 import type {
   DesignJobsListResponse,
   FeatureJobsListResponse,
-  PlanKind,
   TriageJobsListResponse,
 } from "../../../api/types";
 import type { PipelineJob } from "../../Sandbox/components/CompactJobCard";
+import {
+  EMPTY_JOB_FILTERS, type PipelineJobFilters,
+} from "../types/filters";
+import {
+  jobFiltersFingerprint,
+  jobFiltersToServerParams,
+} from "../utils/serializePipelineFilters";
 import { matchesBucket, type JobBucket } from "../utils/jobBuckets";
 import type { PipelineStage } from "./useJobBucketCounts";
 
@@ -20,10 +26,9 @@ const DEFAULT_LIMIT = 200;
 
 export interface UsePipelineJobsListParams {
   stage: PipelineStage;
-  serviceSlug?: string;
-  /** Status crudo del enum server-side (varía por stage). "" = sin filtro. */
-  status?: string;
-  planKindFilter?: PlanKind;
+  /** Set completo de filtros server-side (FR MCP #1963). */
+  filters?: PipelineJobFilters;
+  /** Filtro UX client-side por bucket. */
   bucket?: JobBucket;
   limit?: number;
 }
@@ -39,34 +44,36 @@ export interface UsePipelineJobsListResult {
   approx: boolean;
 }
 
-/** Lista jobs de UNA stage con filtros server-side (service_slug, status,
- *  plan_kind) + filtro `bucket` client-side. Reemplaza el fan-out del sidebar
- *  cuando se muestra el listado como tabla/cards. Wrapea cada job crudo en
- *  el discriminated union `PipelineJob` para que la tabla/cards no tengan
- *  que saber de qué stage viene el item. */
+/** Lista jobs de UNA stage con filtros server-side (`PipelineJobFilters`
+ *  completo del FR #1963) + filtro `bucket` client-side. Wrapea cada job
+ *  crudo en el discriminated union `PipelineJob` para que la tabla/cards
+ *  no tengan que saber de qué stage viene el item. */
 export function usePipelineJobsList({
-  stage, serviceSlug = "", status = "", planKindFilter,
-  bucket = "all", limit = DEFAULT_LIMIT,
+  stage,
+  filters = EMPTY_JOB_FILTERS,
+  bucket = "all",
+  limit = DEFAULT_LIMIT,
 }: UsePipelineJobsListParams): UsePipelineJobsListResult {
-  const kindKey = planKindFilter ?? "any";
-  const svcKey = serviceSlug || "any";
-  const statusKey = status || "any";
-
   const endpoint =
     stage === "triage" ? "/api/management/triage_jobs" :
     stage === "design" ? "/api/management/design_jobs" :
     "/api/management/feature_jobs";
 
+  const filtersFp = jobFiltersFingerprint(filters);
+  const svcKey = filters.service_slug || "any";
+  const statusKey = filters.status || "any";
+  const kindKey = filters.plan_kind ?? "any";
+
   const query = useQuery({
     queryKey: [
       `usePipelineJobsList:${stage}`,
-      svcKey, statusKey, kindKey, limit,
+      svcKey, statusKey, kindKey, limit, filtersFp,
     ],
     queryFn: async () => {
-      const params: Record<string, string | number> = { limit };
-      if (serviceSlug) params.service_slug = serviceSlug;
-      if (status) params.status = status;
-      if (planKindFilter) params.plan_kind = planKindFilter;
+      const params: Record<string, string | number | boolean> = {
+        ...jobFiltersToServerParams(filters, stage),
+        limit,
+      };
       if (stage === "triage") {
         return (await mcp.get<TriageJobsListResponse>(endpoint, { params })).data;
       }

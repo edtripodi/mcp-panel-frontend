@@ -19,10 +19,16 @@ import {
 } from "../hooks/useJobBucketCounts";
 import { usePipelineJobsList } from "../hooks/usePipelineJobsList";
 import { usePipelineSummary } from "../hooks/usePipelineSummary";
+import {
+  EMPTY_JOB_FILTERS, type PipelineJobFilters,
+} from "../types/filters";
 import type { PipelineModalView } from "../types/modalView";
 import {
   JOB_BUCKET_ORDER, matchesBucket, type JobBucket,
 } from "../utils/jobBuckets";
+import {
+  jobFiltersFromUrl, jobFiltersToUrl,
+} from "../utils/serializePipelineFilters";
 import { JobFiltersBar, type StatusOption } from "./JobFiltersBar";
 import { PipelineJobDetailModal } from "./PipelineJobDetailModal";
 import { PipelineJobsBucketFilter } from "./PipelineJobsBucketFilter";
@@ -93,7 +99,9 @@ export interface PipelineJobsSectionProps {
  *  Bugs/FRs/Directivas. Layout coherente con el resto de los paneles del panel:
  *
  *  - Primary tab bar de stages (Todos / Triage / Diseño / Feature).
- *  - JobFiltersBar (service_slug + status server-side — status oculto en Todos).
+ *  - JobFiltersBar (service + status + popover Avanzado con la matriz completa
+ *    del FR #1963 — rangos temporales, sprint, dev, team, scope, last_error,
+ *    outcome/classification/awaiting_kind).
  *  - Chips de bucket (filtro UX client-side) + view mode switch (table/cards).
  *  - Tabla o cards.
  *  - `PipelineJobDetailModal` para el detalle del job (row click).
@@ -108,8 +116,6 @@ export function PipelineJobsSection({
 
   const stage = useMemo(() => parseStage(sp.get("stage")), [sp]);
   const bucket = useMemo(() => parseBucket(sp.get("bucket")), [sp]);
-  const serviceSlug = sp.get("job_service") ?? "";
-  const status = sp.get("job_status") ?? "";
   const selectedJobId = useMemo(() => {
     const raw = sp.get("job");
     if (!raw) return null;
@@ -117,6 +123,14 @@ export function PipelineJobsSection({
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [sp]);
   const viewMode = useMemo(() => parseViewMode(sp.get("ui")), [sp]);
+
+  // Filtros server-side (matriz completa del FR #1963). Se hidratan desde
+  // los query params `job_*`. `plan_kind` viene por prop (no URL) — es la
+  // decisión de la página, no del user.
+  const filters = useMemo<PipelineJobFilters>(() => ({
+    ...jobFiltersFromUrl(sp),
+    plan_kind: planKindFilter,
+  }), [sp, planKindFilter]);
 
   // Seed inicial del ViewMode desde localStorage (mismo patrón que las páginas
   // de listado). Solo en mount y solo si la URL no trae `ui`.
@@ -131,11 +145,9 @@ export function PipelineJobsSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const patch = useCallback((patchObj: {
+  const patchNav = useCallback((patchObj: {
     stage?: PipelineStageOrAll;
     bucket?: JobBucket;
-    serviceSlug?: string;
-    status?: string;
     selectedJobId?: number | null;
   }) => {
     setSp((prev) => {
@@ -148,18 +160,34 @@ export function PipelineJobsSection({
         if (patchObj.bucket === DEFAULT_BUCKET) params.delete("bucket");
         else params.set("bucket", patchObj.bucket);
       }
-      if ("serviceSlug" in patchObj && patchObj.serviceSlug !== undefined) {
-        if (patchObj.serviceSlug) params.set("job_service", patchObj.serviceSlug);
-        else params.delete("job_service");
-      }
-      if ("status" in patchObj && patchObj.status !== undefined) {
-        if (patchObj.status) params.set("job_status", patchObj.status);
-        else params.delete("job_status");
-      }
       if ("selectedJobId" in patchObj) {
         if (patchObj.selectedJobId == null) params.delete("job");
         else params.set("job", String(patchObj.selectedJobId));
       }
+      return params;
+    }, { replace: true });
+  }, [setSp]);
+
+  const patchFilters = useCallback((patch: Partial<PipelineJobFilters>) => {
+    setSp((prev) => {
+      const next: PipelineJobFilters = {
+        ...jobFiltersFromUrl(prev),
+        ...patch,
+      };
+      const params = new URLSearchParams(prev);
+      jobFiltersToUrl(params, next);
+      // Cambiar filtros invalida la selección del job actual (puede quedar
+      // fuera del subset).
+      params.delete("job");
+      return params;
+    }, { replace: true });
+  }, [setSp]);
+
+  const resetFilters = useCallback(() => {
+    setSp((prev) => {
+      const params = new URLSearchParams(prev);
+      jobFiltersToUrl(params, EMPTY_JOB_FILTERS);
+      params.delete("job");
       return params;
     }, { replace: true });
   }, [setSp]);
@@ -176,16 +204,14 @@ export function PipelineJobsSection({
 
   const handleChangeStage = useCallback((next: PipelineStageOrAll) => {
     // Al cambiar de stage: reset de status (enum distinto por stage, y no
-    // aplica en "all") y del job seleccionado (era del stage anterior).
-    // service_slug se preserva.
-    patch({ stage: next, status: "", selectedJobId: null });
-  }, [patch]);
+    // aplica en "all") y del job seleccionado. Otros filtros se preservan.
+    patchFilters({ status: "" });
+    patchNav({ stage: next, selectedJobId: null });
+  }, [patchFilters, patchNav]);
 
   const handleChangeBucket = useCallback((next: JobBucket) => {
-    // El job seleccionado puede caer fuera del bucket nuevo — soltamos la
-    // selección; el user re-elige.
-    patch({ bucket: next, selectedJobId: null });
-  }, [patch]);
+    patchNav({ bucket: next, selectedJobId: null });
+  }, [patchNav]);
 
   const handleReload = useCallback(() => {
     qc.invalidateQueries({ queryKey: [`usePipelineJobsList:${stage}`] });
@@ -198,22 +224,17 @@ export function PipelineJobsSection({
   // Data del listado. Cuando `stage="all"`, no hay endpoint server-side
   // combinado; usamos `useJobBucketCounts` (fan-out de 3 requests cacheados)
   // y combinamos + filtramos client-side abajo. Cuando es una stage
-  // específica, `usePipelineJobsList` filtra server-side por status y
-  // service.
+  // específica, `usePipelineJobsList` filtra server-side.
   const isAllStage = stage === "all";
   const specificStage: PipelineStage = isAllStage ? "triage" : stage;
   const jobsList = usePipelineJobsList({
     stage: specificStage,
-    serviceSlug,
-    status,
-    planKindFilter,
+    filters,
     bucket,
   });
 
-  // Counts para la primary tab bar (por stage) y los chips de bucket. Un
-  // solo request server-side vía `usePipelineSummary`. El `all` count del
-  // tab bar es el total cross-etapa.
-  const summary = usePipelineSummary(planKindFilter, serviceSlug || undefined);
+  // Counts para la primary tab bar (por stage) y los chips de bucket.
+  const summary = usePipelineSummary(filters);
   const stageCounts = useMemo(() => ({
     all: summary.counts[bucket],
     triage: summary.countsByStage.triage[bucket],
@@ -221,17 +242,16 @@ export function PipelineJobsSection({
     feature: summary.countsByStage.feature[bucket],
   }), [summary.counts, summary.countsByStage, bucket]);
 
-  // Scan cross-etapa (fan-out server-side de 3 listas con `limit=200`).
-  // Usado por (a) jump-to-plan (`focusPlanId`) y (b) modo "all" (fuente
-  // principal de items). En modo stage-específica con `focusPlanId=null`,
-  // queda idle.
+  // Scan cross-etapa. Usado por (a) jump-to-plan (`focusPlanId`) y (b) modo
+  // "all" (fuente principal de items). En modo stage-específica con
+  // focusPlanId=null, queda idle.
   const allStagesScan = useJobBucketCounts(
-    planKindFilter,
+    filters,
     { enabled: isAllStage || focusPlanId != null },
   );
 
   // Items combinados para stage="all". Filtros client-side: service, bucket.
-  // Sort por `requested_at` desc (los 3 shapes exponen ese campo).
+  // Sort por `requested_at` desc.
   const combinedAllItems = useMemo<PipelineJob[]>(() => {
     if (!isAllStage) return [];
     const wrap: PipelineJob[] = [
@@ -246,19 +266,17 @@ export function PipelineJobsSection({
       ),
     ];
     const filtered = wrap.filter((entry) => {
-      if (serviceSlug && entry.job.service_slug !== serviceSlug) return false;
+      if (filters.service_slug && entry.job.service_slug !== filters.service_slug) return false;
       if (!matchesBucket(entry.job, bucket)) return false;
       return true;
     });
-    // Sort por requested_at desc — todos los 3 shapes lo tienen. Los null
-    // caen al final.
     filtered.sort((a, b) => {
       const ta = a.job.requested_at ? Date.parse(a.job.requested_at) : 0;
       const tb = b.job.requested_at ? Date.parse(b.job.requested_at) : 0;
       return tb - ta;
     });
     return filtered;
-  }, [isAllStage, allStagesScan.jobsByStage, serviceSlug, bucket]);
+  }, [isAllStage, allStagesScan.jobsByStage, filters.service_slug, bucket]);
 
   const totalUnfilteredAll = useMemo(() => {
     if (!isAllStage) return 0;
@@ -267,9 +285,7 @@ export function PipelineJobsSection({
       + summary.totalByStage.feature;
   }, [isAllStage, summary.totalByStage]);
 
-  // Selección del modal (job detail). Se resuelve desde `selectedJobId` cruzando
-  // contra la lista actual — cuando el user vuelve por deep-link o desde el
-  // jump-to-plan, el `selectedJobId` viene primero y el snapshot llega después.
+  // Selección del modal (job detail).
   const [selection, setSelection] = useState<PipelineJob | null>(null);
   useEffect(() => {
     if (selectedJobId == null) {
@@ -285,24 +301,18 @@ export function PipelineJobsSection({
 
   const handleSelectJob = useCallback((entry: PipelineJob) => {
     setSelection(entry);
-    patch({ selectedJobId: entry.job.id });
-  }, [patch]);
+    patchNav({ selectedJobId: entry.job.id });
+  }, [patchNav]);
 
   const handleCloseDetail = useCallback(() => {
     setSelection(null);
-    patch({ selectedJobId: null });
-  }, [patch]);
+    patchNav({ selectedJobId: null });
+  }, [patchNav]);
 
-  // Modal de acciones (approve / merge / requeue). Se abre desde el detail
-  // modal — HeroUI apila.
+  // Modal de acciones (approve / merge / requeue).
   const [actionView, setActionView] = useState<PipelineModalView>(null);
 
-  // Jump-to-stage por focusPlanId: cuando entra un id, fetcheamos las 3
-  // listas server-side sin filtro de bucket/status (allStagesScan) y
-  // saltamos a la etapa más avanzada que tenga match (feature > design >
-  // triage — ahí vive el gate humano vigente). En "all" NO saltamos de
-  // stage — el filtro por id se aplica sobre la lista combinada. Solo
-  // cambiamos de stage cuando el user está en una stage específica.
+  // Jump-to-stage por focusPlanId.
   const [lastResolvedFocus, setLastResolvedFocus] = useState<number | null>(null);
   const [focusNotFound, setFocusNotFound] = useState<number | null>(null);
 
@@ -330,28 +340,20 @@ export function PipelineJobsSection({
       setLastResolvedFocus(focusPlanId);
       return;
     }
-    // En "all" no saltamos de stage — el `filteredItems` de abajo ya reduce
-    // la lista combinada al match. En stage-específica saltamos a la más
-    // avanzada si la actual no tiene match (feature > design > triage).
     if (!isAllStage && !stagesWithMatch.includes(stage)) {
-      patch({ stage: stagesWithMatch[0], selectedJobId: null });
+      patchNav({ stage: stagesWithMatch[0], selectedJobId: null });
     }
     setLastResolvedFocus(focusPlanId);
     setFocusNotFound(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusPlanId, allStagesScan.isLoading, allStagesScan.jobsByStage, isAllStage]);
 
-  // Filtro client-side por focusPlanId: cuando el user busca un id, la lista
-  // de la stage activa se reduce a los jobs que corresponden a ese plan
-  // usando la raw list del scan (sin filtros de bucket/service/status —
-  // consistente con `idLocked` de PlansFilters, donde el filtro por ID exacto
-  // bypasea los demás). Sin id, la lista queda intacta.
+  // Filtro client-side por focusPlanId.
   const filteredItems = useMemo<PipelineJob[]>(() => {
     if (focusPlanId == null) {
       return isAllStage ? combinedAllItems : jobsList.items;
     }
     if (isAllStage) {
-      // En "all": lista combinada de las 3 etapas filtrada al plan.
       return [
         ...allStagesScan.jobsByStage.triage
           .filter((j) => j.plan_id === focusPlanId)
@@ -382,11 +384,8 @@ export function PipelineJobsSection({
     allStagesScan.jobsByStage,
   ]);
 
-  const hasServiceFilter = Boolean(serviceSlug);
+  const hasServiceFilter = Boolean(filters.service_slug);
 
-  // Cuando estamos en "all": items+total+loading+error+approx vienen del
-  // scan combinado. Cuando estamos en una stage específica: del list
-  // dedicado. Consolidado en un solo objeto para reducir ruido abajo.
   const listView = isAllStage
     ? {
         totalUnfiltered: totalUnfilteredAll,
@@ -403,13 +402,10 @@ export function PipelineJobsSection({
         approx: jobsList.approx,
       };
 
-  // Counts de bucket para la barra de chips. En "all" son cross-etapa; en
-  // stage-específica son los de esa stage.
   const bucketCounts = isAllStage
     ? summary.counts
     : summary.countsByStage[stage];
 
-  // En "all" el enum de status difiere por stage — ocultamos el dropdown.
   const statusOptions = isAllStage ? [] : STATUS_OPTIONS_BY_STAGE[stage];
 
   return (
@@ -441,14 +437,15 @@ export function PipelineJobsSection({
 
       <div className="flex-shrink-0">
         <JobFiltersBar
-          serviceSlug={serviceSlug}
-          status={status}
+          filters={filters}
           statusOptions={statusOptions}
-          onChangeService={(v) => patch({ serviceSlug: v, selectedJobId: null })}
-          onChangeStatus={(v) => patch({ status: v, selectedJobId: null })}
+          onPatch={patchFilters}
+          onReset={resetFilters}
           onReload={handleReload}
           isFetching={listView.isFetching}
           ariaPrefix="pipeline"
+          showTriage={isAllStage || stage === "triage"}
+          showFeature={isAllStage || stage === "feature"}
         />
       </div>
 

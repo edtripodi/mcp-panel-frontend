@@ -4,9 +4,15 @@ import { mcp } from "../../../api/managementClient";
 import type {
   DesignJob, DesignJobsListResponse,
   FeatureJob, FeatureJobsListResponse,
-  PlanKind,
   TriageJob, TriageJobsListResponse,
 } from "../../../api/types";
+import {
+  EMPTY_JOB_FILTERS, type PipelineJobFilters,
+} from "../types/filters";
+import {
+  jobFiltersFingerprint,
+  jobFiltersToServerParams,
+} from "../utils/serializePipelineFilters";
 import {
   JOB_BUCKET_ORDER, bucketForStatus, type JobBucket,
 } from "../utils/jobBuckets";
@@ -31,24 +37,17 @@ export type PipelineStageOrAll = "all" | PipelineStage;
 /** Counts cross-etapa por bucket UX. Ver `jobBuckets.ts`. */
 export interface JobBucketCounts {
   counts: Record<JobBucket, number>;
-  /** Breakdown por etapa: `countsByStage.triage[bucket]` = cuántos jobs de
-   *  triage caen en ese bucket. Sirve para pintar badges por sub-tab dentro
-   *  de un mismo bucket (ej. "Esperando respuesta: 19" → 5 triage, 8 diseño,
-   *  6 feature). */
+  /** Breakdown por etapa. */
   countsByStage: Record<PipelineStage, Record<JobBucket, number>>;
-  /** Listas crudas por etapa (mismas 3 queries que alimentan los counts).
-   *  Sirven para búsquedas client-side por `plan_id` (jump-to-job desde la
-   *  barra de búsqueda) sin disparar queries duplicadas — el cache es
-   *  compartido por queryKey. */
+  /** Listas crudas por etapa. Sirven para búsquedas client-side por
+   *  `plan_id` (jump-to-job desde la barra de búsqueda). */
   jobsByStage: {
     triage: TriageJob[];
     design: DesignJob[];
     feature: FeatureJob[];
   };
   isLoading: boolean;
-  /** Approximate: si al menos una de las 3 queries alcanzó el `LIMIT` cap,
-   *  los counts pueden estar sub-contados. Se surface para poder mostrar
-   *  chip "aprox" al lado si hiciera falta. */
+  /** Approximate: si al menos una de las 3 queries alcanzó el `LIMIT`. */
   approx: boolean;
 }
 
@@ -58,27 +57,33 @@ function emptyBucketRecord(): Record<JobBucket, number> {
   ) as Record<JobBucket, number>;
 }
 
-/** Fetchea triage_jobs + design_jobs + feature_jobs (sin filtro de status ni
- *  service) y computa el count por `JobBucket` sumando las 3 etapas.
+/** Fetchea triage_jobs + design_jobs + feature_jobs con la matriz completa
+ *  de filtros (FR MCP #1963) y computa el count por `JobBucket` sumando
+ *  las 3 etapas.
  *
  *  **Uso actual (post FR #1876)**: los counts para la bucket bar y los
  *  tabBadges viven en `usePipelineSummary` (endpoint agregado). Este hook
  *  queda como fuente de `jobsByStage` — necesario para el jump-to-job por
- *  `plan_id` del `PipelineView`. Pasar `enabled=false` cuando no se
- *  necesitan las listas (evita el fan-out).
- *
- *  `planKindFilter` (opcional, FR MCP #1865) restringe las 3 queries a un
- *  `plan.kind` server-side. */
+ *  `plan_id`. Pasar `enabled=false` cuando no se necesitan las listas. */
 export function useJobBucketCounts(
-  planKindFilter?: PlanKind,
+  filters: PipelineJobFilters = EMPTY_JOB_FILTERS,
   { enabled = true }: { enabled?: boolean } = {},
 ): JobBucketCounts {
-  const kindKey = planKindFilter ?? "any";
+  const filtersFp = jobFiltersFingerprint(filters);
+  const svcKey = filters.service_slug || "any";
+  const statusKey = filters.status || "any";
+  const kindKey = filters.plan_kind ?? "any";
+
   const triage = useQuery({
-    queryKey: ["useJobBucketCounts:triage", kindKey, LIMIT],
+    queryKey: [
+      "useJobBucketCounts:triage",
+      svcKey, statusKey, kindKey, LIMIT, filtersFp,
+    ],
     queryFn: async () => {
-      const params: Record<string, string | number> = { limit: LIMIT };
-      if (planKindFilter) params.plan_kind = planKindFilter;
+      const params: Record<string, string | number | boolean> = {
+        ...jobFiltersToServerParams(filters, "triage"),
+        limit: LIMIT,
+      };
       return (
         await mcp.get<TriageJobsListResponse>(
           "/api/management/triage_jobs", { params },
@@ -89,10 +94,15 @@ export function useJobBucketCounts(
     enabled,
   });
   const design = useQuery({
-    queryKey: ["useJobBucketCounts:design", kindKey, LIMIT],
+    queryKey: [
+      "useJobBucketCounts:design",
+      svcKey, statusKey, kindKey, LIMIT, filtersFp,
+    ],
     queryFn: async () => {
-      const params: Record<string, string | number> = { limit: LIMIT };
-      if (planKindFilter) params.plan_kind = planKindFilter;
+      const params: Record<string, string | number | boolean> = {
+        ...jobFiltersToServerParams(filters, "design"),
+        limit: LIMIT,
+      };
       return (
         await mcp.get<DesignJobsListResponse>(
           "/api/management/design_jobs", { params },
@@ -103,10 +113,15 @@ export function useJobBucketCounts(
     enabled,
   });
   const feature = useQuery({
-    queryKey: ["useJobBucketCounts:feature", kindKey, LIMIT],
+    queryKey: [
+      "useJobBucketCounts:feature",
+      svcKey, statusKey, kindKey, LIMIT, filtersFp,
+    ],
     queryFn: async () => {
-      const params: Record<string, string | number> = { limit: LIMIT };
-      if (planKindFilter) params.plan_kind = planKindFilter;
+      const params: Record<string, string | number | boolean> = {
+        ...jobFiltersToServerParams(filters, "feature"),
+        limit: LIMIT,
+      };
       return (
         await mcp.get<FeatureJobsListResponse>(
           "/api/management/feature_jobs", { params },
@@ -173,8 +188,7 @@ export function useJobBucketCounts(
 }
 
 /** Suma los buckets "no terminales" — sirve para el badge de la tab
- *  "Pipeline" a nivel página. Excluye `Todas` (que ES el total) y
- *  `Terminadas`. */
+ *  "Pipeline" a nivel página. */
 export function activePipelineCount(counts: Record<JobBucket, number>): number {
   return counts.in_progress + counts.awaiting_answers + counts.needs_human;
 }

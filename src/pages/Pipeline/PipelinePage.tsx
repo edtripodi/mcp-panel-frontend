@@ -24,14 +24,18 @@ export function PipelinePage() {
   const [sp, setSp] = useSearchParams();
   const filters = useMemo<Filters>(() => filtersFromUrl(sp), [sp]);
 
-  // Preservamos los params del pipeline (stage / bucket / job_service /
-  // job_status / job / ui) cuando el user tipea en la barra de búsqueda —
-  // `filtersToUrl` genera un URLSearchParams limpio y sin este merge un
-  // Enter en el input resetea el stage/bucket seleccionado.
+  // Preservamos los params del pipeline (stage / bucket / job / ui + todos
+  // los `job_*` del PipelineJobsSection) cuando el user tipea en la barra
+  // de búsqueda — `filtersToUrl` genera un URLSearchParams limpio y sin este
+  // merge un Enter en el input resetea el stage/bucket/filtros del pipeline.
   const preserveNonFilterParams = (prev: URLSearchParams, next: URLSearchParams) => {
-    for (const key of ["stage", "bucket", "job_service", "job_status", "job", "ui"]) {
-      const v = prev.get(key);
-      if (v) next.set(key, v);
+    for (const [key, value] of prev.entries()) {
+      if (
+        key === "stage" || key === "bucket" || key === "job" || key === "ui"
+        || key.startsWith("job_")
+      ) {
+        next.set(key, value);
+      }
     }
     return next;
   };

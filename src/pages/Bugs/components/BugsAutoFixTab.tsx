@@ -10,13 +10,14 @@ import {
   FIX_JOB_LAST_ERROR_META, fixJobLastErrorMeta, fixJobLastErrorSlug,
 } from "../../../api/labels";
 import type {
-  FixJob, FixJobStatus, FixJobsListResponse, ServiceLite,
+  FixJob, FixJobOutcome, FixJobStatus, FixJobsListResponse, ServiceLite,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { FixJobCard } from "../../../components/FixJobCard";
 import { FixJobDetailModal } from "../../../components/FixJobDetailModal";
 import { Selector } from "../../../components/Selector";
+import { SelectSprint } from "../../Plans/components/SelectSprint";
 
 const STATUS_OPTIONS: { value: FixJobStatus; label: string }[] = [
   { value: "queued", label: "En cola" },
@@ -25,6 +26,14 @@ const STATUS_OPTIONS: { value: FixJobStatus; label: string }[] = [
   { value: "pushed", label: "Pushed" },
   { value: "failed", label: "Falló" },
   { value: "abandoned", label: "Abandonado" },
+];
+
+// FR MCP #1963 — outcome server-side sobre fix_jobs.
+const OUTCOME_OPTIONS: { value: FixJobOutcome; label: string }[] = [
+  { value: "fixed", label: "Fixed" },
+  { value: "no_fix_needed", label: "No fix needed" },
+  { value: "needs_human", label: "Needs human" },
+  { value: "merged", label: "Merged" },
 ];
 
 // Opciones del filtro "Error de infra": SOLO los markers `exactFilterable`
@@ -42,7 +51,15 @@ interface FiltrosState {
   serviceSlug: string;
   status: FixJobStatus | "";
   lastError: string;
+  outcome: FixJobOutcome | "";
+  /** String para permitir el valor especial `"no_sprint"` sin cast. */
+  sprintId: string;
 }
+
+const EMPTY_FILTROS: FiltrosState = {
+  serviceSlug: "", status: "", lastError: "",
+  outcome: "", sprintId: "",
+};
 
 export interface BugsAutoFixTabProps {
   /** Callback al abrir un bug desde la card. Lo dispara la página
@@ -55,15 +72,14 @@ export interface BugsAutoFixTabProps {
 }
 
 /** Tab "Auto-fix" de /bugs: lista global de corridas del bot con filtros
- *  server-side por service, status y `last_error`. La ACL del backend ya
- *  recorta lo que el caller puede ver (sólo corridas sobre bugs visibles);
- *  cualquier job visible es reencolable (gate BE = read_public, id 2461). */
+ *  server-side por service, status, `last_error`, `outcome` y `sprint_id`
+ *  (FR MCP #1963). La ACL del backend ya recorta lo que el caller puede
+ *  ver (sólo corridas sobre bugs visibles); cualquier job visible es
+ *  reencolable (gate BE = read_public, id 2461). */
 export function BugsAutoFixTab({
   onOpenBug, onRequeueBug,
 }: BugsAutoFixTabProps) {
-  const [filtros, setFiltros] = useState<FiltrosState>({
-    serviceSlug: "", status: "", lastError: "",
-  });
+  const [filtros, setFiltros] = useState<FiltrosState>(EMPTY_FILTROS);
   const [selectedJob, setSelectedJob] = useState<FixJob | null>(null);
 
   const handleChangeFiltro = <K extends keyof FiltrosState>(
@@ -76,12 +92,16 @@ export function BugsAutoFixTab({
       filtros.serviceSlug || "any",
       filtros.status || "any",
       filtros.lastError || "any",
+      filtros.outcome || "any",
+      filtros.sprintId || "any",
     ],
     queryFn: async () => {
       const params: Record<string, string | number> = { limit: 50 };
       if (filtros.serviceSlug) params.service_slug = filtros.serviceSlug;
       if (filtros.status) params.status = filtros.status;
       if (filtros.lastError) params.last_error = filtros.lastError;
+      if (filtros.outcome) params.outcome = filtros.outcome;
+      if (filtros.sprintId) params.sprint_id = filtros.sprintId;
       return (
         await mcp.get<FixJobsListResponse>(
           "/api/management/fix_jobs",
@@ -93,15 +113,18 @@ export function BugsAutoFixTab({
 
   const jobs = (data?.fix_jobs ?? []).filter(Boolean);
   const hasFilters = Boolean(
-    filtros.serviceSlug || filtros.status || filtros.lastError,
+    filtros.serviceSlug || filtros.status || filtros.lastError
+    || filtros.outcome || filtros.sprintId,
   );
 
+  const noSprintActive = filtros.sprintId === "no_sprint";
+  const numericSprint = filtros.sprintId && !noSprintActive
+    ? Number(filtros.sprintId) : null;
+
   // Resumen por `last_error` sobre la vista actual (regla 23: no filtra
-  // client-side — sólo cuenta). Agrupa por el slug canónico del registry,
-  // así `claim_for_autofix: xxx` cae bajo `claim_for_autofix`. Un chip togglea
-  // el filtro server-side sólo si su marker es `exactFilterable`; los
-  // categorizados quedan como conteo no clickeable hasta que el BE matchee
-  // por prefijo (mismo criterio que `LAST_ERROR_OPTIONS`).
+  // client-side — sólo cuenta). Un chip togglea el filtro server-side sólo
+  // si su marker es `exactFilterable`; los categorizados quedan como conteo
+  // no clickeable hasta que el BE matchee por prefijo.
   const lastErrorCounts = useMemo(() => {
     const map = new Map<
       string,
@@ -128,7 +151,7 @@ export function BugsAutoFixTab({
   return (
     <div className="flex flex-col gap-4 h-full overflow-hidden">
       <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end flex-shrink-0">
-        <div className="col-span-4 md:col-span-4 xl:col-span-4">
+        <div className="col-span-4 md:col-span-4 xl:col-span-3">
           <Selector<ServiceItem>
             query={{
               key: ["getListarServicesFixJobs"],
@@ -154,7 +177,7 @@ export function BugsAutoFixTab({
             ariaLabel="Filtrar fix_jobs por service"
           />
         </div>
-        <div className="col-span-4 md:col-span-2 xl:col-span-3">
+        <div className="col-span-4 md:col-span-2 xl:col-span-2">
           <Select
             size="sm"
             variant="bordered"
@@ -174,7 +197,27 @@ export function BugsAutoFixTab({
             </>
           </Select>
         </div>
-        <div className="col-span-4 md:col-span-2 xl:col-span-3">
+        <div className="col-span-4 md:col-span-2 xl:col-span-2">
+          <Select
+            size="sm"
+            variant="bordered"
+            label="Outcome"
+            selectedKeys={filtros.outcome ? new Set([filtros.outcome]) : new Set()}
+            onSelectionChange={(keys) => {
+              const k = Array.from(keys)[0] as FixJobOutcome | undefined;
+              handleChangeFiltro("outcome", k ?? "");
+            }}
+            aria-label="Filtrar fix_jobs por outcome"
+          >
+            <>
+              <SelectItem key="">Todos</SelectItem>
+              {OUTCOME_OPTIONS.map((o) => (
+                <SelectItem key={o.value}>{o.label}</SelectItem>
+              ))}
+            </>
+          </Select>
+        </div>
+        <div className="col-span-4 md:col-span-2 xl:col-span-2">
           <Select
             size="sm"
             variant="bordered"
@@ -194,14 +237,42 @@ export function BugsAutoFixTab({
             </>
           </Select>
         </div>
-        <div className="col-span-4 md:col-span-8 xl:col-span-2 flex flex-wrap items-center justify-end">
+        <div className="col-span-4 md:col-span-4 xl:col-span-2">
+          <div className="flex flex-col gap-1">
+            <SelectSprint
+              value={numericSprint}
+              onChange={(id) => handleChangeFiltro(
+                "sprintId", id != null ? String(id) : "",
+              )}
+              label="Sprint"
+            />
+            <button
+              type="button"
+              aria-pressed={noSprintActive}
+              onClick={() => handleChangeFiltro(
+                "sprintId", noSprintActive ? "" : "no_sprint",
+              )}
+              className="self-start"
+            >
+              <Chip
+                size="sm"
+                variant={noSprintActive ? "solid" : "flat"}
+                color={noSprintActive ? "warning" : "default"}
+                className="cursor-pointer"
+              >
+                Sin sprint
+              </Chip>
+            </button>
+          </div>
+        </div>
+        <div className="col-span-4 md:col-span-8 xl:col-span-1 flex flex-wrap items-center justify-end">
           {hasFilters && (
             <Button
               size="sm"
               variant="light"
               color="default"
               startContent={<X size={14} />}
-              onPress={() => setFiltros({ serviceSlug: "", status: "", lastError: "" })}
+              onPress={() => setFiltros(EMPTY_FILTROS)}
             >
               Limpiar
             </Button>
