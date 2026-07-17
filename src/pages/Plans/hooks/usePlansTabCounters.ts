@@ -59,6 +59,7 @@ export function usePlansTabCounters(
       scope_id: baseFilters.scope_id,
       team_role_slug: baseFilters.team_role_slug,
       assignee_email: baseFilters.assignee_email,
+      created_by_email: baseFilters.created_by_email,
       mine_only: baseFilters.mine_only,
       only_top_level: baseFilters.only_top_level,
       sprint_id: baseFilters.sprint_id,

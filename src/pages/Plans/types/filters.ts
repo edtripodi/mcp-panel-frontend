@@ -48,6 +48,8 @@ export interface PlansFilters {
   scope_id: string;
   /** Email del assignee. Server-side. */
   assignee_email: string;
+  /** Email del autor/creador del plan. Server-side (FR MCP #2000). */
+  created_by_email: string;
   /** Solo plans del caller (author o assignee). */
   mine_only: boolean;
   /** Excluye sub-plans (parent_plan_id != null). */
@@ -86,6 +88,7 @@ export const EMPTY_FILTERS: PlansFilters = {
   scope_type: "",
   scope_id: "",
   assignee_email: "",
+  created_by_email: "",
   mine_only: false,
   only_top_level: false,
   sprint_id: "",
@@ -111,6 +114,7 @@ export function hasActiveFilters(f: PlansFilters): boolean {
     f.scope_type !== "" ||
     f.scope_id !== "" ||
     f.assignee_email !== "" ||
+    f.created_by_email !== "" ||
     f.mine_only ||
     f.only_top_level ||
     f.sprint_id !== "" ||

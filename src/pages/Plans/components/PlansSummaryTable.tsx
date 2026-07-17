@@ -152,6 +152,7 @@ export function PlansSummaryTable({
         scope_id: filters.scope_id,
         team_role_slug: filters.team_role_slug,
         assignee_email: filters.assignee_email,
+        created_by_email: filters.created_by_email,
         mine_only: filters.mine_only,
         only_top_level: filters.only_top_level,
         sprint_id: filters.sprint_id,

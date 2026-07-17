@@ -58,6 +58,7 @@ export function filtersFromUrl(sp: URLSearchParams): PlansFilters {
       ? (rawScope as ScopeType) : "",
     scope_id: sp.get("scope_id") ?? "",
     assignee_email: sp.get("assignee") ?? "",
+    created_by_email: sp.get("author") ?? "",
     mine_only: sp.get("mine") === "1",
     only_top_level: sp.get("top_level") === "1",
     sprint_id: readPositiveInt(sp.get("sprint_id")),
@@ -88,6 +89,7 @@ export function filtersToUrl(f: PlansFilters): URLSearchParams {
   if (f.scope_type) sp.set("scope_type", f.scope_type);
   if (f.scope_id) sp.set("scope_id", f.scope_id);
   if (f.assignee_email) sp.set("assignee", f.assignee_email);
+  if (f.created_by_email) sp.set("author", f.created_by_email);
   if (f.mine_only) sp.set("mine", "1");
   if (f.only_top_level) sp.set("top_level", "1");
   if (f.sprint_id) sp.set("sprint_id", f.sprint_id);
@@ -144,6 +146,7 @@ export function filtersToServerParams(
   if (f.scope_type) params.scope_type = f.scope_type;
   if (f.scope_id) params.scope_id = f.scope_id;
   if (f.assignee_email) params.assignee_email = f.assignee_email;
+  if (f.created_by_email) params.author_email = f.created_by_email;
   if (f.mine_only) params.mine_only = true;
   if (f.only_top_level) params.only_top_level = true;
   if (f.sprint_id) params.sprint_id = Number(f.sprint_id);
@@ -176,6 +179,7 @@ export function filtersToSummaryParams(
   if (f.scope_type) params.scope_type = f.scope_type;
   if (f.scope_id) params.scope_id = f.scope_id;
   if (f.assignee_email) params.assignee_email = f.assignee_email;
+  if (f.created_by_email) params.author_email = f.created_by_email;
   if (f.mine_only) params.mine_only = true;
   if (f.only_top_level) params.only_top_level = true;
   if (f.sprint_id) params.sprint_id = Number(f.sprint_id);

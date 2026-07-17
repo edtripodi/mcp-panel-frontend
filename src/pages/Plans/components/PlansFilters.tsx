@@ -97,6 +97,7 @@ function countAdvancedActive(f: PlansFilters, includeKind: boolean): number {
   if (f.team_role_slug) n++;
   if (f.scope_type) n++;
   if (f.assignee_email) n++;
+  if (f.created_by_email) n++;
   if (f.sprint_id) n++;
   if (f.parent_plan_id) n++;
   if (f.pending_action) n++;
@@ -147,6 +148,7 @@ function useAwaitingCounts(
         scope_id: baseFilters.scope_id,
         team_role_slug: baseFilters.team_role_slug,
         assignee_email: baseFilters.assignee_email,
+        created_by_email: baseFilters.created_by_email,
         mine_only: baseFilters.mine_only,
         only_top_level: baseFilters.only_top_level,
         sprint_id: baseFilters.sprint_id,
@@ -599,8 +601,8 @@ function AdvancedFiltersIconButton({
           </PopoverTrigger>
         </div>
       </AppTooltip>
-      <PopoverContent className="p-0 w-[min(90vw,32rem)]">
-        <div className="p-4 max-h-[calc(100vh-8rem)] overflow-y-auto w-full">
+      <PopoverContent className="p-0 w-[min(90vw,32rem)] max-h-[75vh] overflow-hidden">
+        <div className="p-4 overflow-y-auto w-full h-full">
           <AdvancedFiltersPanel
             filters={filters}
             onPatch={onPatch}
@@ -781,6 +783,13 @@ function AdvancedFiltersPanel({
         value={filters.assignee_email}
         onChange={(email) => onPatch({ assignee_email: email })}
         label="Assignee"
+        placeholder="Buscar dev…"
+      />
+
+      <SelectAssignee
+        value={filters.created_by_email}
+        onChange={(email) => onPatch({ created_by_email: email })}
+        label="Creado por"
         placeholder="Buscar dev…"
       />
 
