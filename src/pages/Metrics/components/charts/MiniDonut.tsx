@@ -1,4 +1,8 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import {
+  CHART_TOOLTIP_CLASSES,
+  ChartTooltipCard,
+} from "../../../../components/ChartTooltipCard";
 import { chartColors } from "../../utils/chartColors";
 
 export interface MiniDonutSlice {
@@ -55,17 +59,23 @@ export function MiniDonut({
             ))}
           </Pie>
           <Tooltip
-            wrapperStyle={{ outline: "none" }}
-            contentStyle={{
-              backgroundColor: "hsl(var(--heroui-content1))",
-              border: "1px solid hsl(var(--heroui-divider))",
-              borderRadius: 6,
-              fontSize: 12,
-            }}
-            formatter={(v, name) => {
-              const num = typeof v === "number" ? v : Number(v ?? 0);
+            wrapperStyle={{ outline: "none", zIndex: 20 }}
+            cursor={false}
+            content={({ active, payload }) => {
+              if (!active || !payload || payload.length === 0) return null;
+              const p = payload[0];
+              const num =
+                typeof p.value === "number" ? p.value : Number(p.value ?? 0);
               const pct = total > 0 ? Math.round((num / total) * 100) : 0;
-              return [`${num} (${pct}%)`, String(name ?? "")];
+              return (
+                <div className={CHART_TOOLTIP_CLASSES.content}>
+                  <ChartTooltipCard
+                    variant="kpi"
+                    title={String(p.name ?? "")}
+                    rows={[{ label: "Total", value: `${num} (${pct}%)` }]}
+                  />
+                </div>
+              );
             }}
           />
         </PieChart>

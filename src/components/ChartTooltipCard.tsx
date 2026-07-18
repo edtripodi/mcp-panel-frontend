@@ -98,7 +98,7 @@ export function ChartTooltipCard({
  *  card se lea (default del Tooltip es bg dark con texto light). */
 export const CHART_TOOLTIP_CLASSES = {
   content: [
-    "bg-content1",
+    "bg-content2",
     "text-foreground",
     "border border-default-200",
     "shadow-medium",
