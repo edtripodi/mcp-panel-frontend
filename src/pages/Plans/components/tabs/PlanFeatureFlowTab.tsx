@@ -20,7 +20,6 @@ import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../../components/CopyButton";
 import { PlanEventPayload } from "../../../../components/PlanEventPayload";
 import { VerdictChip } from "../../../../components/VerdictChip";
-import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import { DesignJobDetail } from "../../../Pipeline/components/DesignJobDetail";
 import { FeatureJobDetail } from "../../../Pipeline/components/FeatureJobDetail";
 import { DesignApproveForm } from "../../../Pipeline/components/forms/DesignApproveForm";
@@ -79,12 +78,12 @@ function buildCopyText(flow: FeatureFlow): string {
  *  Además del timeline, expone las acciones humanas del pipeline (answer /
  *  approve / merge / requeue) reusando los forms canónicos de `/pipeline` —
  *  así el usuario resuelve un feature request end-to-end sin salir del
- *  PlanDetail. El gate de las decisiones (approve_design, approve_merge,
- *  requeue) replica el proxy staff-signal `create_plan` sobre el service
- *  que usa `FeatureJobDetail`. */
+ *  PlanDetail. Los gates de las decisiones se leen de `design.permissions` /
+ *  `feature.permissions` (FR MCP #1949): el BE calcula `can_approve`,
+ *  `can_approve_merge`, `can_requeue` con los mismos gates que enforcean las
+ *  acciones y el FE los refleja tal cual. */
 export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
   const qc = useQueryClient();
-  const { isAdmin, has } = useWorkspace();
   const [modalView, setModalView] = useState<PipelineModalView>(null);
 
   const { data: flow, isLoading, error } = useQuery({
@@ -115,25 +114,23 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
   const events = (flow.events ?? []).filter(Boolean);
   const verdicts = latestVerdicts(feature?.verdicts);
 
-  // Gate compartido de las decisiones (approve_design / approve_merge /
-  // requeue): admin, capabilities del pipeline sobre el service (approve_design
-  // → aprobar/merge; answer_design → requeue), o staff backend (proxy
-  // staff-signal `create_plan`). El server revalida cada acción.
-  // `service_slug` puede venir de cualquiera de las dos etapas (idénticos).
-  const serviceSlug = design?.service_slug ?? feature?.service_slug ?? "";
-  const scope = { type: "service", id: serviceSlug } as const;
-  const canDecide = isAdmin
-    || (!!serviceSlug
-      && (has("approve_design", scope)
-        || has("answer_design", scope)
-        || has("create_plan", scope)));
-
+  // Visibilidad por status: en qué status del job aplica cada acción. El
+  // "abrir detalle para responder" queda siempre disponible cuando el status
+  // lo permite — el detalle es también lectura útil para read-only.
   const canAnswerDesign = design?.status === "awaiting_answers";
   const canApproveDesign = design?.status === "ready";
   const canAnswerFeature = feature?.status === "awaiting_answers";
   const canMergeFeature = feature?.status === "ready_review" || feature?.status === "awaiting_merge";
   const canRequeueFeature =
     feature?.status === "need_human" || feature?.status === "failed";
+
+  // Permisos por acción del server (FR MCP #1949). El BE ya incluye admin,
+  // staff y grants finos en cada boolean; el FE los refleja tal cual y el
+  // server revalida al invocar. `undefined | null` (payload viejo / cache) →
+  // falla cerrada: botón disabled.
+  const allowedApproveDesign = design?.permissions?.can_approve ?? false;
+  const allowedApproveMerge = feature?.permissions?.can_approve_merge ?? false;
+  const allowedRequeueFeature = feature?.permissions?.can_requeue ?? false;
 
   return (
     <div className="space-y-5">
@@ -222,7 +219,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
                 )}
                 {canApproveDesign && (
                   <GatedDecisionButton
-                    allowed={canDecide}
+                    allowed={allowedApproveDesign}
                     color="success"
                     icon={<CheckCircle2 size={14} />}
                     label="Aprobar diseño"
@@ -286,7 +283,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
                 )}
                 {canRequeueFeature && (
                   <GatedDecisionButton
-                    allowed={canDecide}
+                    allowed={allowedRequeueFeature}
                     color="warning"
                     icon={<RotateCw size={14} />}
                     label="Reintentar"
@@ -296,7 +293,7 @@ export function PlanFeatureFlowTab({ planId }: PlanFeatureFlowTabProps) {
                 )}
                 {canMergeFeature && (
                   <GatedDecisionButton
-                    allowed={canDecide}
+                    allowed={allowedApproveMerge}
                     color="success"
                     icon={<GitMerge size={14} />}
                     label="Aprobar merge"

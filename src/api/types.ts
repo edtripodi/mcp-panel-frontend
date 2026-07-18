@@ -748,6 +748,21 @@ export type DesignJobStatus =
   | "queued" | "running" | "awaiting_answers" | "ready" | "approved" | "failed"
   | string;
 
+/** Flags de permisos calculados server-side con los MISMOS gates que enforcean
+ *  las acciones (FR MCP #1949). Presentes SOLO en el detalle (`/design_jobs/{id}`
+ *  y en `feature-flow.design_job`), no en la lista. El FE los refleja en vez
+ *  de reimplementar la ACL con proxies heurísticos. Aditivo: si el server no
+ *  los envía (payload viejo / cache), se comporta como `false` — el server
+ *  revalida cada acción igual. */
+export interface DesignJobPermissions {
+  /** El caller puede POST `/answer`. Gate: staff BE del slug / tech_lead /
+   *  admin / grant `answer_design`. Read-only NO alcanza (no es democrático). */
+  can_answer: boolean;
+  /** El caller puede POST `/approve`. Gate: staff BE del slug / tech_lead /
+   *  admin / grant `approve_design`. */
+  can_approve: boolean;
+}
+
 /** Item de `GET /api/management/design_jobs`. En el detalle
  *  (`/design_jobs/{id}`) además vienen `questions_md` / `design_md`. */
 export interface DesignJob {
@@ -771,6 +786,9 @@ export interface DesignJob {
   /** ISO-8601 UTC. Cuando terminó (`status→ready|failed`) o `null` si sigue
    *  en `awaiting_answers` / `running`. */
   finished_at?: string | null;
+  /** Permisos del caller para actuar sobre este job (FR MCP #1949). Solo
+   *  detalle. */
+  permissions?: DesignJobPermissions | null;
 }
 
 /** Envelope canónico offset — ver nota en `TriageJobsListResponse`. */
@@ -926,6 +944,25 @@ export interface FeatureJobWorker {
   heartbeat_at?: string | null;
 }
 
+/** Flags de permisos calculados server-side con los MISMOS gates que enforcean
+ *  las acciones (FR MCP #1949). Presentes SOLO en el detalle (`/feature_jobs/{id}`
+ *  y en `feature-flow.feature_job`), no en la lista. El FE los refleja en vez
+ *  de reimplementar la ACL con proxies heurísticos. Aditivo: si el server no
+ *  los envía (payload viejo / cache), se comporta como `false` — el server
+ *  revalida cada acción igual. */
+export interface FeatureJobPermissions {
+  /** El caller puede POST `/answer`. Gate: staff BE del slug / tech_lead /
+   *  admin / grant `answer_design` (mismo grant que design; separado por si a
+   *  futuro se independiza). */
+  can_answer: boolean;
+  /** El caller puede POST `/approve_merge`. Gate: staff BE del slug /
+   *  tech_lead / admin / grant `approve_design`. */
+  can_approve_merge: boolean;
+  /** El caller puede POST `/requeue`. Gate: mismo `_can_answer` que
+   *  `can_answer` hoy — separado por si a futuro se independiza. */
+  can_requeue: boolean;
+}
+
 /** Item de `GET /api/management/feature_jobs`. Los campos "sólo detalle"
  *  aparecen en `/feature_jobs/{id}`. */
 export interface FeatureJob {
@@ -960,6 +997,9 @@ export interface FeatureJob {
   /** Runtime del worker corriendo (FR MCP #1868). Solo poblado en el
    *  detalle (`GET /feature_jobs/{id}`) cuando el status es activo. */
   worker?: FeatureJobWorker | null;
+  /** Permisos del caller para actuar sobre este job (FR MCP #1949). Solo
+   *  detalle. */
+  permissions?: FeatureJobPermissions | null;
 }
 
 /** Envelope canónico offset — ver nota en `TriageJobsListResponse`. */

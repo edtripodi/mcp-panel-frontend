@@ -10,7 +10,6 @@ import { mcp } from "../../../../api/managementClient";
 import type { FeatureJob } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
-import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../../types/modalView";
 import { useAnswerFeatureJob } from "../../hooks/useFeatureJobMutations";
 import { latestVerdicts } from "../../utils/featureVerdicts";
@@ -58,7 +57,6 @@ export interface FeatureJobDetailProps {
 export function FeatureJobDetail({
   lite, onClose, onOpenAction, onOpenPlan, variant = "management",
 }: FeatureJobDetailProps) {
-  const { isAdmin, has } = useWorkspace();
   const jobId = lite.id;
   const { data, isLoading, error } = useQuery({
     queryKey: ["getFeatureJob", jobId],
@@ -98,21 +96,23 @@ export function FeatureJobDetail({
   // Precomputamos la cuenta de verdicts sólo para el badge de la tab.
   const latestCount = latestVerdicts(job?.verdicts).length;
 
-  // Gate de las decisiones (nota 387): admin, capabilities del pipeline sobre
-  // el service (approve_design → merge; answer_design → requeue), o staff
-  // backend (proxy staff-signal `create_plan`). El server revalida cada acción.
-  const serviceSlug = job?.service_slug ?? lite.service_slug ?? "";
-  const scope = { type: "service", id: serviceSlug } as const;
-  const canDecide = isAdmin
-    || (!!serviceSlug
-      && (has("approve_design", scope)
-        || has("answer_design", scope)
-        || has("create_plan", scope)));
+  // Permisos por acción del server (FR MCP #1949). El BE ya incluye admin,
+  // staff BE del slug/tech_lead y grants finos en cada boolean; el FE los
+  // refleja tal cual y el server revalida al invocar. `undefined | null`
+  // (payload viejo / cache) → falla cerrada: submit disabled.
+  const perms = job?.permissions;
+  const allowedAnswer = perms?.can_answer ?? false;
+  const allowedApproveMerge = perms?.can_approve_merge ?? false;
+  const allowedRequeue = perms?.can_requeue ?? false;
 
+  // Visibilidad por status: cuándo cada acción TIENE SENTIDO (ortogonal al
+  // permiso — el status decide si mostrar, el permiso decide si habilitar).
   const canAnswer = job?.status === "awaiting_answers";
   const canMerge = job?.status === "ready_review" || job?.status === "awaiting_merge";
   const canRequeue = job?.status === "need_human" || job?.status === "failed";
-  const interactive = variant === "management" && canAnswer;
+  // `interactive` alimenta el form de submit dentro del Resumen — gate compuesto:
+  // status permite responder Y el server autoriza al caller.
+  const interactive = variant === "management" && canAnswer && allowedAnswer;
 
   // Draft de respuesta vive en el shell para poder rendear el botón "Enviar
   // respuestas" en el footer sticky mientras los inputs viven adentro del
@@ -231,7 +231,7 @@ export function FeatureJobDetail({
         )}
         {variant === "management" && job && canRequeue && (
           <GatedDecisionButton
-            allowed={canDecide}
+            allowed={allowedRequeue}
             color="warning"
             icon={<RotateCw size={14} />}
             label="Reintentar"
@@ -240,7 +240,7 @@ export function FeatureJobDetail({
         )}
         {variant === "management" && job && canMerge && (
           <GatedDecisionButton
-            allowed={canDecide}
+            allowed={allowedApproveMerge}
             color="success"
             icon={<GitMerge size={14} />}
             label="Aprobar merge"

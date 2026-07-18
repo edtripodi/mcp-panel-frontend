@@ -10,7 +10,6 @@ import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { CopyButton } from "../../../components/CopyButton";
 import { MarkdownView } from "../../../components/MarkdownView";
-import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import type { PipelineModalView } from "../types/modalView";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import { humanizeValidatorHeadings } from "../utils/humanizeValidatorHeadings";
@@ -64,7 +63,6 @@ export interface DesignJobDetailProps {
 export function DesignJobDetail({
   lite, onClose, onOpenAction, onOpenPlan, variant = "management",
 }: DesignJobDetailProps) {
-  const { isAdmin, has } = useWorkspace();
   const jobId = lite.id;
 
   const { data, isLoading, error } = useQuery({
@@ -74,20 +72,25 @@ export function DesignJobDetail({
     ).data,
   });
   const job: DesignJob | undefined = data ? { ...lite, ...data } : undefined;
-
-  // Gate del approve: admin, capability `approve_design` sobre el service, o
-  // staff backend (proxy staff-signal `create_plan`, nota 387). El server
-  // revalida igual; esto es sólo para no mostrar un botón que va a rebotar.
   const serviceSlug = job?.service_slug ?? lite.service_slug ?? "";
-  const scope = { type: "service", id: serviceSlug } as const;
-  const canApprove = isAdmin
-    || (!!serviceSlug
-      && (has("approve_design", scope) || has("create_plan", scope)));
 
-  // answer: gate read_public → cualquiera que vea el job puede contestar.
+  // Permisos por acción del server (FR MCP #1949). El BE ya incluye admin,
+  // staff BE del slug/tech_lead y grants finos (`answer_design`,
+  // `approve_design`) en cada boolean; el FE los refleja tal cual y el server
+  // revalida al invocar. `undefined | null` (payload viejo / cache) → falla
+  // cerrada. Ojo: `can_answer` NO es `read_public` — un lector VE el job pero
+  // recibe `false`.
+  const perms = job?.permissions;
+  const allowedAnswer = perms?.can_answer ?? false;
+  const allowedApprove = perms?.can_approve ?? false;
+
+  // Visibilidad por status: cuándo cada acción TIENE SENTIDO (ortogonal al
+  // permiso).
   const canAnswer = job?.status === "awaiting_answers";
   const canOpenApprove = job?.status === "ready";
-  const interactive = variant === "management" && canAnswer;
+  // `interactive` alimenta el form de submit inline: status permite Y el
+  // server autoriza al caller.
+  const interactive = variant === "management" && canAnswer && allowedAnswer;
 
   // Guarda contra `feature_job_not_created`: si ya hay un FeatureJob no-terminal
   // para el plan, el approve rebotaría con hint ambiguo (bug MCP #1994).
@@ -271,7 +274,7 @@ export function DesignJobDetail({
                 </Button>
               </span>
             </AppTooltip>
-          ) : canApprove ? (
+          ) : allowedApprove ? (
             <Button
               size="sm"
               color="success"
