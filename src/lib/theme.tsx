@@ -14,6 +14,7 @@ export type ThemePalette =
   | "solarized"
   | "monokai"
   | "onedark"
+  | "naruto"
   | "custom";
 
 /** Nombres de clase que registra `hero.ts`. `default` reutiliza los legacy
@@ -37,6 +38,8 @@ const ALL_THEME_CLASSES = [
   "monokai-dark",
   "onedark-light",
   "onedark-dark",
+  "naruto-light",
+  "naruto-dark",
   "custom-light",
   "custom-dark",
 ];
@@ -85,6 +88,7 @@ const isPalette = (v: unknown): v is ThemePalette =>
   v === "solarized" ||
   v === "monokai" ||
   v === "onedark" ||
+  v === "naruto" ||
   v === "custom";
 const isCustomBase = (v: unknown): v is CustomBaseKey =>
   typeof v === "string" && CUSTOM_BASE_COLORS.some((c) => c.key === v);

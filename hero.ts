@@ -11,6 +11,8 @@ import monokaiLight from "./src/themes/monokai-light.json" with { type: "json" }
 import monokaiDark from "./src/themes/monokai-dark.json" with { type: "json" };
 import onedarkLight from "./src/themes/onedark-light.json" with { type: "json" };
 import onedarkDark from "./src/themes/onedark-dark.json" with { type: "json" };
+import narutoLight from "./src/themes/naruto-light.json" with { type: "json" };
+import narutoDark from "./src/themes/naruto-dark.json" with { type: "json" };
 import customLight from "./src/themes/custom-light.json" with { type: "json" };
 import customDark from "./src/themes/custom-dark.json" with { type: "json" };
 
@@ -35,6 +37,8 @@ export default heroui({
     "monokai-dark": monokaiDark,
     "onedark-light": onedarkLight,
     "onedark-dark": onedarkDark,
+    "naruto-light": narutoLight,
+    "naruto-dark": narutoDark,
     "custom-light": customLight,
     "custom-dark": customDark,
   },

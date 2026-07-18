@@ -17,6 +17,7 @@ const PALETTES: { key: ThemePalette; label: string }[] = [
   { key: "solarized", label: "Solarized" },
   { key: "monokai", label: "Monokai" },
   { key: "onedark", label: "One Dark" },
+  { key: "naruto", label: "Naruto" },
   { key: "custom", label: "Personalizable" },
 ];
 
