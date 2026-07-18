@@ -14,11 +14,10 @@ export interface FeatureJobHeaderProps {
   jobId: number;
   job: FeatureJob | undefined;
   planId: number;
-  /** Kind del plan asociado — resuelto por el caller como
-   *  `job?.plan_kind ?? lite.plan_kind` porque el detail del feature_job
-   *  devuelve `plan_kind: null` (bug MCP #1991) y el spread `{...lite, ...data}`
-   *  pisa el valor bueno del lite. Sin este fallback el chip cae al
-   *  label genérico "plan #<id>" en lugar de "Feature request #<id>". */
+  /** Kind del plan asociado. Antes había un fallback defensivo
+   *  `job?.plan_kind ?? lite.plan_kind` por el bug MCP #1991 (el detail
+   *  devolvía plan_kind: null). Fixeado en el BE — el caller ahora pasa
+   *  directamente `lite.plan_kind`. */
   planKindHint?: PlanKind | null;
   onOpenPlan?: (planId: number) => void;
   copyText?: string;

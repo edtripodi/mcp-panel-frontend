@@ -741,9 +741,12 @@ export interface TriageJobsListResponse {
 }
 
 // -- Design (Fase B — ping-pong con el designer) --
-// `awaiting_answers`=espera respuesta humana · `ready`=listo para el gate PM.
+// `awaiting_answers`=espera respuesta humana · `ready`=listo para el gate PM ·
+// `approved`=terminal post-approve (bug MCP #2019 p2 — antes se quedaba en
+// `ready` para siempre y habilitaba re-aprobar).
 export type DesignJobStatus =
-  | "queued" | "running" | "awaiting_answers" | "ready" | "failed" | string;
+  | "queued" | "running" | "awaiting_answers" | "ready" | "approved" | "failed"
+  | string;
 
 /** Item de `GET /api/management/design_jobs`. En el detalle
  *  (`/design_jobs/{id}`) además vienen `questions_md` / `design_md`. */

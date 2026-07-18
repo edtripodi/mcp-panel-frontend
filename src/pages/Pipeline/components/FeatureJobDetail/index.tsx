@@ -138,7 +138,7 @@ export function FeatureJobDetail({
         jobId={jobId}
         job={job}
         planId={lite.plan_id}
-        planKindHint={job?.plan_kind ?? lite.plan_kind}
+        planKindHint={lite.plan_kind}
         onOpenPlan={onOpenPlan}
         copyText={copyText}
       />

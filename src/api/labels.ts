@@ -441,11 +441,17 @@ export function triageClassificationColor(
 }
 
 // -- Design --
+// `approved` es el status terminal post-approve (bug MCP #2019 p2). Antes
+// del fix, el design_job se quedaba en `ready` para siempre y el panel
+// pintaba "Listo para aprobar" incluso después de aprobar → habilitaba
+// re-aprobar (doble encolado). El chip terminal va con color `default`
+// (muted) para separarlo visualmente del `ready` accionable (success).
 export const DESIGN_JOB_STATUS_LABELS: Record<string, string> = {
   queued: "En cola",
   running: "Ejecutando",
   awaiting_answers: "Espera respuesta",
   ready: "Listo para aprobar",
+  approved: "Aprobado",
   failed: "Falló",
 };
 
@@ -458,6 +464,7 @@ export function designJobStatusColor(status: DesignJobStatus | string): JobChipC
   if (status === "awaiting_answers") return "warning";
   if (status === "running") return "primary";
   if (status === "queued") return "default";
+  if (status === "approved") return "default";
   if (status === "failed") return "danger";
   return "default";
 }

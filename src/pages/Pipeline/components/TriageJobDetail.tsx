@@ -110,7 +110,7 @@ export function TriageJobDetail({ lite, onClose, onOpenPlan }: TriageJobDetailPr
             <PlanChip
               planId={lite.plan_id}
               onOpen={onOpenPlan}
-              planKindHint={job?.plan_kind ?? lite.plan_kind}
+              planKindHint={lite.plan_kind}
             />
           </div>
           {job && (
