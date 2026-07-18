@@ -44,6 +44,7 @@ import { AppTooltip } from "./ChartTooltipCard";
 import { ChatLauncher } from "./ChatLauncher";
 import { ChatSidePanel } from "./ChatSidePanel";
 import { SearchPalette } from "./SearchPalette";
+import { ThemeSelector } from "./ThemeSelector";
 
 type NavRequires = { adminOnly: true } | { capability: string };
 
@@ -316,7 +317,7 @@ function LayoutInner() {
                 />
               </button>
             </PopoverTrigger>
-            <PopoverContent className="p-1 w-56">
+            <PopoverContent className="p-1 w-64">
               <div className="flex flex-col w-full">
                 <button
                   type="button"
@@ -329,6 +330,8 @@ function LayoutInner() {
                   <UserCircle size={16} />
                   Mi perfil
                 </button>
+                <div className="my-1 border-t border-divider" />
+                <ThemeSelector />
                 <div className="my-1 border-t border-divider" />
                 <button
                   type="button"
