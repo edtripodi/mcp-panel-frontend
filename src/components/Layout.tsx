@@ -219,7 +219,7 @@ function LayoutInner() {
             desvanecen rápido al salir el hover. */}
       <aside className="group absolute left-0 top-0 bottom-0 z-30 w-16 hover:w-60 transition-[width] duration-200 delay-100 hover:delay-0 ease-out bg-content1 border-r border-divider hover:shadow-xl flex flex-col overflow-hidden">
         <div className="flex items-center gap-2.5 px-3 py-4 shrink-0">
-          <Link to="/devs" aria-label="Inicio" className="shrink-0">
+          <Link to="/home" aria-label="Inicio" className="shrink-0">
             <img
               src="/isulabs.svg"
               alt=""

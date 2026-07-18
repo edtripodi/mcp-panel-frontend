@@ -22,6 +22,7 @@ import { DevsPage } from "./pages/Devs/DevsPage";
 import { DirectivesPage } from "./pages/Directives/DirectivesPage";
 import { FeatureRequestsPage } from "./pages/FeatureRequests/FeatureRequestsPage";
 import { GrantsPage } from "./pages/Grants/GrantsPage";
+import { HomePage } from "./pages/Home/HomePage";
 import { IdeasPage } from "./pages/Ideas/IdeasPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
@@ -54,7 +55,8 @@ function AppInner() {
             <RequireAuth>
               <Routes>
                 <Route element={<Layout />}>
-                  <Route index element={<Navigate to="/devs" replace />} />
+                  <Route index element={<Navigate to="/home" replace />} />
+                  <Route path="/home" element={<HomePage />} />
                   <Route path="/devs" element={<DevsPage />} />
                   <Route path="/teams" element={<TeamsPage />} />
                   <Route path="/grants" element={<GrantsPage />} />

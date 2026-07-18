@@ -34,6 +34,11 @@ interface Props {
   /** Contenido adicional al final del Select — típicamente clear X + trigger
    *  de filtros avanzados cuando se usa inline. */
   endContent?: React.ReactNode;
+  /** Preset a mostrar como seleccionado en el trigger al montar y luego de
+   *  cada `Reiniciar`. El caller sigue siendo responsable de pasar el
+   *  desde/hasta correspondiente. Default "custom" (mantiene comportamiento
+   *  histórico: el trigger muestra las fechas literales). */
+  initialPeriodoKey?: PeriodoKey;
 }
 
 const SelectorRangoFechas: React.FC<Props> = ({
@@ -46,8 +51,9 @@ const SelectorRangoFechas: React.FC<Props> = ({
   inline = false,
   startContent,
   endContent,
+  initialPeriodoKey = "custom",
 }) => {
-  const [periodoKey, setPeriodoKey] = useState<PeriodoKey>("custom");
+  const [periodoKey, setPeriodoKey] = useState<PeriodoKey>(initialPeriodoKey);
   const [isSelectOpen, setIsSelectOpen] = useState(false);
   const [isCustomPopoverOpen, setIsCustomPopoverOpen] = useState(false);
   const [tempDesde, setTempDesde] = useState(desde);
@@ -108,7 +114,7 @@ const SelectorRangoFechas: React.FC<Props> = ({
                     size="sm"
                     color="danger"
                     onPress={() => {
-                      setPeriodoKey("custom");
+                      setPeriodoKey(initialPeriodoKey);
                       setIsCustomPopoverOpen(false);
                       onReset();
                     }}
