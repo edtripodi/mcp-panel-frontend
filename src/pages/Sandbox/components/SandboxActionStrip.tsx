@@ -103,30 +103,37 @@ export function SandboxActionStrip({
           onOpenAdvanced={(resolved) => onRequestMount(resolved)}
         />
         <IconAction
-          label={
-            mountAllowed
-              ? "Reclamar sandbox (opciones avanzadas)"
-              : "Requiere capability mount_sandbox"
+          label="Reclamar sandbox"
+          hint={
+            !mountAllowed
+              ? "Requiere capability mount_sandbox"
+              : mount == null
+                ? "Esperando estado del sandbox…"
+                : "Abre opciones avanzadas (preempt, prioridad, plan asociado)"
           }
           icon={<Hand size={14} />}
           onPress={() => mount && onRequestMount(mount)}
           isDisabled={!mountAllowed || mount == null}
         />
         <IconAction
-          label={
-            manageWorktreeAllowed
-              ? "Crear nuevo worktree"
-              : "Requiere capability manage_worktree"
+          label="Crear nuevo worktree"
+          hint={
+            !manageWorktreeAllowed
+              ? "Requiere capability manage_worktree"
+              : mount == null
+                ? "Esperando estado del sandbox…"
+                : undefined
           }
           icon={<GitBranchPlus size={14} />}
           onPress={() => mount && onCreateWorktree(mount)}
           isDisabled={!manageWorktreeAllowed || mount == null}
         />
         <IconAction
-          label={
-            hasStoredToken
-              ? "Renovar lease"
-              : "Renovar requiere un lease_token de esta sesión"
+          label="Renovar lease"
+          hint={
+            !hasStoredToken
+              ? "Requiere un lease_token de esta sesión"
+              : undefined
           }
           icon={<RotateCw size={14} />}
           onPress={() => renewMutation.mutate()}
@@ -134,10 +141,11 @@ export function SandboxActionStrip({
           isLoading={renewMutation.isPending}
         />
         <IconAction
-          label={
-            hasStoredToken
-              ? "Liberar lease"
-              : "Liberar requiere un lease_token de esta sesión"
+          label="Liberar lease"
+          hint={
+            !hasStoredToken
+              ? "Requiere un lease_token de esta sesión"
+              : undefined
           }
           icon={<LogOut size={14} />}
           onPress={() => releaseMutation.mutate()}
@@ -163,6 +171,12 @@ export function SandboxActionStrip({
 
 interface IconActionProps {
   label: string;
+  /** Línea secundaria que aparece debajo del título con un divider. Sirve
+   *  para explicar el porqué de un disabled (capability faltante, precondición
+   *  no cumplida) o dar contexto adicional del enabled. Cuando viene, el
+   *  tooltip usa `variant="dense"` (title + border-t + footer); cuando es
+   *  undefined, cae al `variant="action"` compacto. */
+  hint?: string;
   icon: React.ReactNode;
   onPress?: () => void;
   isDisabled?: boolean;
@@ -172,10 +186,15 @@ interface IconActionProps {
 }
 
 function IconAction({
-  label, icon, onPress, isDisabled, isLoading, color, className,
+  label, hint, icon, onPress, isDisabled, isLoading, color, className,
 }: IconActionProps) {
-  return (
-    <AppTooltip variant="action" title={label}>
+  // El <span> intermedio es imprescindible: HeroUI Button con isDisabled
+  // aplica `pointer-events: none`, lo que corta hover del Tooltip. Sin el
+  // wrap, el disabled queda mudo (sin explicación al user). Mismo patrón
+  // que WorktreesTable.tsx. `className` va al span para que layout hints
+  // como `ml-auto` sigan funcionando aunque el span sea el flex-child.
+  const button = (
+    <span className={`inline-flex ${className ?? ""}`.trim()}>
       <Button
         size="sm"
         isIconOnly
@@ -185,10 +204,18 @@ function IconAction({
         isDisabled={isDisabled}
         isLoading={isLoading}
         onPress={onPress}
-        className={className}
       >
         {icon}
       </Button>
+    </span>
+  );
+  return hint != null ? (
+    <AppTooltip variant="dense" title={label} footer={hint}>
+      {button}
+    </AppTooltip>
+  ) : (
+    <AppTooltip variant="action" title={label}>
+      {button}
     </AppTooltip>
   );
 }

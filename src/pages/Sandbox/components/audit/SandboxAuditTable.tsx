@@ -476,44 +476,66 @@ function RowActions(
         mount={row.mount}
         onOpenAdvanced={() => onRequestMount(row)}
       />
+      {/* Tooltip pattern: <span> wrap para que el hover llegue al Button
+           incluso con isDisabled (pointer-events:none). variant="dense"
+           cuando hay hint (razón del disable o contexto de la acción) —
+           así el hint queda debajo de un divider en vez de mezclarse con
+           el título. Mismo patrón que SandboxActionStrip.IconAction. */}
       <AppTooltip
-        variant="action"
-        title={
+        variant="dense"
+        title="Reclamar sandbox"
+        footer={
           mountAllowed
-            ? "Reclamar sandbox (opciones avanzadas)"
+            ? "Abre opciones avanzadas (preempt, prioridad, plan asociado)"
             : "Requiere capability mount_sandbox"
         }
       >
-        <Button
-          size="sm"
-          isIconOnly
-          variant="light"
-          aria-label="Reclamar sandbox"
-          isDisabled={!mountAllowed}
-          onPress={() => onRequestMount(row)}
-        >
-          <Hand size={14} />
-        </Button>
+        <span className="inline-flex">
+          <Button
+            size="sm"
+            isIconOnly
+            variant="light"
+            aria-label="Reclamar sandbox"
+            isDisabled={!mountAllowed}
+            onPress={() => onRequestMount(row)}
+          >
+            <Hand size={14} />
+          </Button>
+        </span>
       </AppTooltip>
-      <AppTooltip
-        variant="action"
-        title={
-          manageWorktreeAllowed
-            ? "Crear nuevo worktree"
-            : "Requiere capability manage_worktree"
-        }
-      >
-        <Button
-          size="sm"
-          isIconOnly
-          variant="light"
-          aria-label="Crear nuevo worktree"
-          isDisabled={!manageWorktreeAllowed}
-          onPress={() => onCreateWorktree(row)}
+      {manageWorktreeAllowed ? (
+        <AppTooltip variant="action" title="Crear nuevo worktree">
+          <span className="inline-flex">
+            <Button
+              size="sm"
+              isIconOnly
+              variant="light"
+              aria-label="Crear nuevo worktree"
+              onPress={() => onCreateWorktree(row)}
+            >
+              <GitBranchPlus size={14} />
+            </Button>
+          </span>
+        </AppTooltip>
+      ) : (
+        <AppTooltip
+          variant="dense"
+          title="Crear nuevo worktree"
+          footer="Requiere capability manage_worktree"
         >
-          <GitBranchPlus size={14} />
-        </Button>
-      </AppTooltip>
+          <span className="inline-flex">
+            <Button
+              size="sm"
+              isIconOnly
+              variant="light"
+              aria-label="Crear nuevo worktree"
+              isDisabled
+            >
+              <GitBranchPlus size={14} />
+            </Button>
+          </span>
+        </AppTooltip>
+      )}
     </div>
   );
 }

@@ -136,27 +136,50 @@ export function SwitchWorktreePopover({
 
   return (
     <Popover placement="bottom-start" isOpen={open} onOpenChange={setOpen}>
-      <AppTooltip
-        variant="action"
-        title={
-          triggerDisabled
-            ? "Requiere capability mount_sandbox sobre este service"
-            : "Cambiar branch aplicada"
-        }
-      >
-        <PopoverTrigger>
-          <Button
-            size="sm"
-            isIconOnly
-            variant="flat"
-            color="primary"
-            aria-label="Cambiar branch aplicada"
-            isDisabled={triggerDisabled}
-          >
-            <GitBranch size={14} />
-          </Button>
-        </PopoverTrigger>
-      </AppTooltip>
+      {/* Tooltip: cuando el trigger está disabled, usamos variant="dense"
+           para separar el título de la razón del disable con divider (mismo
+           patrón que SandboxActionStrip.IconAction). Cuando está enabled,
+           variant="action" compacto con sólo el título. El <span>
+           imprescindible: HeroUI Button con isDisabled aplica
+           pointer-events:none y el Tooltip queda mudo sin él. */}
+      {triggerDisabled ? (
+        <AppTooltip
+          variant="dense"
+          title="Cambiar branch aplicada"
+          footer="Requiere capability mount_sandbox sobre este service"
+        >
+          <span className="inline-flex">
+            <PopoverTrigger>
+              <Button
+                size="sm"
+                isIconOnly
+                variant="flat"
+                color="primary"
+                aria-label="Cambiar branch aplicada"
+                isDisabled
+              >
+                <GitBranch size={14} />
+              </Button>
+            </PopoverTrigger>
+          </span>
+        </AppTooltip>
+      ) : (
+        <AppTooltip variant="action" title="Cambiar branch aplicada">
+          <span className="inline-flex">
+            <PopoverTrigger>
+              <Button
+                size="sm"
+                isIconOnly
+                variant="flat"
+                color="primary"
+                aria-label="Cambiar branch aplicada"
+              >
+                <GitBranch size={14} />
+              </Button>
+            </PopoverTrigger>
+          </span>
+        </AppTooltip>
+      )}
       <PopoverContent className="p-0">
         <div className="w-[340px] max-h-[440px] overflow-y-auto p-3 space-y-2">
           <div className="pb-2 border-b border-divider">
