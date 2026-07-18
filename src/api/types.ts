@@ -743,10 +743,13 @@ export interface TriageJobsListResponse {
 // -- Design (Fase B — ping-pong con el designer) --
 // `awaiting_answers`=espera respuesta humana · `ready`=listo para el gate PM ·
 // `approved`=terminal post-approve (bug MCP #2019 p2 — antes se quedaba en
-// `ready` para siempre y habilitaba re-aprobar).
+// `ready` para siempre y habilitaba re-aprobar) ·
+// `cancelled`=terminal escrito por `close_plan` cuando cierra un plan con
+// design job abierto, o por `ticket_op(cancel_design)` (FR MCP #2041 — antes
+// estaba declarado pero ningún camino lo escribía).
 export type DesignJobStatus =
   | "queued" | "running" | "awaiting_answers" | "ready" | "approved" | "failed"
-  | string;
+  | "cancelled" | string;
 
 /** Flags de permisos calculados server-side con los MISMOS gates que enforcean
  *  las acciones (FR MCP #1949). Presentes SOLO en el detalle (`/design_jobs/{id}`

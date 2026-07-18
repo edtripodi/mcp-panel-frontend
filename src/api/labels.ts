@@ -446,6 +446,8 @@ export function triageClassificationColor(
 // pintaba "Listo para aprobar" incluso después de aprobar → habilitaba
 // re-aprobar (doble encolado). El chip terminal va con color `default`
 // (muted) para separarlo visualmente del `ready` accionable (success).
+// `cancelled` es terminal escrito por `close_plan` o `ticket_op(cancel_design)`
+// (FR MCP #2041 — antes declarado pero ningún camino lo escribía).
 export const DESIGN_JOB_STATUS_LABELS: Record<string, string> = {
   queued: "En cola",
   running: "Ejecutando",
@@ -453,6 +455,7 @@ export const DESIGN_JOB_STATUS_LABELS: Record<string, string> = {
   ready: "Listo para aprobar",
   approved: "Aprobado",
   failed: "Falló",
+  cancelled: "Cancelado",
 };
 
 export function designJobStatusLabel(slug: string): string {
@@ -466,6 +469,7 @@ export function designJobStatusColor(status: DesignJobStatus | string): JobChipC
   if (status === "queued") return "default";
   if (status === "approved") return "default";
   if (status === "failed") return "danger";
+  if (status === "cancelled") return "default";
   return "default";
 }
 
