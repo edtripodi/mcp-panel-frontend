@@ -14,7 +14,28 @@ export type CustomBaseKey =
   | "green"
   | "cyan"
   | "blue"
-  | "purple";
+  | "purple"
+  | "rose"
+  | "coral"
+  | "amber"
+  | "gold"
+  | "lime"
+  | "emerald"
+  | "teal"
+  | "sky"
+  | "indigo"
+  | "lavender"
+  | "fuchsia"
+  | "pink"
+  | "brown"
+  | "slate"
+  | "burgundy"
+  | "terracotta"
+  | "peach"
+  | "olive"
+  | "jade"
+  | "navy"
+  | "plum";
 
 export interface CustomBase {
   key: CustomBaseKey;
@@ -22,14 +43,37 @@ export interface CustomBase {
   hex: string;
 }
 
+// Orden por hue HSL ascendente (0°→360°): rojos → naranjas → amarillos →
+// verdes → cianes → azules → violetas → magentas → rosas → volvemos a rojos.
 export const CUSTOM_BASE_COLORS: readonly CustomBase[] = [
   { key: "red", label: "Rojo", hex: "#ef4444" },
+  { key: "terracotta", label: "Terracota", hex: "#c2410c" },
+  { key: "brown", label: "Marrón", hex: "#92400e" },
   { key: "orange", label: "Naranja", hex: "#f97316" },
+  { key: "peach", label: "Durazno", hex: "#fdba74" },
+  { key: "amber", label: "Ámbar", hex: "#f59e0b" },
+  { key: "gold", label: "Oro", hex: "#ca8a04" },
   { key: "yellow", label: "Amarillo", hex: "#eab308" },
+  { key: "lime", label: "Lima", hex: "#84cc16" },
+  { key: "olive", label: "Oliva", hex: "#65a30d" },
   { key: "green", label: "Verde", hex: "#22c55e" },
+  { key: "emerald", label: "Esmeralda", hex: "#10b981" },
+  { key: "jade", label: "Jade", hex: "#059669" },
+  { key: "teal", label: "Turquesa", hex: "#14b8a6" },
   { key: "cyan", label: "Cian", hex: "#06b6d4" },
+  { key: "sky", label: "Celeste", hex: "#0ea5e9" },
+  { key: "slate", label: "Pizarra", hex: "#64748b" },
   { key: "blue", label: "Azul", hex: "#3b82f6" },
+  { key: "navy", label: "Marino", hex: "#1e3a8a" },
+  { key: "indigo", label: "Índigo", hex: "#6366f1" },
+  { key: "lavender", label: "Lavanda", hex: "#a78bfa" },
+  { key: "plum", label: "Ciruela", hex: "#7c3aed" },
   { key: "purple", label: "Violeta", hex: "#a855f7" },
+  { key: "fuchsia", label: "Magenta", hex: "#d946ef" },
+  { key: "pink", label: "Rosa", hex: "#ec4899" },
+  { key: "burgundy", label: "Borgoña", hex: "#881337" },
+  { key: "rose", label: "Frambuesa", hex: "#f43f5e" },
+  { key: "coral", label: "Coral", hex: "#fb7185" },
 ] as const;
 
 interface HSL {
