@@ -92,8 +92,8 @@ export function DesignJobDetail({
   // server autoriza al caller.
   const interactive = variant === "management" && canAnswer && allowedAnswer;
 
-  // Guarda contra `feature_job_not_created`: si ya hay un FeatureJob no-terminal
-  // para el plan, el approve rebotaría con hint ambiguo (bug MCP #1994).
+  // Guarda contra `plan_has_active_feature_job` (409): si ya hay un FeatureJob
+  // no-terminal para el plan, el approve rebotaría con ese código.
   // Compartimos cache con `PipelineTraceability` (misma queryKey).
   const { data: flow } = useQuery({
     queryKey: ["getFeatureFlow", lite.plan_id],
@@ -261,7 +261,7 @@ export function DesignJobDetail({
           activeFeatureJob ? (
             <AppTooltip
               variant="action"
-              title={`Ya existe Feature #${activeFeatureJob.id} (${activeFeatureJob.status}) para este plan. El approve rebotaría con feature_job_not_created.`}
+              title={`Ya existe Feature #${activeFeatureJob.id} (${activeFeatureJob.status}) para este plan. El approve rebotaría con plan_has_active_feature_job.`}
             >
               <span>
                 <Button

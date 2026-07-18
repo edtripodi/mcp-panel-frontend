@@ -1,9 +1,10 @@
 import { Button } from "@heroui/button";
 import { Textarea } from "@heroui/input";
-import { CheckCircle2, Info, PenLine } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, PenLine } from "lucide-react";
 import { useState } from "react";
 import type { DesignJob } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { extractApiError } from "../../../../api/extractApiError";
 import { useApproveDesignJob } from "../../hooks/useDesignJobMutations";
 
 export interface DesignApproveFormProps {
@@ -66,7 +67,29 @@ export function DesignApproveForm({ job, onSuccess, onCancel }: DesignApproveFor
           description="Si dejás texto acá, el diseño vuelve al designer en vez de aprobarse."
         />
 
-        {submit.isError && <ApiErrorMessage error={submit.error} />}
+        {submit.isError && (() => {
+          const apiErr = extractApiError(submit.error);
+          // `executor_disabled` (503, bug MCP #1994): la acción del usuario NO
+          // es reintentar/esperar sino avisar al BE que prenda el flag. Mensaje
+          // distintivo para que no se lea como error transitorio.
+          if (apiErr.code === "executor_disabled") {
+            return (
+              <div className="bg-warning-50 border border-warning-200 rounded-md p-3 flex gap-2">
+                <AlertTriangle size={16} className="text-warning-600 shrink-0 mt-0.5" />
+                <div className="text-xs text-warning-700 space-y-1">
+                  <p className="font-medium">El executor de features está apagado en el server.</p>
+                  <p>
+                    Avisale al backend que prenda{" "}
+                    <code className="font-mono">MCP_FEATURE_EXECUTOR_ENABLED=true</code>{" "}
+                    en el <code className="font-mono">.env</code> y rebuild.
+                    El diseño queda <code className="font-mono">ready</code>: se re-aprueba cuando esté prendido.
+                  </p>
+                </div>
+              </div>
+            );
+          }
+          return <ApiErrorMessage error={submit.error} />;
+        })()}
       </main>
 
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
