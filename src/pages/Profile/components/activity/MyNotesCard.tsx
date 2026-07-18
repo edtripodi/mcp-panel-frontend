@@ -70,8 +70,8 @@ export function MyNotesCard() {
   const notes = notesQ.data ?? [];
 
   return (
-    <Card shadow="sm">
-      <CardHeader className="flex flex-col items-start gap-1">
+    <Card shadow="sm" className="flex flex-col min-h-[300px] xl:min-h-0 h-full">
+      <CardHeader className="flex flex-col items-start gap-1 flex-shrink-0">
         <div className="flex items-center gap-2 w-full">
           <StickyNote size={16} className="text-default-500" />
           <h2 className="text-base font-semibold text-foreground">
@@ -89,7 +89,7 @@ export function MyNotesCard() {
           desde <span className="text-foreground font-medium">/notes</span>.
         </p>
       </CardHeader>
-      <CardBody className="gap-3">
+      <CardBody className="gap-3 flex-1 min-h-0 overflow-y-auto">
         <div className="flex flex-col gap-2">
           <Textarea
             label="Nueva nota"

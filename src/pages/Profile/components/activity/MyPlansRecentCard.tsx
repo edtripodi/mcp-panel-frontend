@@ -41,8 +41,8 @@ export function MyPlansRecentCard() {
   const plans = plansQ.data ?? [];
 
   return (
-    <Card shadow="sm">
-      <CardHeader className="flex flex-col items-start gap-1">
+    <Card shadow="sm" className="flex flex-col min-h-[300px] xl:min-h-0 h-full">
+      <CardHeader className="flex flex-col items-start gap-1 flex-shrink-0">
         <div className="flex items-center gap-2 w-full">
           <ClipboardList size={16} className="text-default-500" />
           <h2 className="text-base font-semibold text-foreground">
@@ -59,7 +59,7 @@ export function MyPlansRecentCard() {
           Últimos 10 planes/tasks/bugs asignados a vos.
         </p>
       </CardHeader>
-      <CardBody className="gap-2">
+      <CardBody className="gap-2 flex-1 min-h-0 overflow-y-auto">
         {plansQ.isLoading && (
           <div className="flex items-center gap-2 text-default-500">
             <Spinner size="sm" />

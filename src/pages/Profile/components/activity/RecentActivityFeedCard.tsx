@@ -54,12 +54,30 @@ interface PageParam {
 
 const FIRST_PAGE: PageParam = { page: 1 };
 
+/** YYYY-MM-DD de hace 7 días en TZ local — se usa como default visible del
+ *  filtro `since` cuando la URL no lo trae explícito. Consistente con la
+ *  convención de `SelectorRangoFechas` (opera en YMD local). */
+function sevenDaysAgoYmd(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 7);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function RecentActivityFeedCard() {
   const [sp, setSp] = useSearchParams();
   const filters = useMemo<RecentActivityFilters>(
     () => recentActivityFiltersFromUrl(sp),
     [sp],
   );
+
+  // Default explícito: si el usuario no fijó `since`, aplicamos "últimos 7
+  // días" client-side — así el input del rango lo muestra visible y el reset
+  // vuelve al mismo default en vez de "sin filtro".
+  const defaultSinceYmd = useMemo(() => sevenDaysAgoYmd(), []);
+  const effectiveSince = filters.since || ymdToIsoSince(defaultSinceYmd);
 
   const patchFilters = useCallback(
     (patch: Partial<RecentActivityFilters>) => {
@@ -77,10 +95,10 @@ export function RecentActivityFeedCard() {
       [
         "profile-recent-activity",
         filters.kinds.slice().sort().join(","),
-        filters.since,
+        effectiveSince,
         filters.until,
       ] as const,
-    [filters.kinds, filters.since, filters.until],
+    [filters.kinds, effectiveSince, filters.until],
   );
 
   const activityQ = useInfiniteQuery<
@@ -98,9 +116,11 @@ export function RecentActivityFeedCard() {
         page_size: PAGE_SIZE,
       };
       if (filters.kinds.length > 0) params.kinds = filters.kinds.join(",");
-      if (filters.since) params.since = filters.since;
+      // `effectiveSince` siempre trae valor (default 7 días si el user no fijó
+      // uno) — así el resultado coincide con lo que muestra el input del rango.
       // El BE acepta `since` como límite inferior; `until` no está en el
       // contrato — se aplica client-side abajo si el usuario lo setea.
+      params.since = effectiveSince;
       const { data } = await mcp.get<MeActivityListResponse>(
         "/api/management/me/activity",
         { params },
@@ -179,8 +199,8 @@ export function RecentActivityFeedCard() {
   );
 
   return (
-    <Card shadow="sm">
-      <CardHeader className="flex flex-col items-start gap-3">
+    <Card shadow="sm" className="flex flex-col min-h-[300px] xl:min-h-0 h-full">
+      <CardHeader className="flex flex-col items-start gap-3 flex-shrink-0">
         <div className="flex items-center gap-2 w-full">
           <Activity size={16} className="text-default-500" />
           <h2 className="text-base font-semibold text-foreground">
@@ -194,7 +214,8 @@ export function RecentActivityFeedCard() {
         </div>
         <p className="text-xs text-default-500">
           Feed cronológico de tus acciones cross-scope: comentarios que
-          dejaste y eventos del audit log donde sos el actor.
+          dejaste y eventos del audit log donde sos el actor. Por defecto se
+          muestran los últimos 7 días.
         </p>
 
         {/* Filtros: chips-toggle de kinds + rango de creación */}
@@ -220,7 +241,7 @@ export function RecentActivityFeedCard() {
           <div className="w-full md:w-72">
             <SelectorRangoFechas
               label="Creado"
-              desde={isoToYmd(filters.since)}
+              desde={isoToYmd(effectiveSince)}
               hasta={isoToYmd(filters.until)}
               onChange={(desde, hasta) =>
                 patchFilters({
@@ -234,7 +255,7 @@ export function RecentActivityFeedCard() {
         </div>
       </CardHeader>
 
-      <CardBody className="gap-2">
+      <CardBody className="gap-2 flex-1 min-h-0 overflow-y-auto">
         {activityQ.isLoading && (
           <div className="flex items-center gap-2 text-default-500">
             <Spinner size="sm" />

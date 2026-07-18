@@ -10,8 +10,8 @@ export function MySprintsProgressCard() {
   const sprints = workspace.active_sprints ?? [];
 
   return (
-    <Card shadow="sm">
-      <CardHeader className="flex flex-col items-start gap-1">
+    <Card shadow="sm" className="flex flex-col min-h-[300px] xl:min-h-0 h-full">
+      <CardHeader className="flex flex-col items-start gap-1 flex-shrink-0">
         <div className="flex items-center gap-2 w-full">
           <Target size={16} className="text-default-500" />
           <h2 className="text-base font-semibold text-foreground">
@@ -26,7 +26,7 @@ export function MySprintsProgressCard() {
           trabajo hecho — mide reloj.
         </p>
       </CardHeader>
-      <CardBody className="gap-3">
+      <CardBody className="gap-3 flex-1 min-h-0 overflow-y-auto">
         {sprints.length === 0 ? (
           <p className="text-sm text-default-500">
             No sos miembro de sprints activos.
