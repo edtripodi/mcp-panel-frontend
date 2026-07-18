@@ -9,6 +9,7 @@ import type { PlanFull, PlanKind, PlanPipelineState } from "../../api/types";
 import { PlansModal } from "../Plans/components/PlansModal";
 import type { PlansModalView } from "../Plans/types/modalView";
 import { EMPTY_FILTERS } from "../Plans/types/filters";
+import { useOpenPlanDetailFromUrl } from "../Plans/hooks/useOpenPlanDetailFromUrl";
 import { usePlansTabCounters } from "../Plans/hooks/usePlansTabCounters";
 import { BugsAutoFixTab } from "./components/BugsAutoFixTab";
 import { BugsListTab } from "./components/BugsListTab";
@@ -34,6 +35,10 @@ export function BugsPage() {
 
   const openDetail = (planId: number) =>
     setKey("modalView", { kind: "detail", planId });
+
+  // Auto-abre el modal de detail si la URL trae `?detail=<id>` (navegación
+  // desde el dashboard). Limpia el param después de abrir.
+  useOpenPlanDetailFromUrl(openDetail);
 
   // Chip Pipeline del listado → chooser modal. "Abrir Pipeline" navega a la
   // página top-level `/pipeline?id=<planId>` (antes era una tab local).

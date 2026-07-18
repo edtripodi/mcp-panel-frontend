@@ -1,10 +1,14 @@
+import { Button } from "@heroui/button";
 import { Card, CardBody, CardHeader } from "@heroui/card";
 import { Chip } from "@heroui/chip";
+import {
+  Modal, ModalBody, ModalContent, ModalFooter, ModalHeader,
+} from "@heroui/modal";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ClipboardList } from "lucide-react";
-import { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   PLAN_KIND_LABELS, PLAN_STATUS_LABELS,
 } from "../../../api/labels";
@@ -15,6 +19,7 @@ import type {
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { normalizePlansResponse } from "../../Plans/utils/normalizePlansResponse";
 import { ymdToIsoSince, ymdToIsoUntil } from "../utils/dateRange";
+import { pathForPlanKind } from "../utils/planKindRoutes";
 
 const PAGE_SIZE = 50;
 
@@ -59,12 +64,16 @@ export interface OngoingPlansListCardProps {
   hasta: string;
 }
 
-/** Lista compacta de items cross-equipo (planes + tareas + bugs + FRs +
- *  directivas mezclados) creados dentro del período. Incluye finalizados
- *  — el status chip identifica cada estado. Es la "lista del gráfico". */
+/** Lista compacta de items cross-equipo creados dentro del período.
+ *  Cada row abre un modal de confirmación antes de navegar a la página
+ *  del kind correspondiente con el detalle auto-abierto (via
+ *  `?detail=<id>` que resuelve `useOpenPlanDetailFromUrl` en el destino). */
 export function OngoingPlansListCard({
   desde, hasta,
 }: OngoingPlansListCardProps) {
+  const navigate = useNavigate();
+  const [pending, setPending] = useState<PlanLite | null>(null);
+
   const createdSince = useMemo(() => ymdToIsoSince(desde), [desde]);
   const createdUntil = useMemo(() => ymdToIsoUntil(hasta), [hasta]);
 
@@ -90,50 +99,77 @@ export function OngoingPlansListCard({
   const items = q.data?.items ?? [];
   const shownTotal = q.data?.total ?? items.length;
 
+  const handleConfirm = () => {
+    if (!pending) return;
+    const path = pathForPlanKind(pending.kind, pending.id);
+    setPending(null);
+    navigate(path);
+  };
+
   return (
-    <Card shadow="sm" className="flex flex-col h-full min-h-0">
-      <CardHeader className="flex flex-col items-start gap-1 flex-shrink-0 pb-2">
-        <div className="flex items-center gap-2 w-full">
-          <ClipboardList size={16} className="text-default-500" />
-          <h2 className="text-base font-semibold text-foreground">
-            Trabajo en curso
-          </h2>
-          <Chip size="sm" variant="flat" className="ml-1">
-            {items.length} / {shownTotal}
-          </Chip>
-          <Link
-            to="/plans"
-            className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline"
-          >
-            Ver todo <ArrowUpRight size={12} />
-          </Link>
-        </div>
-        <p className="text-xs text-default-500">
-          Planes, tareas, bugs, feature requests y directivas abiertos.
-        </p>
-      </CardHeader>
-      <CardBody className="gap-1 flex-1 min-h-0 overflow-y-auto pt-0">
-        {q.isLoading && (
-          <div className="flex items-center gap-2 text-default-500">
-            <Spinner size="sm" />
-            <span className="text-sm">Cargando planes…</span>
+    <>
+      <Card shadow="sm" className="flex flex-col h-full min-h-0">
+        <CardHeader className="flex flex-col items-start gap-1 flex-shrink-0 pb-2">
+          <div className="flex items-center gap-2 w-full">
+            <ClipboardList size={16} className="text-default-500" />
+            <h2 className="text-base font-semibold text-foreground">
+              Trabajo en curso
+            </h2>
+            <Chip size="sm" variant="flat" className="ml-1">
+              {items.length} / {shownTotal}
+            </Chip>
+            <Link
+              to="/plans"
+              className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline"
+            >
+              Ver todo <ArrowUpRight size={12} />
+            </Link>
           </div>
-        )}
-        {q.error && <ApiErrorMessage error={q.error} />}
-        {!q.isLoading && !q.error && items.length === 0 && (
-          <p className="text-sm text-default-500">
-            Sin items abiertos.
+          <p className="text-xs text-default-500">
+            Planes, tareas, bugs, feature requests y directivas del período
+            (todos los estados).
           </p>
-        )}
-        <ul className="flex flex-col gap-1">
-          {items.map((p) => <PlanRow key={p.id} plan={p} />)}
-        </ul>
-      </CardBody>
-    </Card>
+        </CardHeader>
+        <CardBody className="gap-1 flex-1 min-h-0 overflow-y-auto pt-0">
+          {q.isLoading && (
+            <div className="flex items-center gap-2 text-default-500">
+              <Spinner size="sm" />
+              <span className="text-sm">Cargando planes…</span>
+            </div>
+          )}
+          {q.error && <ApiErrorMessage error={q.error} />}
+          {!q.isLoading && !q.error && items.length === 0 && (
+            <p className="text-sm text-default-500">
+              Sin items en el período.
+            </p>
+          )}
+          <ul className="flex flex-col gap-1">
+            {items.map((p) => (
+              <PlanRow
+                key={p.id}
+                plan={p}
+                onSelect={() => setPending(p)}
+              />
+            ))}
+          </ul>
+        </CardBody>
+      </Card>
+
+      <OpenDetailConfirmModal
+        plan={pending}
+        onCancel={() => setPending(null)}
+        onConfirm={handleConfirm}
+      />
+    </>
   );
 }
 
-function PlanRow({ plan }: { plan: PlanLite }) {
+interface PlanRowProps {
+  plan: PlanLite;
+  onSelect: () => void;
+}
+
+function PlanRow({ plan, onSelect }: PlanRowProps) {
   const kindLabel = PLAN_KIND_LABELS[plan.kind] ?? plan.kind;
   const statusLabel =
     PLAN_STATUS_LABELS[plan.status as PlanStatus] ?? plan.status;
@@ -145,9 +181,10 @@ function PlanRow({ plan }: { plan: PlanLite }) {
 
   return (
     <li>
-      <Link
-        to={`/plans?id=${plan.id}`}
-        className="flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-default-100 group"
+      <button
+        type="button"
+        onClick={onSelect}
+        className="w-full flex items-center gap-1.5 rounded px-1.5 py-1 hover:bg-default-100 group text-left"
       >
         <span
           className={`w-1.5 h-1.5 rounded-full shrink-0 ${priorityClass}`}
@@ -176,7 +213,56 @@ function PlanRow({ plan }: { plan: PlanLite }) {
         >
           {statusLabel}
         </Chip>
-      </Link>
+      </button>
     </li>
+  );
+}
+
+interface OpenDetailConfirmModalProps {
+  plan: PlanLite | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function OpenDetailConfirmModal({
+  plan, onCancel, onConfirm,
+}: OpenDetailConfirmModalProps) {
+  const kindLabel = plan ? (PLAN_KIND_LABELS[plan.kind] ?? plan.kind) : "";
+  return (
+    <Modal
+      isOpen={plan != null}
+      onClose={onCancel}
+      size="sm"
+      backdrop="opaque"
+    >
+      <ModalContent>
+        <ModalHeader className="text-base">Abrir detalle</ModalHeader>
+        <ModalBody className="text-sm">
+          {plan && (
+            <p>
+              ¿Abrir el detalle de{" "}
+              <span className="font-medium">
+                {kindLabel} #{plan.id}
+              </span>
+              ? Vas a salir del dashboard y navegar a la sección
+              correspondiente.
+            </p>
+          )}
+          {plan && (
+            <p className="text-default-500 text-xs italic">
+              {plan.title}
+            </p>
+          )}
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="light" size="sm" onPress={onCancel}>
+            Cancelar
+          </Button>
+          <Button color="primary" size="sm" onPress={onConfirm}>
+            Abrir
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   );
 }

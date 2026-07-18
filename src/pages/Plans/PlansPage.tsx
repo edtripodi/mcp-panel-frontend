@@ -14,6 +14,7 @@ import { PlansModal } from "./components/PlansModal";
 import { PlansSummaryTable } from "./components/PlansSummaryTable";
 import { PlansTable } from "./components/PlansTable";
 import { PlansViewTabs } from "./components/PlansViewTabs";
+import { useOpenPlanDetailFromUrl } from "./hooks/useOpenPlanDetailFromUrl";
 import { usePlansTabCounters } from "./hooks/usePlansTabCounters";
 import {
   EMPTY_FILTERS, type PlansFilters as Filters, type PlansView,
@@ -108,6 +109,12 @@ export function PlansPage() {
   const [state, setState] = useState<PageState>({ modalView: null });
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
+
+  // Auto-abre el modal de detail si la URL trae `?detail=<id>` (navegación
+  // desde el dashboard). Limpia el param después de abrir.
+  useOpenPlanDetailFromUrl((planId) =>
+    setState((prev) => ({ ...prev, modalView: { kind: "detail", planId } })),
+  );
 
   const handlePatchFilters = useCallback((patch: Partial<Filters>) => {
     setSp(
