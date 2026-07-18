@@ -22,6 +22,7 @@ import { verdictCounts } from "../../../utils/verdictCounts";
 import { AnswerQuestionsInline } from "../../AnswerQuestionsInline";
 import { JobPlanSummary } from "../../JobPlanSummary";
 import { PipelineTraceability } from "../../PipelineTraceability";
+import { WorkerStatusBlock } from "./WorkerStatusBlock";
 
 export interface SummaryTabProps {
   job: FeatureJob;
@@ -58,6 +59,8 @@ export function SummaryTab({
         onOpenPlan={onOpenPlan}
       />
       <PipelineTraceability planId={job.plan_id} />
+
+      {job.worker && <WorkerStatusBlock worker={job.worker} />}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <section className="xl:col-span-8 space-y-2">

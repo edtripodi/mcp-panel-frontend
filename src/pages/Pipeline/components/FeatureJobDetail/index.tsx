@@ -63,6 +63,13 @@ export function FeatureJobDetail({
     queryFn: async () => (
       await mcp.get<FeatureJob>(`/api/management/feature_jobs/${jobId}`)
     ).data,
+    // Polling 5s cuando hay un worker vivo (FR MCP #1868). El worker es campo
+    // aditivo del detail response, así que refrescar el detalle refresca el
+    // bloque `WorkerStatusBlock` sin fetch dedicado. Cuando el job termina
+    // (`merged`/`failed`/`cancelled`) el server serializa `worker=null` y el
+    // poll siguiente para el interval — no queda tráfico residual.
+    refetchInterval: (query) =>
+      query.state.data?.worker ? 5000 : false,
   });
   const job: FeatureJob | undefined = data ? { ...lite, ...data } : undefined;
 
