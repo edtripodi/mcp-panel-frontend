@@ -18,6 +18,7 @@ import { BugsPage } from "./pages/Bugs/BugsPage";
 import { CatalogPage } from "./pages/Catalog/CatalogPage";
 import { ChatPage } from "./pages/Chat/ChatPage";
 import { ConfigPage } from "./pages/Config/ConfigPage";
+import { DeploymentsPage } from "./pages/Deployments/DeploymentsPage";
 import { DevsPage } from "./pages/Devs/DevsPage";
 import { DirectivesPage } from "./pages/Directives/DirectivesPage";
 import { FeatureRequestsPage } from "./pages/FeatureRequests/FeatureRequestsPage";
@@ -73,6 +74,7 @@ function AppInner() {
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/catalog" element={<CatalogPage />} />
                   <Route path="/sandbox" element={<SandboxPage />} />
+                  <Route path="/deployments" element={<DeploymentsPage />} />
                   <Route path="/chat" element={<ChatPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />

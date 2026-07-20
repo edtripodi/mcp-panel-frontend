@@ -1856,6 +1856,244 @@ export interface RegistryTokenMintResponse {
   id?: number;
 }
 
+// ---- Registry: repos (Fase 2 del epic 1823) -------------------------
+//
+// Listado de imágenes FE del registry (`registry.indetec.com.ar`) agrupadas
+// por FrontendProject, filtradas por `read_full`. Fuente del selector de tags
+// en `/deployments` (Fase 3 lee este listado para elegir qué promover a prod).
+// Endpoint doc: `GET /api/management/registry/repos` (id 2621).
+
+/** Autor del push de una imagen. Puede ser null si la imagen se pusheó antes
+ *  de la captura de atribución (Fase 1) o fuera del authz — junto con `digest`. */
+export interface RegistryImagePushedBy {
+  id: number;
+  name: string;
+  email: string;
+}
+
+/** Imagen individual (tag) dentro de un repo. Los tags salen en vivo del
+ *  registry v2 — imágenes pre-atribución llegan con `tracked=false` y
+ *  `pushed_at`/`pushed_by`/`digest` nulos (no había captura de metadata). */
+export interface RegistryImage {
+  tag: string;
+  digest: string | null;
+  size_bytes: number;
+  media_type: string;
+  /** ISO-8601 UTC. Null en imágenes pre-atribución (`tracked=false`). */
+  pushed_at: string | null;
+  pushed_by: RegistryImagePushedBy | null;
+  tracked: boolean;
+}
+
+/** Repo (ej. `fe_boxito_web`) con sus tags. Un mismo FP puede tener múltiples
+ *  repos que compartan prefijo (ej. `fe_boxito_smoketest` como artefacto). */
+export interface RegistryRepo {
+  repo: string;
+  images: RegistryImage[];
+}
+
+/** Row agrupado por FP en el response de `/registry/repos`. `name` es el
+ *  display name del FP (no el slug). */
+export interface RegistryReposItem {
+  fp_slug: string;
+  name: string;
+  repos: RegistryRepo[];
+}
+
+/** Response de `GET /api/management/registry/repos`. Si el registry no
+ *  responde, `registry_reachable=false` y `items[].repos[].images` cae al
+ *  cache local `registry_image` (parcial). */
+export interface RegistryReposResponse {
+  items: RegistryReposItem[];
+  registry_reachable: boolean;
+}
+
+// ---- Prod Registry (Fase 3 — directiva #2081) -----------------------
+//
+// Promoción de imágenes FE del registry sandbox al host de producción
+// (10.66.66.1). El MCP orquesta al mount-server remoto: dispara pull+swap,
+// registra la request local (`prod_mount_request`) y refleja el estado
+// del mount remoto vía polling / webhook `/api/deploy/events`.
+//
+// Endpoints REST bajo `/api/management/registry/prod-*`. Shapes verificados
+// E2E contra sandbox 2026-07-20:
+// - GET  /registry/prod-status              → ProdStatusResponse
+// - POST /registry/prod-mount               → PromoteProdMountResponse
+// - GET  /registry/prod-mount/{remote_mount_id} → ProdMountDetail
+//
+// Gate: capability `promote_prod` scoped a `frontend_project:<slug>`
+// (separada de `read_full` y del mount de sandbox — grant explícito por FP).
+
+/** Status agregado de un mount remoto (host 10.66.66.1). Es el TOP-LEVEL
+ *  en `ProdMountDetail.mount.status` y también en `ProdRemote.last_mount.status`.
+ *  Truth del mount actual — preferir sobre `Promotion.status` (que refleja
+ *  el estado de la ORDEN local, no del mount remoto). */
+export type RemoteMountStatus = "pending" | "running" | "success" | "failed";
+
+/** Status individual de UN step (`docker pull`/`docker rm -f`/`docker run`). */
+export type MountStepStatus = "pending" | "running" | "success" | "failed";
+
+/** Nombres literales de los 3 steps del mount remoto, en orden `seq=1,2,3`. */
+export type MountStepName = "docker pull" | "docker rm -f (old)" | "docker run (new)";
+
+/** Status de la ORDEN de promoción (row local `prod_mount_request`). Refleja
+ *  si el POST llegó al server remoto o no — NO refleja si el mount terminó.
+ *  Para el estado del mount real usar `RemoteMountStatus` de `remote.last_mount`
+ *  o de `ProdMountDetail.mount`. */
+export type PromotionStatus = "requested" | "success" | "failed" | "request_failed";
+
+/** Requester de un mount remoto — el mount-server devuelve el email como string
+ *  plano, NO como object dev. Distinto de `PromotionRequestedBy`. */
+export type RemoteMountRequestedBy = string;
+
+/** Requester de una orden local de promoción — el MCP expande al dev completo. */
+export interface PromotionRequestedBy {
+  id: number;
+  name: string;
+  email: string;
+}
+
+/** Row del mount-server remoto (host 10.66.66.1). MISMA shape se emite en
+ *  `ProdRemote.last_mount` y en `ProdMountDetail.mount`. */
+export interface RemoteMount {
+  /** Id LOCAL del mount en el server remoto. Distinto del id local del
+   *  `prod_mount_request` que devuelve `PromoteProdMountResponse.id`. */
+  id: number;
+  fp_slug: string;
+  image_repo: string;
+  tag: string;
+  image_ref: string;
+  container_name: string;
+  host_port: number;
+  /** ⚠ STRING, no bool. El mount-server serializa el flag como texto. */
+  sbx: "true" | "false";
+  status: RemoteMountStatus;
+  requested_by: RemoteMountRequestedBy;
+  source_ip: string;
+  /** ISO-8601 UTC. */
+  started_at: string;
+  /** ISO-8601 UTC. Null mientras corre. */
+  finished_at: string | null;
+  error_message: string | null;
+  /** ISO-8601 UTC. */
+  created_at: string;
+}
+
+/** Un step del mount remoto (`docker pull`/`docker rm -f`/`docker run`). */
+export interface MountStep {
+  id: number;
+  mount_id: number;
+  /** 1, 2, 3 — orden de ejecución. */
+  seq: number;
+  name: MountStepName;
+  /** Comando completo con args. Útil para tooltip / expandible. */
+  command: string;
+  status: MountStepStatus;
+  /** Exit code del comando. null si aún no terminó. */
+  exit_code: number | null;
+  /** ISO-8601 UTC. */
+  started_at: string | null;
+  /** ISO-8601 UTC. */
+  finished_at: string | null;
+  /** ⚠ Path del HOST remoto, NO leíble por el FE. Solo referencia. */
+  stdout_path: string;
+  /** ⚠ Path del HOST remoto, NO leíble por el FE. Solo referencia. */
+  stderr_path: string;
+  stdout_bytes: number;
+  /** > 0 = hubo salida en stderr — indicador visual (chip warning). */
+  stderr_bytes: number;
+}
+
+/** Estado en vivo del mount corriendo en prod, según el mount-server remoto.
+ *  null en toda `ProdStatusItem` si `remote_reachable=false` en el response. */
+export interface ProdRemote {
+  fp_slug: string;
+  image_repo: string;
+  container_name: string;
+  host_port: number;
+  domain: string;
+  /** Container existe en el host remoto (puede estar detenido). */
+  exists: boolean;
+  /** Container corriendo AHORA. `exists && !running` = detenido. */
+  running: boolean;
+  current_image: string;
+  current_tag: string;
+  /** ISO-8601 UTC. */
+  started_at: string;
+  health: string | null;
+  last_mount: RemoteMount;
+}
+
+/** Row local de una orden de promoción (`prod_mount_request`). Mismo shape
+ *  para `promotions.last` y `promotions.history[]`. También es el body de
+ *  `PromoteProdMountResponse` (sin `remote`). */
+export interface Promotion {
+  /** Id LOCAL del row `prod_mount_request`. NO confundir con `remote_mount_id`. */
+  id: number;
+  fp_slug: string;
+  repo: string;
+  tag: string;
+  status: PromotionStatus;
+  /** Poblado cuando `status='request_failed'` (401/403/404/400/unreachable). */
+  detail: string | null;
+  /** Id del mount en el server remoto — usar para `GET /prod-mount/{id}`. */
+  remote_mount_id: number | null;
+  /** null = confirmado solo por reconciliación perezosa; no-null = confirmado
+   *  por webhook `/api/deploy/events`. Indicador visual "en vivo vs. inferido". */
+  last_event_id: string | null;
+  requested_by: PromotionRequestedBy;
+  /** ISO-8601 UTC. */
+  created_at: string;
+}
+
+/** Historial de promociones de UN FP. `last` es un shortcut al primer item
+ *  de `history` (por conveniencia — evita `history[0]` en el consumer). */
+export interface ProdPromotions {
+  fp_slug: string;
+  last: Promotion | null;
+  history: Promotion[];
+}
+
+/** Row del listado agregado por FP en `ProdStatusResponse.items`. */
+export interface ProdStatusItem {
+  fp_slug: string;
+  /** null si `remote_reachable=false` en el response. */
+  remote: ProdRemote | null;
+  promotions: ProdPromotions;
+}
+
+/** Response de `GET /api/management/registry/prod-status`. */
+export interface ProdStatusResponse {
+  items: ProdStatusItem[];
+  /** false = el host de prod (10.66.66.1) no respondió. Los `items[].remote`
+   *  quedan null; el historial local (`promotions`) igual se devuelve. */
+  remote_reachable: boolean;
+  remote_error: string | null;
+}
+
+/** Body de `POST /api/management/registry/prod-mount`. `repo` debe salir
+ *  de `ProdRemote.image_repo` — no derivar `<fp>_web`. */
+export interface PromoteProdMountBody {
+  repo: string;
+  tag: string;
+}
+
+/** Response de `POST /api/management/registry/prod-mount`. 202 con `status`
+ *  `requested` en happy path; `request_failed` con `detail` si el remoto
+ *  rechazó. `remote` presente solo si el POST llegó al remoto. */
+export interface PromoteProdMountResponse extends Promotion {
+  remote?: {
+    accepted: boolean;
+    mount_id: number;
+  };
+}
+
+/** Response de `GET /api/management/registry/prod-mount/{remote_mount_id}`. */
+export interface ProdMountDetail {
+  mount: RemoteMount;
+  steps: MountStep[];
+}
+
 // ---- Mi actividad reciente (feed cross-scope) -----------------------
 //
 // Endpoint `GET /api/management/me/activity` (directiva #1837 → BE #1795).
