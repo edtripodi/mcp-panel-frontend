@@ -1,22 +1,27 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { Checkbox } from "@heroui/checkbox";
+import { Chip } from "@heroui/chip";
 import { Input } from "@heroui/input";
 import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@heroui/popover";
 import { Spinner } from "@heroui/spinner";
+import {
+  Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
+} from "@heroui/table";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Filter, RefreshCw, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { mcp } from "../../../api/managementClient";
+import { listServiceBuilds, mcp } from "../../../api/managementClient";
 import {
   normalizeMountWorktrees,
-  type FeatureJob, type FeatureJobsListResponse,
+  type BuildsListItem, type FeatureJob, type FeatureJobsListResponse,
   type LocalDev, type MountBulkRow, type MountsBulkResponse, type ServiceLite,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { DevName } from "../../../components/DevName";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { CompactServiceCard } from "../components/CompactServiceCard";
 import { CreateWorktreeModal } from "../components/CreateWorktreeModal";
@@ -24,8 +29,10 @@ import { RequestMountModal } from "../components/RequestMountModal";
 import type { ServiceRow } from "../components/ServiceRow";
 import { ServiceDetailPanel } from "../components/ServiceDetailPanel";
 import type { ServiceDetailTab } from "../components/ServiceDetailTabs";
+import { BuildStatusChip } from "../components/builds/BuildStatusChip";
 import type { SandboxFilters } from "../types/filters";
 import type { SandboxModalView } from "../types/modalView";
+import { formatRelative } from "../utils/formatRelative";
 import { SandboxAuditView } from "./SandboxAuditView";
 
 const STALE_MS = 5 * 60 * 1000;
@@ -434,13 +441,22 @@ export function ServicesView() {
                 />
               </div>
             ) : (
-              <div className="hidden md:flex flex-1 min-w-0 min-h-0 px-2">
+              <div className="hidden md:flex flex-col flex-1 min-w-0 min-h-0 px-2 gap-3">
+                {/* Sección cross-backend: últimos builds por service accesible.
+                    Deep-link al drawer con `initialTab="builds"` al clickear
+                    una fila. Directive #2083. */}
+                <CrossBackendBuildsSection
+                  devsById={devsById}
+                  onSelectService={handleSelectSlug}
+                />
                 {/* Empty state pasa a ser el dashboard de auditoría unificado
                     — reemplaza al `SandboxEmptyState` original. El toggle
                     "Services | Auditoría" fue eliminado del SandboxPage; ahora
                     la auditoría vive acá adentro y se accede sin salir del
                     services view. */}
-                <SandboxAuditView />
+                <div className="flex-1 min-h-0 flex flex-col">
+                  <SandboxAuditView />
+                </div>
               </div>
             )}
           </div>
@@ -462,5 +478,156 @@ export function ServicesView() {
         />
       )}
     </div>
+  );
+}
+
+// ---- CrossBackendBuildsSection ---------------------------------------
+
+const CROSS_BACKEND_BUILDS_TABLE_CLASS_NAMES = {
+  th: "text-left bg-default-100 text-default-700 font-semibold uppercase "
+    + "text-xs tracking-wide first:rounded-l-md last:rounded-r-md "
+    + "sticky top-0 z-10",
+  td: "text-left py-1 align-middle",
+  tr: "border-b border-default-200 last:border-b-0 cursor-pointer "
+    + "hover:bg-default-50",
+};
+
+interface CrossBackendBuildsSectionProps {
+  devsById: Map<number, LocalDev>;
+  onSelectService: (slug: string, tab?: ServiceDetailTab) => void;
+}
+
+/** Tabla cross-backend: último build por service accesible (directive #2083).
+ *  Comparte cache con `ServiceBuildsTab` vía la queryKey `["listServiceBuilds"]`
+ *  — TanStack Query dedup automático. Click en fila → drawer con
+ *  `initialTab="builds"`. */
+function CrossBackendBuildsSection(
+  { devsById, onSelectService }: CrossBackendBuildsSectionProps,
+) {
+  const qc = useQueryClient();
+  const buildsQuery = useQuery({
+    queryKey: ["listServiceBuilds"],
+    queryFn: listServiceBuilds,
+    staleTime: 30 * 1000,
+    refetchOnMount: false,
+  });
+
+  const items = buildsQuery.data?.items ?? [];
+
+  return (
+    <section
+      className="border border-divider rounded-lg p-3 bg-content1 space-y-2 flex-shrink-0 max-h-[280px] overflow-y-auto"
+      aria-label="Últimos builds por backend"
+    >
+      <div className="flex items-center justify-between gap-2 sticky top-0 z-20 bg-content1 pb-1">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-foreground">
+            Últimos builds
+          </h3>
+          <Chip size="sm" variant="flat" color="default">
+            {items.length} backend{items.length === 1 ? "" : "s"}
+          </Chip>
+        </div>
+        <Button
+          size="sm"
+          isIconOnly
+          variant="light"
+          aria-label="Refrescar builds"
+          isLoading={buildsQuery.isFetching}
+          onPress={() => qc.invalidateQueries({
+            queryKey: ["listServiceBuilds"],
+          })}
+        >
+          <RefreshCw size={14} />
+        </Button>
+      </div>
+
+      {buildsQuery.error != null ? (
+        <ApiErrorMessage error={buildsQuery.error} />
+      ) : buildsQuery.isLoading ? (
+        <Spinner size="sm" label="Cargando builds…" />
+      ) : items.length === 0 ? (
+        <p className="text-default-500 text-sm">
+          Ningún build registrado aún.
+        </p>
+      ) : (
+        <Table
+          aria-label="Últimos builds por backend"
+          removeWrapper
+          classNames={CROSS_BACKEND_BUILDS_TABLE_CLASS_NAMES}
+        >
+          <TableHeader>
+            <TableColumn>Service</TableColumn>
+            <TableColumn>Último status</TableColumn>
+            <TableColumn>Versión</TableColumn>
+            <TableColumn>git_ref</TableColumn>
+            <TableColumn>Cuándo</TableColumn>
+            <TableColumn>Dev</TableColumn>
+          </TableHeader>
+          {/* Rendering estático: HeroUI Collection API no maneja bien wrappers
+              intermedios; TableRow tiene que ser hija directa del map. */}
+          <TableBody>
+            {items.map((it) => {
+              const b = it.last;
+              const empty = (
+                <span className="text-default-400 text-xs">—</span>
+              );
+              return (
+                <TableRow
+                  key={it.service_slug}
+                  onClick={() =>
+                    onSelectService(it.service_slug, "builds")
+                  }
+                >
+                  <TableCell>
+                    <code className="text-xs text-foreground">
+                      {it.service_slug}
+                    </code>
+                  </TableCell>
+                  <TableCell>
+                    {b ? (
+                      <BuildStatusChip status={b.status} />
+                    ) : (
+                      <Chip size="sm" variant="flat" color="default">
+                        Nunca buildeado
+                      </Chip>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {b?.result?.version ? (
+                      <code className="text-xs">{b.result.version}</code>
+                    ) : (
+                      empty
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {b ? <code className="text-xs">{b.git_ref}</code> : empty}
+                  </TableCell>
+                  <TableCell>
+                    {b ? (
+                      <span className="text-xs text-default-600">
+                        {formatRelative(b.created_at)}
+                      </span>
+                    ) : (
+                      empty
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {b?.requested_by_dev_id != null ? (
+                      <DevName
+                        devId={b.requested_by_dev_id}
+                        devsById={devsById}
+                      />
+                    ) : (
+                      empty
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+    </section>
   );
 }

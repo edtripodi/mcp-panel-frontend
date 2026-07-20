@@ -2318,3 +2318,79 @@ export interface IdeaDiscardPayload {
 export interface IdeaDuplicatePayload {
   duplicate_of_id: number;
 }
+
+// ---- Build+push a registry (directives #2083 + #2085) ----------------
+
+/** Estado del pedido de build+push orquestado por `mcp` (`management` app).
+ *  `partial_failure` = algunos componentes pushearon y otros no (estado real,
+ *  hay que distinguirlo de `success` y de `failed`). */
+export type BuildStatus =
+  | "pending"
+  | "running"
+  | "success"
+  | "partial_failure"
+  | "failed";
+
+/** Resultado por componente del build (gunicorn, daphne, celery_worker, …
+ *  varía por backend; sale del `docker-compose.build.yml` del repo).
+ *  `pruned` (aditivo post-#2085): tags LOCALES que el worker borró del host
+ *  tras el push exitoso. El registry conserva historial — es housekeeping
+ *  del disco local. */
+export interface BuildComponentResult {
+  service: string;
+  status: "pushed" | "failed" | "skipped";
+  tag?: string;
+  error?: string;
+  pruned?: string[];
+}
+
+/** Resultado consolidado de un BuildRequest. Ausente hasta que el job progrese
+ *  suficientemente (durante `pending` puede no existir). */
+export interface BuildResult {
+  /** Formato `YYYY-MM-DDtHHMM`, se usa para promover al host de producción. */
+  version: string;
+  sha: string;
+  components: BuildComponentResult[];
+}
+
+/** Un pedido de build+push. Response de `GET /services/{slug}/build/{id}` y
+ *  también embebido en `BuildsListItem.last`/`history`. `detail` puede traer
+ *  info humana sobre el estado (ej. motivo de fallo). */
+export interface BuildRequest {
+  id: number;
+  service_slug: string;
+  git_ref: string;
+  status: BuildStatus;
+  detail: string | null;
+  result?: BuildResult | null;
+  requested_by_dev_id?: number;
+  created_at: string;
+}
+
+/** Item de `GET /services/builds` (cross-backend). `last` (nombre del BE,
+ *  no `latest`) es el último request registrado o `null` si nunca se
+ *  buildeó ese service. */
+export interface BuildsListItem {
+  service_slug: string;
+  last: BuildRequest | null;
+  history: BuildRequest[];
+}
+
+/** Response de `GET /api/management/services/builds`. Wrapper `{items, count}`
+ *  con paginación magra (todo lo accesible en un shot; `count === items.length`). */
+export interface ListServiceBuildsResponse {
+  items: BuildsListItem[];
+  count: number;
+}
+
+/** Body de `POST /services/{slug}/build`. `git_ref` opcional (default
+ *  `"latest"` server-side). */
+export interface PostServiceBuildBody {
+  git_ref?: string;
+}
+
+/** Response de `POST /services/{slug}/build` — 202 Accepted. */
+export interface PostServiceBuildResponse {
+  id: number;
+  status: "pending";
+}

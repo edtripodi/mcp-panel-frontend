@@ -24,6 +24,7 @@ import { MountRecentCommitsList } from "./MountRecentCommitsList";
 import { MountStatusCard } from "./MountStatusCard";
 import { ServicePipelineTab } from "./ServicePipelineTab";
 import { WorktreesTable } from "./WorktreesTable";
+import { ServiceBuildsTab } from "./builds/ServiceBuildsTab";
 
 const DETAIL_STALE_MS = 5 * 60 * 1000;
 const COMMITS_PREVIEW_LIMIT = 3;
@@ -39,19 +40,20 @@ const LIVE_FEATURE_JOB_STATUSES = new Set<string>([
 ]);
 
 export type ServiceDetailTab =
-  | "summary" | "worktrees" | "commits" | "history" | "queue" | "pipeline";
+  | "summary" | "worktrees" | "commits" | "history" | "builds" | "queue" | "pipeline";
 
 const TAB_LABELS: Record<ServiceDetailTab, string> = {
   summary: "Resumen",
   worktrees: "Worktrees",
   commits: "Commits",
   history: "Historial",
+  builds: "Builds",
   queue: "Cola",
   pipeline: "Pipeline",
 };
 
 const TAB_ORDER: ServiceDetailTab[] = [
-  "summary", "worktrees", "commits", "history", "queue", "pipeline",
+  "summary", "worktrees", "commits", "history", "builds", "queue", "pipeline",
 ];
 
 export interface ServiceDetailTabsProps {
@@ -173,6 +175,9 @@ export function ServiceDetailTabs(
         )}
         {tab === "history" && (
           <MountHistoryTable serviceSlug={serviceSlug} devsById={devsById} />
+        )}
+        {tab === "builds" && (
+          <ServiceBuildsTab serviceSlug={serviceSlug} devsById={devsById} />
         )}
         {tab === "queue" && (
           <MountQueueList queue={mount.queue} devsById={devsById} />
