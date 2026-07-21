@@ -20,6 +20,10 @@ export type DeploymentsModalView =
       currentTag: string | null;
       /** Tag al que se quiere promover (o rollback). */
       targetTag: string;
+      /** true sólo cuando el target es más viejo que el current (comparando
+       *  `pushed_at` en el registry). El caller lo computa — el modal no
+       *  tiene contexto de ordering. */
+      isRollback: boolean;
     }
   | {
       kind: "mount-progress";

@@ -75,7 +75,15 @@ export function ProdFeView() {
     currentTag: string | null;
     targetTag: string;
   }) => {
-    setModalView({ kind: "confirm-promote", ...input });
+    const targetImg = selectedImages.find((i) => i.tag === input.targetTag);
+    const currentImg = input.currentTag
+      ? selectedImages.find((i) => i.tag === input.currentTag)
+      : null;
+    const isRollback =
+      !!currentImg?.pushed_at &&
+      !!targetImg?.pushed_at &&
+      targetImg.pushed_at < currentImg.pushed_at;
+    setModalView({ kind: "confirm-promote", ...input, isRollback });
   };
 
   return (
@@ -172,6 +180,7 @@ export function ProdFeView() {
           imageRepo={modalView.imageRepo}
           currentTag={modalView.currentTag}
           targetTag={modalView.targetTag}
+          isRollback={modalView.isRollback}
           onConfirmed={(remoteMountId) => {
             const view = modalView;
             if (view?.kind !== "confirm-promote") return;

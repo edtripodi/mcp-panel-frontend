@@ -15,6 +15,10 @@ export interface ProdConfirmPromoteModalProps {
   imageRepo: string;
   currentTag: string | null;
   targetTag: string;
+  /** true sólo cuando el target es más viejo que el current. El caller lo
+   *  computa comparando `pushed_at` — el modal no tiene contexto del
+   *  ordering del registry. */
+  isRollback: boolean;
   /** Se llama cuando el POST devolvió `status='requested'` con `remote_mount_id`.
    *  El parent switchea el modal a `mount-progress` con ese id. */
   onConfirmed: (remoteMountId: number) => void;
@@ -31,6 +35,7 @@ export function ProdConfirmPromoteModal({
   imageRepo,
   currentTag,
   targetTag,
+  isRollback,
   onConfirmed,
   onCancel,
 }: ProdConfirmPromoteModalProps) {
@@ -61,9 +66,6 @@ export function ProdConfirmPromoteModal({
     setRequestFailedDetail(null);
     mutation.mutate();
   };
-
-  const isRollback = currentTag != null && targetTag !== currentTag
-    && !!currentTag;
 
   return (
     <Modal
