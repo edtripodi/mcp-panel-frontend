@@ -272,15 +272,27 @@ function AvailableImagesSection({
                       {isCurrent ? (
                         <span className="text-default-400">—</span>
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="light"
-                          color="primary"
-                          isDisabled={!canPromote}
-                          onPress={() => onPromote(img.tag)}
+                        <AppTooltip
+                          variant="dense"
+                          title="Promover"
+                          footer={
+                            canPromote
+                              ? "Apunta el tag corriendo a esta version"
+                              : "Requiere capability promote_prod sobre este frontend_project (y remote alcanzable)"
+                          }
                         >
-                          Promover
-                        </Button>
+                          <span className="inline-flex">
+                            <Button
+                              size="sm"
+                              variant="light"
+                              color="primary"
+                              isDisabled={!canPromote}
+                              onPress={() => onPromote(img.tag)}
+                            >
+                              Promover
+                            </Button>
+                          </span>
+                        </AppTooltip>
                       )}
                     </td>
                   </tr>
@@ -379,15 +391,27 @@ function HistorySection({
                       {isCurrent ? (
                         <span className="text-default-400">—</span>
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="light"
-                          color="primary"
-                          isDisabled={!canRollback}
-                          onPress={() => onRollback(p.tag)}
+                        <AppTooltip
+                          variant="dense"
+                          title={`Volver a ${p.tag}`}
+                          footer={
+                            canRollback
+                              ? "Vuelve a apuntar el tag corriendo a esta version"
+                              : "Requiere capability promote_prod sobre este frontend_project (y remote alcanzable)"
+                          }
                         >
-                          volver a {p.tag}
-                        </Button>
+                          <span className="inline-flex">
+                            <Button
+                              size="sm"
+                              variant="light"
+                              color="primary"
+                              isDisabled={!canRollback}
+                              onPress={() => onRollback(p.tag)}
+                            >
+                              volver a {p.tag}
+                            </Button>
+                          </span>
+                        </AppTooltip>
                       )}
                     </td>
                   </tr>

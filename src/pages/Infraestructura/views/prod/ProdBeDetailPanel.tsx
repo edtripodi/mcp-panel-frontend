@@ -334,15 +334,27 @@ function BranchBlock({
                     <TimestampWithTooltip iso={b.created_at} />
                   </td>
                   <td className="px-3 py-1.5 align-middle text-right">
-                    <Button
-                      size="sm"
-                      variant="light"
-                      color="primary"
-                      isDisabled={!canDeploy}
-                      onPress={() => onDeploy(version)}
+                    <AppTooltip
+                      variant="dense"
+                      title="Deployar"
+                      footer={
+                        canDeploy
+                          ? "Promueve esta version al entorno productivo"
+                          : "Requiere capability promote_prod sobre este service"
+                      }
                     >
-                      Deployar
-                    </Button>
+                      <span className="inline-flex">
+                        <Button
+                          size="sm"
+                          variant="light"
+                          color="primary"
+                          isDisabled={!canDeploy}
+                          onPress={() => onDeploy(version)}
+                        >
+                          Deployar
+                        </Button>
+                      </span>
+                    </AppTooltip>
                   </td>
                 </tr>
               );
@@ -434,15 +446,27 @@ function HistorySection({
                     className="px-3 py-2 align-middle text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Button
-                      size="sm"
-                      variant="light"
-                      color="primary"
-                      isDisabled={!canRollback}
-                      onPress={() => onRollback(d.version)}
+                    <AppTooltip
+                      variant="dense"
+                      title="Deployar de nuevo"
+                      footer={
+                        canRollback
+                          ? "Vuelve a promover esta version al entorno productivo"
+                          : "Requiere capability promote_prod sobre este service"
+                      }
                     >
-                      deployar de nuevo
-                    </Button>
+                      <span className="inline-flex">
+                        <Button
+                          size="sm"
+                          variant="light"
+                          color="primary"
+                          isDisabled={!canRollback}
+                          onPress={() => onRollback(d.version)}
+                        >
+                          deployar de nuevo
+                        </Button>
+                      </span>
+                    </AppTooltip>
                   </td>
                 </tr>
               ))}
