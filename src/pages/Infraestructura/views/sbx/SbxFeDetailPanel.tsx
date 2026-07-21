@@ -1,17 +1,23 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
-import { Info, Rocket, RotateCcw } from "lucide-react";
+import { CheckCircle, Info, Rocket, RotateCcw, Upload } from "lucide-react";
+import { useMemo, useState } from "react";
 import type { RegistryImage, RegistryReposItem } from "../../../../api/types";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
+import { FeRegistryPushGuide } from "./push-guide/FeRegistryPushGuide";
 
 interface Props {
   item: RegistryReposItem;
   /** Tag inferido como "montado ahora" en el sandbox (el más reciente por
    *  `pushed_at` entre todos los repos del FP). */
   currentTag: string | null;
+  /** Map `image_repo → tag corriendo en prod`. Calculado por `SbxFeView`
+   *  cruzando `getProdStatus` con los repos de este FP. Sin entry = no
+   *  corre nada en prod para ese repo (o remoto unreachable). */
+  prodTagByRepo: Map<string, string>;
   onMountVersion: (input: { repo: string; tag: string }) => void;
   onPromoteToProd: (input: { repo: string; tag: string }) => void;
   onOpenDrawer: (drawerKey: string) => void;
@@ -24,10 +30,18 @@ interface Props {
  *  "Promover a prod" (cross-jump).
  *
  *  Gate: `read_full` sobre el FP para el mount manual (misma cap que ver
- *  el listado). Promote a prod se gatea por separado en Prod/FE. */
+ *  el listado). Promote a prod se gatea por separado en Prod/FE.
+ *
+ *  Fase F1 de #2148: header expone botón "Cómo pushear al registry" que
+ *  abre `FeRegistryPushGuide` (modal 3xl con pasos numerados + gestión de
+ *  tokens inline).
+ *  Fase F2 de #2148: chip verde "corre en prod" por imagen que matchea
+ *  `prodTagByRepo` + banda-warning en el header cuando el tag sandbox
+ *  difiere del tag prod. */
 export function SbxFeDetailPanel({
   item,
   currentTag,
+  prodTagByRepo,
   onMountVersion,
   onPromoteToProd,
   onOpenDrawer,
@@ -41,24 +55,69 @@ export function SbxFeDetailPanel({
     type: "frontend_project",
     id: item.fp_slug,
   });
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const primaryProdTag = useMemo(() => {
+    const webRepo = `${item.fp_slug}_web`;
+    if (prodTagByRepo.has(webRepo)) return prodTagByRepo.get(webRepo) ?? null;
+    const values = Array.from(prodTagByRepo.values());
+    return values.length > 0 ? values[0] : null;
+  }, [prodTagByRepo, item.fp_slug]);
+
+  const showDivergenceBanner =
+    primaryProdTag != null &&
+    currentTag != null &&
+    primaryProdTag !== currentTag;
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <header className="flex items-start justify-between gap-3 p-4 border-b border-divider flex-shrink-0">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-foreground truncate">
-            {item.fp_slug}
-          </h2>
-          {item.name !== item.fp_slug && (
-            <p className="text-xs text-default-500 truncate mt-0.5">
-              {item.name}
-            </p>
-          )}
+      <header className="flex flex-col gap-3 p-4 border-b border-divider flex-shrink-0">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-foreground truncate">
+              {item.fp_slug}
+            </h2>
+            {item.name !== item.fp_slug && (
+              <p className="text-xs text-default-500 truncate mt-0.5">
+                {item.name}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {currentTag && (
+              <Chip
+                size="sm"
+                color="primary"
+                variant="flat"
+                className="font-mono"
+              >
+                {currentTag}
+              </Chip>
+            )}
+            <Tooltip content="Guía inline: docker login + tag + push">
+              <Button
+                size="sm"
+                variant="flat"
+                color="primary"
+                startContent={<Upload size={14} />}
+                onPress={() => setGuideOpen(true)}
+              >
+                Cómo pushear
+              </Button>
+            </Tooltip>
+          </div>
         </div>
-        {currentTag && (
-          <Chip size="sm" color="primary" variant="flat" className="font-mono">
-            {currentTag}
-          </Chip>
+
+        {showDivergenceBanner && (
+          <div className="rounded-md border border-warning-200 bg-warning-50 p-2.5 text-xs text-warning-800 flex items-start gap-2">
+            <Info size={14} className="text-warning-600 shrink-0 mt-0.5" />
+            <p>
+              En producción corre{" "}
+              <code className="font-mono">{primaryProdTag}</code> — sandbox
+              tiene <code className="font-mono">{currentTag}</code>. Si vas a
+              rollback en sbx, considerá el impacto downstream.
+            </p>
+          </div>
         )}
       </header>
 
@@ -75,7 +134,8 @@ export function SbxFeDetailPanel({
                   {repo.repo}
                 </h3>
                 <span className="text-[11px] text-default-500">
-                  {repo.images.length} imagen{repo.images.length === 1 ? "" : "es"}
+                  {repo.images.length} imagen
+                  {repo.images.length === 1 ? "" : "es"}
                 </span>
               </div>
               {repo.images.length === 0 ? (
@@ -101,6 +161,9 @@ export function SbxFeDetailPanel({
                           image={img}
                           repo={repo.repo}
                           isMounted={img.tag === currentTag}
+                          isRunningInProd={
+                            prodTagByRepo.get(repo.repo) === img.tag
+                          }
                           canMountSbx={canMountSbx}
                           canPromoteProd={canPromoteProd}
                           onMountVersion={onMountVersion}
@@ -116,6 +179,12 @@ export function SbxFeDetailPanel({
           ))
         )}
       </div>
+
+      <FeRegistryPushGuide
+        fpSlug={item.fp_slug}
+        isOpen={guideOpen}
+        onClose={() => setGuideOpen(false)}
+      />
     </div>
   );
 }
@@ -126,6 +195,7 @@ function ImageRow({
   image,
   repo,
   isMounted,
+  isRunningInProd,
   canMountSbx,
   canPromoteProd,
   onMountVersion,
@@ -135,6 +205,7 @@ function ImageRow({
   image: RegistryImage;
   repo: string;
   isMounted: boolean;
+  isRunningInProd: boolean;
   canMountSbx: boolean;
   canPromoteProd: boolean;
   onMountVersion: (input: { repo: string; tag: string }) => void;
@@ -147,11 +218,21 @@ function ImageRow({
       onClick={() => onOpenDrawer(`img:${repo}:${image.tag}`)}
     >
       <td className="px-3 py-2 align-middle">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <code className="font-mono text-default-700">{image.tag}</code>
           {isMounted && (
             <Chip size="sm" color="primary" variant="flat">
               montada
+            </Chip>
+          )}
+          {isRunningInProd && (
+            <Chip
+              size="sm"
+              color="success"
+              variant="flat"
+              startContent={<CheckCircle size={11} />}
+            >
+              corre en prod
             </Chip>
           )}
           {!image.tracked && (

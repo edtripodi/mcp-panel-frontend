@@ -2,7 +2,7 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { GitBranch, Info, Server } from "lucide-react";
+import { GitBranch, GitCommit, Info, Server } from "lucide-react";
 import { useMemo } from "react";
 import { listServiceBuilds } from "../../../../api/managementClient";
 import type {
@@ -59,6 +59,12 @@ export function ProdBeDetailPanel({
   const availableBuilds = serviceBuilds?.history ?? [];
   const successfulDeploys = item.history.filter((d) => d.status === "success");
   const currentVersion = successfulDeploys[0]?.version ?? null;
+  const currentBuild = useMemo(() => {
+    if (!currentVersion) return null;
+    return (
+      availableBuilds.find((b) => b.result?.version === currentVersion) ?? null
+    );
+  }, [availableBuilds, currentVersion]);
   const isActive =
     item.last?.status === "running" || item.last?.status === "requested";
 
@@ -76,6 +82,23 @@ export function ProdBeDetailPanel({
                 {currentVersion}
               </code>
             </p>
+          )}
+          {currentBuild?.result?.sha && (
+            <Tooltip content="Commit deployado" placement="bottom">
+              <p className="text-xs text-default-500 truncate mt-0.5 flex items-center gap-1 cursor-help">
+                <GitCommit size={12} className="text-default-400 shrink-0" />
+                <code className="font-mono text-default-700">
+                  {currentBuild.result.sha.slice(0, 8)}
+                </code>
+                <span className="text-default-400">·</span>
+                <span className="text-default-500 truncate">
+                  ref{" "}
+                  <code className="font-mono text-default-600">
+                    {currentBuild.git_ref}
+                  </code>
+                </span>
+              </p>
+            </Tooltip>
           )}
         </div>
         <div className="flex items-center gap-1">

@@ -13,6 +13,8 @@ import type {
   PostRegistryMountResponse,
   PostServiceBuildBody,
   PostServiceBuildResponse,
+  RegistryToken,
+  RegistryTokenMintResponse,
 } from "./types";
 
 export const mcp = axios.create({
@@ -145,4 +147,44 @@ export async function postRegistryMount(
     body,
   );
   return res.data;
+}
+
+// ---- Registry tokens (workflow fe_registry_push) --------------------
+//
+// Credenciales long-lived para el `docker login` contra
+// `registry.indetec.com.ar`. El plano solo viene en la respuesta del POST
+// (una sola vez). Ver types.RegistryToken + doc `src/core/docker/README.md`.
+
+/** Mint de un token de registry. El plano viaja UNA sola vez en la
+ *  response — guardar antes de cerrar el modal. `label` opcional pero
+ *  recomendado (ayuda a distinguir tokens en la lista). */
+export async function postRegistryToken(
+  body: { label?: string },
+): Promise<RegistryTokenMintResponse> {
+  const res = await mcp.post<RegistryTokenMintResponse>(
+    "/api/management/registry/token",
+    body,
+  );
+  return res.data;
+}
+
+/** Listado de tokens del caller. Response envuelto como `{items|tokens: […]}`
+ *  o array plano según el back — el consumer normaliza. Sin secretos: solo
+ *  metadata (label, created_at, last_used_at, revoked). */
+export async function getRegistryTokens(): Promise<RegistryToken[]> {
+  const res = await mcp.get<unknown>("/api/management/registry/token");
+  const raw = res.data;
+  if (Array.isArray(raw)) return raw as RegistryToken[];
+  const obj = raw as { items?: unknown; tokens?: unknown } | null;
+  if (obj) {
+    if (Array.isArray(obj.items)) return obj.items as RegistryToken[];
+    if (Array.isArray(obj.tokens)) return obj.tokens as RegistryToken[];
+  }
+  return [];
+}
+
+/** Revoca un token por `id`. Cualquier máquina que lo estuviera usando
+ *  pierde el login inmediatamente. Idempotente. */
+export async function deleteRegistryToken(id: number): Promise<void> {
+  await mcp.delete(`/api/management/registry/token/${id}`);
 }

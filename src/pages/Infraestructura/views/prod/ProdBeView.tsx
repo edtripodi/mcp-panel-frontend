@@ -1,12 +1,4 @@
-import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import {
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-} from "@heroui/modal";
 import { Spinner } from "@heroui/spinner";
 import {
   useMutation,
@@ -26,9 +18,10 @@ import type {
 } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
-import { formatRelative } from "../../../Sandbox/utils/formatRelative";
 import { InfraDetailDrawer } from "../../components/InfraDetailDrawer";
 import { useInfraFilters } from "../../hooks/useInfraFilters";
+import { BeDeployConfirmModal } from "../shared/BeDeployConfirmModal";
+import { BeDeployProgressModal } from "../shared/BeDeployProgressModal";
 import { ProdBeDetailPanel } from "./ProdBeDetailPanel";
 import { ProdBeMinicardList } from "./ProdBeMinicardList";
 
@@ -169,7 +162,7 @@ export function ProdBeView() {
       )}
 
       {confirmView?.kind === "confirm" && (
-        <ConfirmDeployModal
+        <BeDeployConfirmModal
           serviceSlug={confirmView.serviceSlug}
           version={confirmView.version}
           onConfirm={() =>
@@ -188,7 +181,7 @@ export function ProdBeView() {
       )}
 
       {progressDeployId && (
-        <DeployProgressModal
+        <BeDeployProgressModal
           serviceSlug={progressDeployId.serviceSlug}
           remoteDeployId={progressDeployId.remoteDeployId}
           onClose={() => {
@@ -200,150 +193,6 @@ export function ProdBeView() {
         />
       )}
     </div>
-  );
-}
-
-// ---- Confirm modal ----------------------------------------------
-
-function ConfirmDeployModal({
-  serviceSlug,
-  version,
-  onConfirm,
-  onCancel,
-  isPending,
-  error,
-}: {
-  serviceSlug: string;
-  version: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-  isPending: boolean;
-  error: unknown;
-}) {
-  return (
-    <Modal isOpen size="md" onClose={onCancel}>
-      <ModalContent>
-        <ModalHeader className="flex flex-col gap-1">
-          <span>Deployar a producción</span>
-        </ModalHeader>
-        <ModalBody className="space-y-3">
-          <p className="text-sm text-default-700">
-            Vas a deployar el backend{" "}
-            <code className="font-mono">{serviceSlug}</code> con la versión{" "}
-            <code className="font-mono">{version}</code> al host de producción
-            (10.66.66.1).
-          </p>
-          <div className="rounded-md border border-warning-200 bg-warning-50 p-3 text-xs text-warning-800">
-            Esto ejecuta <code>compose pull</code> +{" "}
-            <code>compose up -d --remove-orphans</code> en producción real. No
-            hay rollback automático — si falla, tenés que deployar la versión
-            anterior manualmente.
-          </div>
-          {error != null && <ApiErrorMessage error={error} />}
-        </ModalBody>
-        <ModalFooter>
-          <Button size="sm" variant="light" onPress={onCancel}>
-            Cancelar
-          </Button>
-          <Button
-            size="sm"
-            color="warning"
-            onPress={onConfirm}
-            isLoading={isPending}
-          >
-            Deployar
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
-  );
-}
-
-// ---- Progress modal ---------------------------------------------
-
-function DeployProgressModal({
-  serviceSlug,
-  remoteDeployId,
-  onClose,
-}: {
-  serviceSlug: string;
-  remoteDeployId: number;
-  onClose: () => void;
-}) {
-  const detailQuery = useQuery({
-    queryKey: ["infra", "prod", "be", "deploy-detail", serviceSlug, remoteDeployId],
-    queryFn: () => getBeDeploy(serviceSlug, remoteDeployId),
-    refetchInterval: (query) => {
-      const status = query.state.data?.deploy.status;
-      if (status === "running" || status === "requested") return 2000;
-      return false;
-    },
-  });
-
-  const deploy = detailQuery.data?.deploy;
-  const steps = detailQuery.data?.steps ?? [];
-  const terminal =
-    deploy?.status === "success" ||
-    deploy?.status === "failed" ||
-    deploy?.status === "cancelled" ||
-    deploy?.status === "request_failed";
-
-  return (
-    <Modal isOpen size="2xl" onClose={onClose} isDismissable={terminal}>
-      <ModalContent>
-        <ModalHeader className="flex flex-col gap-1">
-          <span>Deploy en curso — {serviceSlug}</span>
-          {deploy && (
-            <span className="text-xs text-default-500 font-normal font-mono">
-              {deploy.version} · remote #{remoteDeployId}
-            </span>
-          )}
-        </ModalHeader>
-        <ModalBody className="space-y-3">
-          {detailQuery.isLoading && (
-            <div className="flex items-center gap-2 text-default-500">
-              <Spinner size="sm" />
-              <span className="text-sm">Consultando estado…</span>
-            </div>
-          )}
-          {detailQuery.error && <ApiErrorMessage error={detailQuery.error} />}
-          {deploy && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-default-500">Status:</span>
-              <Chip
-                size="sm"
-                color={
-                  deploy.status === "success"
-                    ? "success"
-                    : deploy.status === "failed" || deploy.status === "request_failed"
-                      ? "danger"
-                      : deploy.status === "running"
-                        ? "primary"
-                        : "warning"
-                }
-                variant="flat"
-              >
-                {deploy.status}
-              </Chip>
-              <span className="text-xs text-default-400">
-                iniciado {formatRelative(deploy.created_at)}
-              </span>
-            </div>
-          )}
-          {steps.length > 0 && <StepsList steps={steps} />}
-        </ModalBody>
-        <ModalFooter>
-          <Button
-            size="sm"
-            variant="light"
-            onPress={onClose}
-            isDisabled={!terminal}
-          >
-            {terminal ? "Cerrar" : "Deploy en progreso…"}
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
   );
 }
 

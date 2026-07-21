@@ -13,9 +13,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { getRegistryRepos } from "../../../../api/prodRegistry";
+import { getProdStatus, getRegistryRepos } from "../../../../api/prodRegistry";
 import { postRegistryMount } from "../../../../api/managementClient";
 import type {
+  ProdStatusResponse,
   RegistryImage,
   RegistryReposItem,
 } from "../../../../api/types";
@@ -46,6 +47,23 @@ function pickCurrentTag(item: RegistryReposItem | null): string | null {
   return bestTag;
 }
 
+/** Cross-referencia `getProdStatus` con las `imageRepo` de un FP para
+ *  armar el map `image_repo → tag en prod`. Cuando el remoto está unreachable
+ *  o el FP no tiene mount activo en prod, el map queda vacío (defensivo). */
+function buildProdTagByRepo(
+  fpSlug: string,
+  prodStatus: ProdStatusResponse | undefined,
+): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!prodStatus) return map;
+  const fpItem = prodStatus.items.find((it) => it.fp_slug === fpSlug);
+  const remote = fpItem?.remote;
+  if (remote?.image_repo && remote.current_tag) {
+    map.set(remote.image_repo, remote.current_tag);
+  }
+  return map;
+}
+
 /** Vista Sbx/FE (Fase 4 de #2114). Inventario de imágenes FE del registry
  *  por FP con 2 acciones inline: "Volver a esta versión" (mount manual
  *  sandbox, `POST /registry/mount`) y "Promover a prod" (cross-jump a
@@ -68,6 +86,12 @@ export function SbxFeView() {
     staleTime: 30_000,
   });
 
+  const prodStatusQuery = useQuery({
+    queryKey: ["getProdStatus"],
+    queryFn: getProdStatus,
+    staleTime: 30_000,
+  });
+
   const mountMutation = useMutation({
     mutationFn: (input: { repo: string; tag: string }) =>
       postRegistryMount({ repo: input.repo, tag: input.tag }),
@@ -87,6 +111,12 @@ export function SbxFeView() {
   const currentTag = useMemo(
     () => pickCurrentTag(selectedItem),
     [selectedItem],
+  );
+
+  const prodTagByRepo = useMemo(
+    () =>
+      buildProdTagByRepo(selectedItem?.fp_slug ?? "", prodStatusQuery.data),
+    [selectedItem?.fp_slug, prodStatusQuery.data],
   );
 
   const handleMountVersion = (input: { repo: string; tag: string }) => {
@@ -154,6 +184,7 @@ export function SbxFeView() {
               <SbxFeDetailPanel
                 item={selectedItem}
                 currentTag={currentTag}
+                prodTagByRepo={prodTagByRepo}
                 onMountVersion={handleMountVersion}
                 onPromoteToProd={handlePromoteToProd}
                 onOpenDrawer={(drawerKey) =>

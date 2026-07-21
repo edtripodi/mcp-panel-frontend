@@ -1,11 +1,11 @@
 import { Button } from "@heroui/button";
-import { Chip } from "@heroui/chip";
 import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hammer } from "lucide-react";
+import { Hammer, Rocket } from "lucide-react";
 import { useState } from "react";
 import {
   listServiceBuilds,
+  postBeDeploy,
   postServiceBuild,
 } from "../../../../../api/managementClient";
 import type {
@@ -22,6 +22,9 @@ import { BuildStatusChip } from "../../../../Sandbox/components/builds/BuildStat
 import { canBuildPush } from "../../../../Sandbox/utils/buildCaps";
 import { formatDateTime } from "../../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../../Sandbox/utils/formatRelative";
+import { useInfraFilters } from "../../../hooks/useInfraFilters";
+import { BeDeployConfirmModal } from "../../shared/BeDeployConfirmModal";
+import { BeDeployProgressModal } from "../../shared/BeDeployProgressModal";
 
 interface Props {
   serviceSlug: string;
@@ -29,15 +32,32 @@ interface Props {
   onOpenDrawer: (key: string) => void;
 }
 
+type DeployView =
+  | { kind: "confirm"; version: string }
+  | { kind: "progress"; version: string; remoteDeployId: number }
+  | null;
+
 /** Tabla simplificada de builds del service seleccionado + trigger propio
  *  (self-contained `BuildConfirmModal` — no sube al `SbxBeView`, evita
  *  anidamiento de modales). Reutiliza queryKey `["listServiceBuilds"]`
- *  para dedup con `SbxBeBuildsHint`. */
+ *  para dedup con `SbxBeBuildsHint`.
+ *
+ *  Fase B2 de #2147: por fila `success` con `result.version`, botón
+ *  "Deployar a prod" (icono Rocket + tooltip). Gate: capability
+ *  `promote_prod` scoped a `service:<slug>` — el user con `build_push_be`
+ *  pero sin `promote_prod` ve el botón disabled con tooltip explicativo.
+ *  Los modals de confirm/progress se comparten 1:1 con `ProdBeView`. */
 export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) {
   const { has } = useWorkspace();
   const qc = useQueryClient();
+  const { patchFilters } = useInfraFilters();
   const canBuild = canBuildPush(has, serviceSlug);
+  const canDeploy = has("promote_prod", {
+    type: "service",
+    id: serviceSlug,
+  });
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deployView, setDeployView] = useState<DeployView>(null);
 
   const buildsQuery = useQuery({
     queryKey: ["listServiceBuilds"],
@@ -62,6 +82,32 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
       qc.invalidateQueries({ queryKey: ["listServiceBuilds"] });
     },
   });
+
+  const deployMutation = useMutation({
+    mutationFn: (input: { version: string }) =>
+      postBeDeploy(serviceSlug, { version: input.version }),
+    onSuccess: (data, variables) => {
+      if (data.remote_deploy_id != null) {
+        setDeployView({
+          kind: "progress",
+          version: variables.version,
+          remoteDeployId: data.remote_deploy_id,
+        });
+      } else {
+        setDeployView(null);
+      }
+      qc.invalidateQueries({ queryKey: ["infra", "prod", "be", "deploys"] });
+    },
+  });
+
+  const handleJumpToProd = () => {
+    patchFilters({
+      env: "prod",
+      stack: "be",
+      slug: serviceSlug,
+      drawer: null,
+    });
+  };
 
   return (
     <section aria-labelledby="be-builds-heading" className="space-y-2">
@@ -111,50 +157,91 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
                 <ThSticky>Version</ThSticky>
                 <ThSticky>Dev</ThSticky>
                 <ThSticky>Cuándo</ThSticky>
+                <ThSticky align="right">Acciones</ThSticky>
               </tr>
             </thead>
             <tbody>
-              {history.slice(0, 8).map((b) => (
-                <tr
-                  key={b.id}
-                  className="border-t border-default-200 hover:bg-default-50 cursor-pointer"
-                  onClick={() => onOpenDrawer(`build:${b.id}`)}
-                >
-                  <td className="px-3 py-1.5 align-middle">
-                    <code className="text-default-700">{b.git_ref}</code>
-                  </td>
-                  <td className="px-3 py-1.5 align-middle">
-                    <BuildStatusChip status={b.status} />
-                  </td>
-                  <td className="px-3 py-1.5 align-middle">
-                    {b.result?.version ? (
-                      <code className="text-[11px]">{b.result.version}</code>
-                    ) : (
-                      <span className="text-default-400">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-1.5 align-middle">
-                    {b.requested_by_dev_id != null ? (
-                      <DevName
-                        devId={b.requested_by_dev_id}
-                        devsById={devsById}
-                      />
-                    ) : (
-                      <span className="text-default-400">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-1.5 align-middle">
-                    <Tooltip
-                      content={formatDateTime(b.created_at)}
-                      placement="top"
+              {history.slice(0, 8).map((b) => {
+                const canDeployThis =
+                  b.status === "success" && !!b.result?.version;
+                return (
+                  <tr
+                    key={b.id}
+                    className="border-t border-default-200 hover:bg-default-50 cursor-pointer"
+                    onClick={() => onOpenDrawer(`build:${b.id}`)}
+                  >
+                    <td className="px-3 py-1.5 align-middle">
+                      <code className="text-default-700">{b.git_ref}</code>
+                    </td>
+                    <td className="px-3 py-1.5 align-middle">
+                      <BuildStatusChip status={b.status} />
+                    </td>
+                    <td className="px-3 py-1.5 align-middle">
+                      {b.result?.version ? (
+                        <code className="text-[11px]">{b.result.version}</code>
+                      ) : (
+                        <span className="text-default-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-1.5 align-middle">
+                      {b.requested_by_dev_id != null ? (
+                        <DevName
+                          devId={b.requested_by_dev_id}
+                          devsById={devsById}
+                        />
+                      ) : (
+                        <span className="text-default-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-1.5 align-middle">
+                      <Tooltip
+                        content={formatDateTime(b.created_at)}
+                        placement="top"
+                      >
+                        <span className="text-default-700 cursor-help">
+                          {formatRelative(b.created_at)}
+                        </span>
+                      </Tooltip>
+                    </td>
+                    <td
+                      className="px-3 py-1.5 align-middle text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <span className="text-default-700 cursor-help">
-                        {formatRelative(b.created_at)}
-                      </span>
-                    </Tooltip>
-                  </td>
-                </tr>
-              ))}
+                      {canDeployThis ? (
+                        <Tooltip
+                          content={
+                            canDeploy
+                              ? "Deployar esta version a producción"
+                              : "Sin capability promote_prod sobre este service"
+                          }
+                          placement="top"
+                        >
+                          <span>
+                            <Button
+                              size="sm"
+                              isIconOnly
+                              variant="light"
+                              color="warning"
+                              aria-label="Deployar a producción"
+                              isDisabled={!canDeploy}
+                              onPress={() =>
+                                setDeployView({
+                                  kind: "confirm",
+                                  version: b.result!.version,
+                                })
+                              }
+                            >
+                              <Rocket size={14} />
+                            </Button>
+                          </span>
+                        </Tooltip>
+                      ) : (
+                        <span className="text-default-300 text-[11px]">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -170,13 +257,69 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
           }}
         />
       )}
+
+      {deployView?.kind === "confirm" && (
+        <BeDeployConfirmModal
+          serviceSlug={serviceSlug}
+          version={deployView.version}
+          isPending={deployMutation.isPending}
+          error={deployMutation.error}
+          onConfirm={() =>
+            deployMutation.mutate({ version: deployView.version })
+          }
+          onCancel={() => {
+            setDeployView(null);
+            deployMutation.reset();
+          }}
+        />
+      )}
+
+      {deployView?.kind === "progress" && (
+        <BeDeployProgressModal
+          serviceSlug={serviceSlug}
+          remoteDeployId={deployView.remoteDeployId}
+          onClose={() => {
+            setDeployView(null);
+            qc.invalidateQueries({
+              queryKey: ["infra", "prod", "be", "deploys"],
+            });
+          }}
+          terminalExtraActions={
+            <Button
+              size="sm"
+              variant="light"
+              color="primary"
+              onPress={() => {
+                setDeployView(null);
+                qc.invalidateQueries({
+                  queryKey: ["infra", "prod", "be", "deploys"],
+                });
+                handleJumpToProd();
+              }}
+            >
+              Ver en Prod/BE
+            </Button>
+          }
+        />
+      )}
     </section>
   );
 }
 
-function ThSticky({ children }: { children: React.ReactNode }) {
+function ThSticky({
+  children,
+  align = "left",
+}: {
+  children: React.ReactNode;
+  align?: "left" | "right";
+}) {
   return (
-    <th className="sticky top-0 z-10 bg-default-100 px-3 py-2 font-semibold text-left">
+    <th
+      className={[
+        "sticky top-0 z-10 bg-default-100 px-3 py-2 font-semibold",
+        align === "right" ? "text-right" : "text-left",
+      ].join(" ")}
+    >
       {children}
     </th>
   );
