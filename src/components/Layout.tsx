@@ -16,7 +16,6 @@ import {
   Megaphone,
   MessageSquare,
   Moon,
-  Rocket,
   Search,
   Server,
   Settings,
@@ -89,8 +88,7 @@ const NAV: NavItem[] = [
   { to: "/sprints", label: "Sprints", icon: Target },
   { to: "/notes", label: "Notas", icon: StickyNote },
   { to: "/catalog", label: "Catálogo", icon: Library },
-  { to: "/sandbox", label: "Sandbox", icon: Server },
-  { to: "/deployments", label: "Deployments", icon: Rocket },
+  { to: "/infraestructura", label: "Infraestructura", icon: Server },
   { to: "/chat", label: "Chat IA", icon: MessageSquare },
   {
     to: "/audit",

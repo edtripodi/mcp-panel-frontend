@@ -2394,3 +2394,117 @@ export interface PostServiceBuildResponse {
   id: number;
   status: "pending";
 }
+
+// ---- BE Deploys a producción (directive #2091) ----------------------
+//
+// Endpoints bajo `/api/management/services/{slug}/deploy` + `/services/deploys`.
+// Análogos a Prod/FE mount, pero para backends: el MCP orquesta al mount-server
+// de 10.66.66.1 vía POST /promote_be. Gate: capability `promote_prod` scoped
+// a `service:<slug>` (NO scoped a FP como Prod/FE). El status transiciona
+// principalmente por webhook `/api/deploy/events`; reconciliación perezosa
+// on-read como fallback.
+
+export type BeDeployStatus =
+  | "requested"
+  | "running"
+  | "success"
+  | "failed"
+  | "request_failed"
+  | "cancelled";
+
+export interface BeDeployRequestedBy {
+  id: number;
+  name: string;
+  email: string;
+}
+
+/** Info de la aceptación del pedido por el mount-server de `.1`. */
+export interface BeDeployRemote {
+  accepted: boolean;
+  reason: string | null;
+  deploy_id: number | null;
+}
+
+/** Row local de `be_deploy_request`. Mismo shape para `deploys.last`,
+ *  `deploys.history[]` en `ListBeDeploysResponse`, y `PostBeDeployResponse`
+ *  (que la extiende con `remote`). `last_event_id` no-null = confirmado
+ *  por webhook; null = status desde reconciliación perezosa. */
+export interface BeDeployRequest {
+  id: number;
+  service_slug: string;
+  project: string;
+  version: string;
+  status: BeDeployStatus;
+  remote_deploy_id: number | null;
+  last_event_id: string | null;
+  detail?: string | null;
+  requested_by: BeDeployRequestedBy;
+  created_at: string;
+}
+
+export interface BeDeploysListItem {
+  service_slug: string;
+  last: BeDeployRequest | null;
+  history: BeDeployRequest[];
+}
+
+/** Response de `GET /api/management/services/deploys`. */
+export interface ListBeDeploysResponse {
+  items: BeDeploysListItem[];
+}
+
+/** Body de `POST /api/management/services/{slug}/deploy`. */
+export interface PostBeDeployBody {
+  version: string;
+}
+
+/** Response de `POST /api/management/services/{slug}/deploy`. */
+export interface PostBeDeployResponse extends BeDeployRequest {
+  remote: BeDeployRemote;
+}
+
+/** Un step del deploy remoto (`compose pull`, `compose up`, `prune`). */
+export interface BeDeployStep {
+  name: string;
+  status: string;
+  exit_code: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  output?: string | null;
+}
+
+/** Response de `GET /api/management/services/{slug}/deploy/{remote_deploy_id}`.
+ *  Pasa directo al agente de `.1` y devuelve status + steps del compose. */
+export interface GetBeDeployDetail {
+  deploy: BeDeployRequest;
+  steps: BeDeployStep[];
+}
+
+// ---- Registry mount manual (rollback sandbox FE) ---------------------
+
+/** Body de `POST /api/management/registry/mount`. Encola un mount MANUAL
+ *  de la imagen `repo:tag` como contenedor `<fp_slug>` en el sandbox
+ *  (`trigger='manual'`). Sirve para volver a una versión anterior — la
+ *  última se auto-montea al pushear (`trigger='push'`, sin este endpoint). */
+export interface PostRegistryMountBody {
+  repo: string;
+  tag: string;
+}
+
+export type RegistryMountStatus =
+  | "pending"
+  | "ignored_same_digest"
+  | "running"
+  | "success"
+  | "failed";
+
+/** Response de `POST /api/management/registry/mount`. Idempotente por
+ *  image-id (si ya corre esa imagen → `ignored_same_digest`). */
+export interface PostRegistryMountResponse {
+  request_id: number;
+  fp_slug: string;
+  repo: string;
+  tag: string;
+  status: RegistryMountStatus;
+  trigger: "manual" | "push";
+}

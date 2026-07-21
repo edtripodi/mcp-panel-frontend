@@ -1,0 +1,344 @@
+import { Spinner } from "@heroui/spinner";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { mcp } from "../../../../api/managementClient";
+import {
+  normalizeMountWorktrees,
+  type FeatureJob,
+  type FeatureJobsListResponse,
+  type LocalDev,
+  type MountBulkRow,
+  type MountsBulkResponse,
+  type ServiceLite,
+} from "../../../../api/types";
+import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { useWorkspace } from "../../../../contexts/WorkspaceContext";
+import { CreateWorktreeModal } from "../../../Sandbox/components/CreateWorktreeModal";
+import { RequestMountModal } from "../../../Sandbox/components/RequestMountModal";
+import type { ServiceRow } from "../../../Sandbox/components/ServiceRow";
+import type { SandboxModalView } from "../../../Sandbox/types/modalView";
+import { InfraHeaderFiltersSlot } from "../../components/InfraFiltersSlot";
+import { useInfraFilters } from "../../hooks/useInfraFilters";
+import { SbxBeBuildsHint } from "./SbxBeBuildsHint";
+import { SbxBeDetailPanel } from "./SbxBeDetailPanel";
+import { SbxBeFilters } from "./SbxBeFilters";
+import { SbxBeMinicardList } from "./SbxBeMinicardList";
+
+const STALE_MS = 5 * 60 * 1000;
+
+const ACTIVE_FEATURE_JOB_STATUSES = new Set<string>([
+  "queued",
+  "running",
+  "implementing",
+  "awaiting_answers",
+  "verifying",
+  "ready_review",
+  "awaiting_merge",
+]);
+
+function matches(s: ServiceLite, q: string): boolean {
+  if (!q) return true;
+  const needle = q.trim().toLowerCase();
+  return (
+    s.slug.toLowerCase().includes(needle) ||
+    s.name.toLowerCase().includes(needle) ||
+    (s.stack ?? "").toLowerCase().includes(needle) ||
+    (s.domain ?? "").toLowerCase().includes(needle)
+  );
+}
+
+/** Vista Sbx/BE al layout canónico `xl:grid-cols-5` + drawer (Fase 3 de
+ *  #2114). Replica la lógica esencial de `ServicesView` (queries,
+ *  filtros, `mountsBySlug`, `linkedFeatureJobBySlug`, rows) reorganizada
+ *  al shell de Infraestructura. `ServicesView` original queda huérfano
+ *  hasta Fase 5.
+ *
+ *  URL state:
+ *  - `slug`, `tab`, `q`, `leased` → compartidos vía `useInfraFilters`.
+ *  - `svc_stack` (renombrado del legacy `stack`) → `useSearchParams` local.
+ *
+ *  SSE `useMountsSse` vive en `InfraestructuraPage` (root) — un solo
+ *  stream cubre `workspace.services` y beneficia a esta view. */
+export function SbxBeView() {
+  const { filters, patchFilters } = useInfraFilters();
+  const [sp, setSp] = useSearchParams();
+  const qc = useQueryClient();
+  const { workspace } = useWorkspace();
+  const [modalView, setModalView] = useState<SandboxModalView>(null);
+  const closeModal = useCallback(() => setModalView(null), []);
+
+  const svcStack = sp.get("svc_stack") ?? "";
+
+  const setSvcStack = useCallback(
+    (next: string) => {
+      setSp(
+        (prev) => {
+          const p = new URLSearchParams(prev);
+          if (next) p.set("svc_stack", next);
+          else p.delete("svc_stack");
+          return p;
+        },
+        { replace: true },
+      );
+    },
+    [setSp],
+  );
+
+  const handleSelectSlug = useCallback(
+    (slug: string) => {
+      patchFilters({ slug, tab: null, drawer: null });
+    },
+    [patchFilters],
+  );
+
+  const handleCloseDetail = useCallback(() => {
+    patchFilters({ slug: null, tab: null, drawer: null });
+  }, [patchFilters]);
+
+  const handleReset = useCallback(() => {
+    patchFilters({ q: "", leased: false });
+    setSvcStack("");
+  }, [patchFilters, setSvcStack]);
+
+  const handleRefresh = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ["getMountsBulk"] });
+    qc.invalidateQueries({ queryKey: ["getMountState"] });
+    qc.invalidateQueries({ queryKey: ["getListarServicesForSandbox"] });
+    qc.invalidateQueries({ queryKey: ["getMountHistory"] });
+    qc.invalidateQueries({ queryKey: ["getMountHistoryInfinite"] });
+  }, [qc]);
+
+  const services = useQuery({
+    queryKey: ["getListarServicesForSandbox"],
+    queryFn: async () =>
+      (await mcp.get<ServiceLite[]>("/api/management/services")).data,
+    staleTime: STALE_MS,
+    refetchOnMount: false,
+  });
+
+  const devsQuery = useQuery({
+    queryKey: ["getListarDevsResolver"],
+    queryFn: async () =>
+      (await mcp.get<LocalDev[]>("/api/management/devs")).data,
+    staleTime: STALE_MS,
+    refetchOnMount: false,
+  });
+
+  const devsById = useMemo(() => {
+    const map = new Map<number, LocalDev>();
+    for (const d of devsQuery.data ?? []) {
+      if (d) map.set(d.id, d);
+    }
+    return map;
+  }, [devsQuery.data]);
+
+  const readableSlugs = useMemo(
+    () => new Set(workspace.services.map((s) => s.slug)),
+    [workspace.services],
+  );
+
+  const filteredServices = useMemo(() => {
+    const all = (services.data ?? []).filter(Boolean);
+    return all
+      .filter((s) => readableSlugs.has(s.slug))
+      .filter((s) => matches(s, filters.q))
+      .filter((s) => !svcStack || s.stack === svcStack);
+  }, [services.data, readableSlugs, filters.q, svcStack]);
+
+  const slugsCsv = useMemo(
+    () => filteredServices.map((s) => s.slug).sort().join(","),
+    [filteredServices],
+  );
+
+  const mountsQuery = useQuery({
+    queryKey: ["getMountsBulk", slugsCsv, filters.leased ? 1 : 0],
+    enabled: filteredServices.length > 0,
+    queryFn: async () => {
+      const params: Record<string, string> = {};
+      if (slugsCsv) params.services = slugsCsv;
+      if (filters.leased) params.only_leased = "true";
+      return (
+        await mcp.get<MountsBulkResponse>(
+          "/api/management/services/mounts",
+          { params },
+        )
+      ).data;
+    },
+    staleTime: STALE_MS,
+    refetchOnMount: false,
+  });
+
+  const mountsBySlug = useMemo(() => {
+    const map = new Map<string, MountBulkRow>();
+    for (const r of mountsQuery.data?.results ?? []) {
+      if (r?.service_slug) map.set(r.service_slug, r);
+    }
+    return map;
+  }, [mountsQuery.data]);
+
+  const activeFeatureJobsQuery = useQuery({
+    queryKey: ["getListarFeatureJobsForSandbox", "active"],
+    queryFn: async () =>
+      (
+        await mcp.get<FeatureJobsListResponse>(
+          "/api/management/feature_jobs",
+          { params: { limit: 100 } },
+        )
+      ).data,
+    staleTime: 60_000,
+  });
+
+  const linkedFeatureJobBySlug = useMemo(() => {
+    const jobs: FeatureJob[] = (
+      activeFeatureJobsQuery.data?.feature_jobs ?? []
+    )
+      .filter(Boolean)
+      .filter(
+        (j) => j.service_slug && ACTIVE_FEATURE_JOB_STATUSES.has(j.status),
+      );
+    const map = new Map<string, FeatureJob>();
+    for (const j of jobs) {
+      const slug = j.service_slug as string;
+      if (!map.has(slug)) map.set(slug, j);
+    }
+    return map;
+  }, [activeFeatureJobsQuery.data]);
+
+  const linkedFeatureJobBySlugForCards = useMemo(() => {
+    const out = new Map<
+      string,
+      { id: number; plan_id: number; status: string }
+    >();
+    for (const [slug, j] of linkedFeatureJobBySlug) {
+      if (j.plan_id == null) continue;
+      out.set(slug, { id: j.id, plan_id: j.plan_id, status: j.status });
+    }
+    return out;
+  }, [linkedFeatureJobBySlug]);
+
+  const rows = useMemo<ServiceRow[]>(() => {
+    const base = filteredServices.map<ServiceRow>((s) => {
+      const linked = linkedFeatureJobBySlugForCards.get(s.slug) ?? null;
+      return {
+        service: s,
+        mount: mountsBySlug.get(s.slug) ?? null,
+        linkedFeatureJob: linked,
+      };
+    });
+    if (!filters.leased) return base;
+    return base.filter(
+      (r) => r.mount != null && r.mount.held_by_dev_id != null,
+    );
+  }, [
+    filteredServices,
+    mountsBySlug,
+    linkedFeatureJobBySlugForCards,
+    filters.leased,
+  ]);
+
+  useEffect(() => {
+    if (filters.slug == null) return;
+    if (rows.length === 0) return;
+    const currentIsVisible = rows.some((r) => r.service.slug === filters.slug);
+    if (currentIsVisible) return;
+    patchFilters({ slug: null, tab: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, filters.slug]);
+
+  return (
+    <div className="flex flex-col gap-3 flex-1 min-h-0">
+      <InfraHeaderFiltersSlot>
+        <SbxBeFilters
+          q={filters.q}
+          svcStack={svcStack}
+          leased={filters.leased}
+          isRefreshing={mountsQuery.isFetching}
+          onCommitSearch={(q) => patchFilters({ q })}
+          onSetSvcStack={setSvcStack}
+          onSetLeased={(leased) => patchFilters({ leased })}
+          onReset={handleReset}
+          onRefresh={handleRefresh}
+        />
+      </InfraHeaderFiltersSlot>
+
+      {services.error && <ApiErrorMessage error={services.error} />}
+      {mountsQuery.error && <ApiErrorMessage error={mountsQuery.error} />}
+
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 flex-1 min-h-0 overflow-hidden">
+        <div className="xl:col-span-1 flex flex-col min-h-0 overflow-hidden border border-divider rounded-lg bg-content1">
+          <div className="p-3 border-b border-divider flex-shrink-0 flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
+              Backends ({rows.length})
+            </h2>
+            <SbxBeBuildsHint
+              devsById={devsById}
+              onSelectService={handleSelectSlug}
+            />
+          </div>
+          <div className="flex-1 overflow-auto">
+            {services.isLoading || mountsQuery.isLoading ? (
+              <div className="p-3">
+                <Spinner size="sm" label="Cargando…" />
+              </div>
+            ) : (
+              <SbxBeMinicardList
+                rows={rows}
+                selectedSlug={filters.slug}
+                devsById={devsById}
+                onSelect={handleSelectSlug}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="xl:col-span-4 relative flex flex-col min-h-0 overflow-hidden border border-divider rounded-lg bg-content1">
+          <SbxBeDetailPanel
+            selectedSlug={filters.slug}
+            devsById={devsById}
+            linkedFeatureJobBySlug={linkedFeatureJobBySlug}
+            drawerKey={filters.drawer}
+            onCloseDetail={handleCloseDetail}
+            onRequestMount={(mount) =>
+              setModalView({ kind: "request_mount", service: mount })
+            }
+            onCreateWorktree={(mount) =>
+              setModalView({
+                kind: "create_worktree",
+                serviceSlug: mount.service_slug,
+                existingLabels: normalizeMountWorktrees(mount).map(
+                  (wt) => wt.label,
+                ),
+              })
+            }
+            onOpenDrawer={(key) => patchFilters({ drawer: key })}
+            onCloseDrawer={() => patchFilters({ drawer: null })}
+            onJumpToProd={(jumpSlug) =>
+              patchFilters({
+                env: "prod",
+                stack: "be",
+                slug: jumpSlug,
+                drawer: null,
+              })
+            }
+          />
+        </div>
+      </div>
+
+      {modalView?.kind === "request_mount" && (
+        <RequestMountModal
+          serviceSlug={modalView.service.service_slug}
+          mount={modalView.service}
+          onClose={closeModal}
+        />
+      )}
+      {modalView?.kind === "create_worktree" && (
+        <CreateWorktreeModal
+          serviceSlug={modalView.serviceSlug}
+          existingLabels={modalView.existingLabels}
+          onClose={closeModal}
+        />
+      )}
+    </div>
+  );
+}

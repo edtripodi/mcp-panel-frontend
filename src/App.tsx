@@ -18,19 +18,18 @@ import { BugsPage } from "./pages/Bugs/BugsPage";
 import { CatalogPage } from "./pages/Catalog/CatalogPage";
 import { ChatPage } from "./pages/Chat/ChatPage";
 import { ConfigPage } from "./pages/Config/ConfigPage";
-import { DeploymentsPage } from "./pages/Deployments/DeploymentsPage";
 import { DevsPage } from "./pages/Devs/DevsPage";
 import { DirectivesPage } from "./pages/Directives/DirectivesPage";
 import { FeatureRequestsPage } from "./pages/FeatureRequests/FeatureRequestsPage";
 import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { HomePage } from "./pages/Home/HomePage";
 import { IdeasPage } from "./pages/Ideas/IdeasPage";
+import { InfraestructuraPage } from "./pages/Infraestructura/InfraestructuraPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
 import { PipelinePage } from "./pages/Pipeline/PipelinePage";
 import { PlansPage } from "./pages/Plans/PlansPage";
 import { ProfilePage } from "./pages/Profile/ProfilePage";
-import { SandboxPage } from "./pages/Sandbox/SandboxPage";
 import { SprintsPage } from "./pages/Sprints/SprintsPage";
 import { TeamsPage } from "./pages/Teams/TeamsPage";
 import { ThemeProvider } from "./lib/theme";
@@ -73,8 +72,28 @@ function AppInner() {
                   <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/catalog" element={<CatalogPage />} />
-                  <Route path="/sandbox" element={<SandboxPage />} />
-                  <Route path="/deployments" element={<DeploymentsPage />} />
+                  <Route
+                    path="/infraestructura"
+                    element={<InfraestructuraPage />}
+                  />
+                  <Route
+                    path="/sandbox"
+                    element={
+                      <Navigate
+                        to="/infraestructura?env=sandbox&stack=be"
+                        replace
+                      />
+                    }
+                  />
+                  <Route
+                    path="/deployments"
+                    element={
+                      <Navigate
+                        to="/infraestructura?env=prod&stack=fe"
+                        replace
+                      />
+                    }
+                  />
                   <Route path="/chat" element={<ChatPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />

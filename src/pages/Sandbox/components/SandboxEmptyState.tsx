@@ -12,7 +12,7 @@ import {
 import { Fragment, useCallback, useMemo, useRef } from "react";
 import type { LocalDev } from "../../../api/types";
 import { DevName } from "../../../components/DevName";
-import type { ServiceDetailTab } from "./ServiceDetailTabs";
+import type { ServiceDetailTab } from "../types/serviceDetailTab";
 import type { ServiceRow } from "./ServiceRow";
 import { formatLeaseTtl } from "../utils/formatLeaseTtl";
 import { LeaseGraph } from "./lease-graph/LeaseGraph";

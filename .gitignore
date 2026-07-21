@@ -21,3 +21,6 @@ build/
 # Backups de editor/sed
 *.bak
 *.bak.*
+
+# Claude Code — settings personales + runtime del harness
+.claude/

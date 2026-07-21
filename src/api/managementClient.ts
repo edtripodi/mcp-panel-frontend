@@ -4,7 +4,13 @@ import { getAccessToken } from "../auth/token";
 import { MCP_API_BASE } from "../lib/config";
 import type {
   BuildRequest,
+  GetBeDeployDetail,
+  ListBeDeploysResponse,
   ListServiceBuildsResponse,
+  PostBeDeployBody,
+  PostBeDeployResponse,
+  PostRegistryMountBody,
+  PostRegistryMountResponse,
   PostServiceBuildBody,
   PostServiceBuildResponse,
 } from "./types";
@@ -76,6 +82,67 @@ export async function getServiceBuild(
 export async function listServiceBuilds(): Promise<ListServiceBuildsResponse> {
   const res = await mcp.get<ListServiceBuildsResponse>(
     "/api/management/services/builds",
+  );
+  return res.data;
+}
+
+// ---- Wrappers de BE deploys a producción (directive #2091) -----------
+
+/** Historial LOCAL de promociones a producción por backend accesible
+ *  (`read_full`): última + historial completo. NO refleja "qué corre ahora"
+ *  (es historial de órdenes dadas desde el MCP). Status transiciona por
+ *  webhook `/api/deploy/events` (principal) o reconciliación perezosa
+ *  on-read (fallback). `last_event_id` no-null = confirmado por webhook. */
+export async function listBeDeploys(): Promise<ListBeDeploysResponse> {
+  const res = await mcp.get<ListBeDeploysResponse>(
+    "/api/management/services/deploys",
+  );
+  return res.data;
+}
+
+/** Dispara un deploy a producción del backend `slug` con la `version` dada
+ *  (viene de `BuildResult.version` de un build previo). Mismo endpoint para
+ *  rollback (mandar una version vieja). Gate: capability `promote_prod`
+ *  scoped a `service:<slug>` — NO scoped a FP (diferente de Prod/FE).
+ *  Nadie la tiene por default: pedir grant explícito al admin. */
+export async function postBeDeploy(
+  serviceSlug: string,
+  body: PostBeDeployBody,
+): Promise<PostBeDeployResponse> {
+  const res = await mcp.post<PostBeDeployResponse>(
+    `/api/management/services/${serviceSlug}/deploy`,
+    body,
+  );
+  return res.data;
+}
+
+/** Seguimiento en vivo de UN deploy: pasa directo al agente de `.1` y
+ *  devuelve status + steps (compose pull/up/prune con exit code). Usar
+ *  `remote_deploy_id` (viene en `PostBeDeployResponse.remote_deploy_id`),
+ *  NO el `id` local del `be_deploy_request`. */
+export async function getBeDeploy(
+  serviceSlug: string,
+  remoteDeployId: number,
+): Promise<GetBeDeployDetail> {
+  const res = await mcp.get<GetBeDeployDetail>(
+    `/api/management/services/${serviceSlug}/deploy/${remoteDeployId}`,
+  );
+  return res.data;
+}
+
+// ---- Wrapper de mount manual (rollback sandbox FE, Fase 4 de #2114) --
+
+/** Encola un mount MANUAL de la imagen FE `repo:tag` como contenedor
+ *  `<fp_slug>` en el sandbox. Trigger='manual' — sirve para volver a una
+ *  versión anterior (la última se auto-montea al pushear). Idempotente
+ *  por image-id: si ya corre esa imagen → `ignored_same_digest`. Gate:
+ *  `read_full` sobre el FP (mismo umbral que ver el listado). */
+export async function postRegistryMount(
+  body: PostRegistryMountBody,
+): Promise<PostRegistryMountResponse> {
+  const res = await mcp.post<PostRegistryMountResponse>(
+    "/api/management/registry/mount",
+    body,
   );
   return res.data;
 }

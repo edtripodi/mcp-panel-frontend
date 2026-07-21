@@ -440,10 +440,10 @@ export function SandboxAuditView() {
                 <ViewModeSwitch value={viewMode} onChange={setViewMode} />
               )}
             </div>
-            <SubTabsNav value={subTab} onChange={setSubTab} />
-            {subTab === "live" && (
-              <div className="flex items-center gap-2 overflow-x-auto">
-                <div className="flex-1 min-w-[220px]">
+            <div className="flex flex-wrap items-center gap-3 border-b border-divider">
+              <SubTabsNav value={subTab} onChange={setSubTab} />
+              {subTab === "live" && (
+                <div className="ml-auto flex items-center gap-2 min-w-[280px] pb-2 overflow-x-auto">
                   <SandboxAuditFilters
                     filters={filters}
                     onPatch={patchFilters}
@@ -451,18 +451,18 @@ export function SandboxAuditView() {
                     onRefresh={handleRefresh}
                     isFetching={mountsQuery.isFetching}
                   />
+                  {viewMode === "table" && (
+                    <div className="flex-shrink-0">
+                      <TableColumnsMenu
+                        columns={SANDBOX_AUDIT_COLUMNS}
+                        value={columnVisibility}
+                        onChange={handleColumnVisibilityChange}
+                      />
+                    </div>
+                  )}
                 </div>
-                {viewMode === "table" && (
-                  <div className="flex-shrink-0">
-                    <TableColumnsMenu
-                      columns={SANDBOX_AUDIT_COLUMNS}
-                      value={columnVisibility}
-                      onChange={handleColumnVisibilityChange}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           {subTab === "live" && (
@@ -557,7 +557,7 @@ function SubTabsNav({
     <nav
       role="tablist"
       aria-label="Sub-vista del audit dashboard"
-      className="flex flex-wrap gap-1 border-b border-divider"
+      className="flex flex-wrap gap-1"
     >
       <SubTabBtn
         active={value === "general"}
