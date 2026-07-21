@@ -1,6 +1,6 @@
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { InfraEmptySelection } from "./components/InfraEmptySelection";
+import { InfraEnvBanner } from "./components/InfraEnvBanner";
 import { InfraEnvTabs } from "./components/InfraEnvTabs";
 import { InfraFiltersSlotProvider } from "./components/InfraFiltersSlot";
 import { InfraStackSubTabs } from "./components/InfraStackSubTabs";
@@ -42,24 +42,22 @@ export function InfraestructuraPage() {
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
       <header className="flex flex-col gap-3 flex-shrink-0">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Infraestructura</h1>
-          <p className="text-sm text-default-500 mt-1">
-            Estado de sandboxes, builds y promociones a producción — FE y BE
-            en un mismo tablero.
-          </p>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-foreground">Infraestructura</h1>
+            <p className="text-sm text-default-500 mt-1">
+              Estado de sandboxes, builds y promociones a producción — FE y BE
+              en un mismo tablero.
+            </p>
+          </div>
+          <InfraEnvBanner env={filters.env} />
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-b border-divider">
+        <div className="flex flex-wrap items-center gap-3 border-b border-divider">
           <InfraEnvTabs
             value={filters.env}
             onChange={(env) =>
               patchFilters({ env, stack: null, slug: null, drawer: null })
             }
-          />
-          <ChevronRight
-            size={14}
-            className="text-default-300 flex-shrink-0"
-            aria-hidden
           />
           <InfraStackSubTabs
             value={effectiveStack}

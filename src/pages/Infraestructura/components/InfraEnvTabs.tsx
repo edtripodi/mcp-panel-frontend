@@ -1,67 +1,60 @@
-import { Rocket, Server, type LucideIcon } from "lucide-react";
+import { Button } from "@heroui/button";
+import { ArrowRightLeft, Rocket, Server, type LucideIcon } from "lucide-react";
 import type { InfraEnv } from "../types/filters";
 
-interface EnvTabDef {
-  env: InfraEnv;
+interface EnvDef {
   label: string;
   icon: LucideIcon;
-  activeClass: string;
+  color: "success" | "warning";
+  next: InfraEnv;
+  nextLabel: string;
 }
 
-const TABS: EnvTabDef[] = [
-  {
-    env: "sandbox",
+const ENVS: Record<InfraEnv, EnvDef> = {
+  sandbox: {
     label: "Sandbox",
     icon: Server,
-    activeClass: "border-primary text-primary",
+    color: "success",
+    next: "prod",
+    nextLabel: "Producción",
   },
-  {
-    env: "prod",
+  prod: {
     label: "Producción",
     icon: Rocket,
-    activeClass: "border-warning-600 text-warning-700",
+    color: "warning",
+    next: "sandbox",
+    nextLabel: "Sandbox",
   },
-];
+};
 
 interface Props {
   value: InfraEnv;
   onChange: (env: InfraEnv) => void;
 }
 
-/** Tabs primarios de entorno. Segmented control custom (peculiaridad #8):
- *  NO `<Tabs>` de HeroUI — el `border-b-2` coloreado por env necesita
- *  control total del wrapper. Acento `warning` en Producción para dar
- *  peso visual al entorno productivo (misma familia que el chip "admin"
- *  del sidebar). */
+/** Toggle de entorno como botón único (sandbox ⇄ prod). El click alterna al
+ *  otro modo. Color codificado por env (primary=sandbox, warning=prod) para
+ *  reforzar el estado actual; el icono `ArrowRightLeft` señala que es
+ *  intercambiable. Se prefiere un único botón — en vez de dos tabs — porque
+ *  el env es una decisión binaria de alto peso: dejar visible solo el estado
+ *  actual + una acción clara de swap reduce el ruido y la ambigüedad frente
+ *  al segmented control. */
 export function InfraEnvTabs({ value, onChange }: Props) {
+  const def = ENVS[value];
+  const Icon = def.icon;
+
   return (
-    <nav
-      role="tablist"
-      aria-label="Entorno"
-      className="flex gap-1 flex-shrink-0"
+    <Button
+      type="button"
+      color={def.color}
+      variant="flat"
+      onPress={() => onChange(def.next)}
+      startContent={<Icon size={16} />}
+      endContent={<ArrowRightLeft size={14} className="opacity-70" />}
+      aria-label={`Entorno actual: ${def.label}. Cambiar a ${def.nextLabel}.`}
+      className="font-medium flex-shrink-0"
     >
-      {TABS.map((t) => {
-        const Icon = t.icon;
-        const isActive = value === t.env;
-        return (
-          <button
-            key={t.env}
-            role="tab"
-            type="button"
-            aria-selected={isActive}
-            onClick={() => onChange(t.env)}
-            className={[
-              "min-h-11 px-4 flex items-center gap-2 border-b-2 text-sm transition-colors",
-              isActive
-                ? t.activeClass
-                : "border-transparent text-default-500 hover:text-foreground hover:border-default-300",
-            ].join(" ")}
-          >
-            <Icon size={16} />
-            {t.label}
-          </button>
-        );
-      })}
-    </nav>
+      {def.label}
+    </Button>
   );
 }
