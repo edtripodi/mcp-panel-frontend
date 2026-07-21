@@ -4,8 +4,8 @@ import {
   Modal, ModalBody, ModalContent, ModalFooter, ModalHeader,
 } from "@heroui/modal";
 import type { UseMutationResult } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, ChevronRight, GitBranch } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, GitBranch } from "lucide-react";
+import { useMemo, useState } from "react";
 import type {
   PostServiceBuildBody, PostServiceBuildResponse,
 } from "../../../../api/types";
@@ -23,35 +23,77 @@ export interface BuildConfirmModalProps {
   >;
 }
 
-/** Confirm modal del `POST /services/{slug}/build`. Bloque warning arriba,
- *  luego `CommitPickerList` (selector de worktree + últimos 10 commits del
- *  worktree elegido) que prellena el `git_ref` con el SHA completo del
- *  commit seleccionado. Como fallback para tags/branches sin commit
- *  explícito hay un bloque colapsable "Ref manual (avanzado)" con el
- *  `Input` de git_ref. `isDismissable={!mutation.isPending}` para no cerrar
- *  mientras se dispara. El caller monta condicionalmente. */
+type RefMode = "latest" | "commit" | "manual";
+
+const MODES: ReadonlyArray<{ mode: RefMode; label: string; hint: string }> = [
+  {
+    mode: "latest",
+    label: "Rama principal (latest)",
+    hint: "HEAD del default_branch del service (típicamente main). El BE lo resuelve.",
+  },
+  {
+    mode: "commit",
+    label: "Commit específico",
+    hint: "Elegí una rama y un commit puntual para buildear ese SHA exacto.",
+  },
+  {
+    mode: "manual",
+    label: "Ref manual",
+    hint: "Escribí un branch, tag o SHA arbitrario (fallback avanzado).",
+  },
+];
+
+/** Confirm modal del `POST /services/{slug}/build`. El BE espera UN input:
+ *  `git_ref` (branch / tag / SHA, default `"latest"` = HEAD del
+ *  `default_branch`). El modal expone 3 modos coherentes con eso:
+ *
+ *  - `latest` (default): submit sin body → el BE resuelve HEAD de la rama
+ *    principal.
+ *  - `commit`: `CommitPickerList` navega commits recientes de cada rama
+ *    (backend usa worktrees del sandbox como fuente de datos, pero al
+ *    usuario se le muestran nombres de rama). SHA elegido → `git_ref`.
+ *  - `manual`: input libre para branch/tag/SHA no cubiertos por el picker
+ *    (ej. tag `v1.2.3`, branch remota sin worktree local).
+ *
+ *  `isDismissable={!mutation.isPending}` para no cerrar mientras dispara.
+ *  El caller monta condicionalmente. */
 export function BuildConfirmModal(
   { serviceSlug, onClose, mutation }: BuildConfirmModalProps,
 ) {
-  const [gitRef, setGitRef] = useState("");
+  const [refMode, setRefMode] = useState<RefMode>("latest");
   const [selectedWorktree, setSelectedWorktree] = useState<string>(
     CANONICAL_WORKTREE_LABEL,
   );
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
+  const [manualRef, setManualRef] = useState("");
 
-  const handleSelectSha = (sha: string) => {
-    setSelectedSha(sha);
-    setGitRef(sha);
-  };
+  const activeMode = MODES.find((m) => m.mode === refMode)!;
+
+  const gitRefToSend = useMemo<string | undefined>(() => {
+    if (refMode === "latest") return undefined;
+    if (refMode === "commit") return selectedSha ?? undefined;
+    return manualRef.trim() || undefined;
+  }, [refMode, selectedSha, manualRef]);
+
+  const canSubmit =
+    refMode === "latest"
+    || (refMode === "commit" && !!selectedSha)
+    || (refMode === "manual" && !!manualRef.trim());
+
+  const effectiveRefPreview =
+    refMode === "latest"
+      ? "latest (HEAD del branch principal)"
+      : refMode === "commit"
+        ? selectedSha
+          ? selectedSha.slice(0, 7)
+          : "elegí un commit abajo"
+        : manualRef.trim() || "escribí un ref abajo";
 
   const submit = () => {
     const body: PostServiceBuildBody = {};
-    if (gitRef.trim()) body.git_ref = gitRef.trim();
+    if (gitRefToSend) body.git_ref = gitRefToSend;
     mutation.mutate(body);
   };
-
-  const effectiveRefPreview = gitRef.trim() || "latest";
 
   return (
     <Modal
@@ -87,62 +129,59 @@ export function BuildConfirmModal(
             </div>
           </div>
 
-          <section aria-labelledby="commit-picker-heading" className="space-y-2">
+          <section
+            aria-labelledby="ref-mode-heading"
+            className="space-y-2"
+          >
             <h3
-              id="commit-picker-heading"
+              id="ref-mode-heading"
               className="text-xs font-semibold text-default-700 uppercase tracking-wide"
             >
-              Elegí un commit
+              Qué buildear
             </h3>
+            <div
+              role="radiogroup"
+              aria-labelledby="ref-mode-heading"
+              className="flex flex-wrap gap-1 border-b border-divider"
+            >
+              {MODES.map((m) => (
+                <ModeTab
+                  key={m.mode}
+                  label={m.label}
+                  active={refMode === m.mode}
+                  onSelect={() => setRefMode(m.mode)}
+                />
+              ))}
+            </div>
+            <p className="text-xs text-default-500 px-1">{activeMode.hint}</p>
+          </section>
+
+          {refMode === "commit" && (
             <CommitPickerList
               serviceSlug={serviceSlug}
               selectedWorktree={selectedWorktree}
-              onSelectWorktree={setSelectedWorktree}
+              onSelectWorktree={(label) => {
+                setSelectedWorktree(label);
+                setSelectedSha(null);
+              }}
               selectedSha={selectedSha}
-              onSelectSha={handleSelectSha}
+              onSelectSha={setSelectedSha}
             />
-          </section>
+          )}
 
-          <section aria-labelledby="manual-ref-heading" className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setManualOpen((v) => !v)}
-              className="flex items-center gap-1 text-xs font-semibold text-default-700 uppercase tracking-wide hover:text-foreground"
-              aria-expanded={manualOpen}
-              aria-controls="manual-ref-body"
-            >
-              {manualOpen ? (
-                <ChevronDown size={14} />
-              ) : (
-                <ChevronRight size={14} />
-              )}
-              <span id="manual-ref-heading">Ref manual (avanzado)</span>
-            </button>
-            {manualOpen && (
-              <div id="manual-ref-body">
-                <Input
-                  size="sm"
-                  label="git_ref"
-                  placeholder="latest"
-                  value={gitRef}
-                  onValueChange={(v) => {
-                    setGitRef(v);
-                    if (selectedSha && v !== selectedSha) {
-                      setSelectedSha(null);
-                    }
-                  }}
-                  description={
-                    'Default "latest" (HEAD del branch principal). Podés '
-                    + "pasar tag / branch / commit SHA. Si elegiste un commit "
-                    + "arriba se prellena acá."
-                  }
-                  startContent={
-                    <GitBranch size={14} className="text-default-400" />
-                  }
-                />
-              </div>
-            )}
-          </section>
+          {refMode === "manual" && (
+            <Input
+              size="sm"
+              label="git_ref"
+              placeholder="main"
+              value={manualRef}
+              onValueChange={setManualRef}
+              description="Branch, tag o SHA. Ej. main, v1.2.3, a1b2c3d."
+              startContent={
+                <GitBranch size={14} className="text-default-400" />
+              }
+            />
+          )}
 
           <div className="text-xs text-default-500 border-l-2 border-default-200 pl-2">
             Se va a buildear{" "}
@@ -166,6 +205,7 @@ export function BuildConfirmModal(
             size="sm"
             color="primary"
             isLoading={mutation.isPending}
+            isDisabled={!canSubmit}
             onPress={submit}
           >
             Buildear ahora
@@ -173,5 +213,31 @@ export function BuildConfirmModal(
         </ModalFooter>
       </ModalContent>
     </Modal>
+  );
+}
+
+function ModeTab({
+  label, active, onSelect,
+}: {
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      onClick={onSelect}
+      className={
+        "min-h-9 px-3 text-sm transition border-b-2 -mb-px " + (
+          active
+            ? "border-primary text-primary font-medium"
+            : "border-transparent text-default-500 hover:text-foreground"
+        )
+      }
+    >
+      {label}
+    </button>
   );
 }

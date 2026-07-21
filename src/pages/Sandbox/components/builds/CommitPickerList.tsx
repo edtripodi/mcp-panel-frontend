@@ -2,7 +2,7 @@ import { Chip } from "@heroui/chip";
 import { Select, SelectItem } from "@heroui/select";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, GitBranch, GitCommit } from "lucide-react";
+import { AlertTriangle, GitCommit } from "lucide-react";
 import { useMemo } from "react";
 import { mcp } from "../../../../api/managementClient";
 import { extractApiError } from "../../../../api/extractApiError";
@@ -11,6 +11,7 @@ import {
   normalizeMountWorktrees,
   type MountRecentCommitsResponse,
   type MountState,
+  type MountWorktreeItem,
 } from "../../../../api/types";
 import { formatRelative } from "../../utils/formatRelative";
 import {
@@ -30,11 +31,34 @@ export interface CommitPickerListProps {
   onSelectSha: (sha: string) => void;
 }
 
-/** Selector de commit para el `BuildConfirmModal`. Fetchea `MountState`
- *  del service para armar el dropdown de worktrees (canonical primero,
- *  luego el resto) y `mount/recent_commits` del worktree elegido con
- *  `limit=10`. Al clickear un row prefill el `git_ref` con el SHA
- *  completo (no el short, para que el build vaya al commit exacto).
+interface BranchOption {
+  /** Worktree label — key interno, va al query param `worktree=`. */
+  worktreeLabel: string;
+  /** Branch checked-out en ese worktree — lo que el usuario ve y entiende
+   *  como "de qué rama voy a agarrar commits". Fallback al label si el host
+   *  git no responde o el worktree está detached. */
+  branchDisplay: string;
+  isCanonical: boolean;
+}
+
+function toBranchOption(wt: MountWorktreeItem): BranchOption {
+  const branch = wt.git?.ref ?? wt.branch ?? null;
+  const isCanonical =
+    wt.label === CANONICAL_WORKTREE_LABEL || wt.kind === "canonical";
+  return {
+    worktreeLabel: wt.label,
+    branchDisplay: branch ?? wt.label,
+    isCanonical,
+  };
+}
+
+/** Selector de commit para el `BuildConfirmModal`. Reexpone los worktrees
+ *  del sandbox como "ramas" para alinearse con lo que el BE espera
+ *  (`git_ref` = branch/tag/SHA). El worktree label sigue siendo el key
+ *  interno del query (`?worktree=`), pero el usuario ve el nombre de la
+ *  rama subyacente (`git.ref`) — canonical se muestra como su branch real
+ *  (típicamente `main`) con chip "principal". Al clickear un commit,
+ *  prefill el `git_ref` con el SHA completo.
  *
  *  Query keys reusadas para dedup: `["getMountState", slug]` (padres:
  *  detail panels de Sbx/BE) y `["mountRecentCommits", slug, worktree,
@@ -62,16 +86,12 @@ export function CommitPickerList({
     [mountQuery.data],
   );
 
-  const orderedLabels = useMemo(() => {
-    const labels = worktrees.map((wt) => wt.label);
-    const withCanonicalFirst = [
-      ...labels.filter((l) => l === CANONICAL_WORKTREE_LABEL),
-      ...labels.filter((l) => l !== CANONICAL_WORKTREE_LABEL),
+  const options = useMemo<BranchOption[]>(() => {
+    const opts = worktrees.map(toBranchOption);
+    return [
+      ...opts.filter((o) => o.isCanonical),
+      ...opts.filter((o) => !o.isCanonical),
     ];
-    if (!withCanonicalFirst.includes(CANONICAL_WORKTREE_LABEL)) {
-      withCanonicalFirst.unshift(CANONICAL_WORKTREE_LABEL);
-    }
-    return withCanonicalFirst;
   }, [worktrees]);
 
   const commitsQuery = useQuery({
@@ -89,7 +109,7 @@ export function CommitPickerList({
     ).data,
     staleTime: COMMITS_STALE_MS,
     refetchOnMount: false,
-    enabled: !mountQuery.isLoading,
+    enabled: !mountQuery.isLoading && options.length > 0,
   });
 
   if (mountQuery.isLoading) {
@@ -100,38 +120,42 @@ export function CommitPickerList({
     );
   }
 
+  if (options.length === 0) {
+    return (
+      <p className="text-xs text-default-500 italic px-1">
+        No hay ramas registradas para este service. Usá "Ref manual" para
+        pasar un branch / tag / SHA arbitrario.
+      </p>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2 flex-wrap">
         <Select
           size="sm"
-          label="Worktree"
+          label="Rama"
           selectedKeys={[selectedWorktree]}
           onSelectionChange={(keys) => {
             const key = Array.from(keys as Iterable<string>)[0];
             if (key) onSelectWorktree(key);
           }}
-          className="max-w-[240px]"
-          aria-label="Worktree del que elegir commit"
+          className="max-w-[280px]"
+          aria-label="Rama de la que elegir commit"
         >
-          {orderedLabels.map((label) => (
-            <SelectItem key={label}>
-              {label === CANONICAL_WORKTREE_LABEL
-                ? `${label} (fuente de verdad)`
-                : label}
+          {options.map((o) => (
+            <SelectItem key={o.worktreeLabel} textValue={o.branchDisplay}>
+              <div className="flex items-center gap-2">
+                <span>{o.branchDisplay}</span>
+                {o.isCanonical && (
+                  <Chip size="sm" variant="flat" color="primary">
+                    principal
+                  </Chip>
+                )}
+              </div>
             </SelectItem>
           ))}
         </Select>
-        {commitsQuery.data?.ref && (
-          <Chip
-            size="sm"
-            variant="flat"
-            color="default"
-            startContent={<GitBranch size={12} />}
-          >
-            {commitsQuery.data.ref}
-          </Chip>
-        )}
       </div>
 
       {commitsQuery.isPending && (

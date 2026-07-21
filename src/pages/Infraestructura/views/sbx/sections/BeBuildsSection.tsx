@@ -119,15 +119,16 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
           Builds ({history.length})
         </h3>
         <AppTooltip
-          variant="action"
-          title={
+          variant="dense"
+          title="Construir"
+          footer={
             canBuild
               ? "Dispara un build+push al registry"
-              : "Sin capability build_push_be sobre este service"
+              : "Requiere capability build_push_be sobre este service"
           }
           placement="top"
         >
-          <span>
+          <span className="inline-flex">
             <Button
               size="sm"
               variant="light"
@@ -136,7 +137,7 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
               startContent={<Hammer size={14} />}
               onPress={() => setConfirmOpen(true)}
             >
-              Trigger build
+              Construir
             </Button>
           </span>
         </AppTooltip>
@@ -146,7 +147,7 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
 
       {history.length === 0 ? (
         <p className="text-xs text-default-500 border border-dashed border-divider rounded-md p-4 text-center">
-          Sin builds registrados. Disparalo con "Trigger build".
+          Sin builds registrados. Disparalo con "Construir".
         </p>
       ) : (
         <div className="border border-default-200 rounded-md overflow-hidden">
@@ -211,15 +212,16 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
                     >
                       {canDeployThis ? (
                         <AppTooltip
-                          variant="action"
-                          title={
+                          variant="dense"
+                          title="Deployar a producción"
+                          footer={
                             canDeploy
-                              ? "Deployar esta version a producción"
-                              : "Sin capability promote_prod sobre este service"
+                              ? "Promueve esta version al entorno productivo"
+                              : "Requiere capability promote_prod sobre este service"
                           }
                           placement="top"
                         >
-                          <span>
+                          <span className="inline-flex">
                             <Button
                               size="sm"
                               isIconOnly
