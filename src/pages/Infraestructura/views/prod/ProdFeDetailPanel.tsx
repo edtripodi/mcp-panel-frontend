@@ -1,6 +1,5 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { Info } from "lucide-react";
 import type {
   ProdStatusItem,
@@ -8,6 +7,7 @@ import type {
   RegistryImage,
   RemoteMount,
 } from "../../../../api/types";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import {
   ConfirmationChip,
@@ -239,13 +239,16 @@ function AvailableImagesSection({
                           </Chip>
                         )}
                         {!img.tracked && (
-                          <Tooltip content="Imagen pre-atribución (sin datos de pusher)">
+                          <AppTooltip
+                            variant="action"
+                            title="Imagen pre-atribución (sin datos de pusher)"
+                          >
                             <Info
                               size={12}
                               className="text-default-400"
                               aria-label="pre-atribución"
                             />
-                          </Tooltip>
+                          </AppTooltip>
                         )}
                       </div>
                     </td>
@@ -449,10 +452,14 @@ function Field({
 function TimestampWithTooltip({ iso }: { iso: string | null }) {
   if (!iso) return <span className="text-default-400">—</span>;
   return (
-    <Tooltip content={formatDateTime(iso)} placement="top">
+    <AppTooltip
+      variant="action"
+      title={formatDateTime(iso)}
+      placement="top"
+    >
       <span className="text-default-700 cursor-help">
         {formatRelative(iso)}
       </span>
-    </Tooltip>
+    </AppTooltip>
   );
 }

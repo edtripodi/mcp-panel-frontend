@@ -1,6 +1,5 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { Clock, Plus } from "lucide-react";
 import {
   CANONICAL_WORKTREE_LABEL,
@@ -10,6 +9,7 @@ import {
   type MountState,
   type MountWorktreeItem,
 } from "../../../../../api/types";
+import { AppTooltip } from "../../../../../components/ChartTooltipCard";
 import { mountLeaseColor } from "../../../types/beStatusColors";
 import { formatDateTime } from "../../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../../Sandbox/utils/formatRelative";
@@ -163,14 +163,15 @@ function WorktreeCard({
               <code className="text-default-700 truncate">{ref}</code>
             )}
             {git?.head_short && (
-              <Tooltip
-                content={git.head_sha ?? git.head_short}
+              <AppTooltip
+                variant="action"
+                title={git.head_sha ?? git.head_short}
                 placement="top"
               >
                 <code className="text-[11px] cursor-help">
                   {git.head_short}
                 </code>
-              </Tooltip>
+              </AppTooltip>
             )}
           </div>
           {git?.head_subject && (
@@ -184,14 +185,15 @@ function WorktreeCard({
               {git.head_at && (
                 <>
                   {" · "}
-                  <Tooltip
-                    content={formatDateTime(git.head_at)}
+                  <AppTooltip
+                    variant="action"
+                    title={formatDateTime(git.head_at)}
                     placement="top"
                   >
                     <span className="cursor-help">
                       {formatRelative(git.head_at)}
                     </span>
-                  </Tooltip>
+                  </AppTooltip>
                 </>
               )}
             </p>

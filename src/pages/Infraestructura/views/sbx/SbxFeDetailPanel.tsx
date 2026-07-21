@@ -1,9 +1,9 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { CheckCircle, Info, Rocket, RotateCcw, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { RegistryImage, RegistryReposItem } from "../../../../api/types";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
@@ -94,7 +94,10 @@ export function SbxFeDetailPanel({
                 {currentTag}
               </Chip>
             )}
-            <Tooltip content="Guía inline: docker login + tag + push">
+            <AppTooltip
+              variant="action"
+              title="Guía inline: docker login + tag + push"
+            >
               <Button
                 size="sm"
                 variant="flat"
@@ -104,7 +107,7 @@ export function SbxFeDetailPanel({
               >
                 Cómo pushear
               </Button>
-            </Tooltip>
+            </AppTooltip>
           </div>
         </div>
 
@@ -236,13 +239,16 @@ function ImageRow({
             </Chip>
           )}
           {!image.tracked && (
-            <Tooltip content="Imagen pre-atribución (sin datos de pusher)">
+            <AppTooltip
+              variant="action"
+              title="Imagen pre-atribución (sin datos de pusher)"
+            >
               <Info
                 size={12}
                 className="text-default-400"
                 aria-label="pre-atribución"
               />
-            </Tooltip>
+            </AppTooltip>
           )}
         </div>
       </td>
@@ -267,7 +273,10 @@ function ImageRow({
           <span className="text-default-400 text-[11px]">montada ahora</span>
         ) : (
           <div className="inline-flex gap-1">
-            <Tooltip content="Volver la sandbox a esta versión">
+            <AppTooltip
+              variant="action"
+              title="Volver la sandbox a esta versión"
+            >
               <Button
                 size="sm"
                 variant="light"
@@ -279,8 +288,11 @@ function ImageRow({
               >
                 <RotateCcw size={14} />
               </Button>
-            </Tooltip>
-            <Tooltip content="Promover esta versión a producción">
+            </AppTooltip>
+            <AppTooltip
+              variant="action"
+              title="Promover esta versión a producción"
+            >
               <Button
                 size="sm"
                 variant="light"
@@ -292,7 +304,7 @@ function ImageRow({
               >
                 <Rocket size={14} />
               </Button>
-            </Tooltip>
+            </AppTooltip>
           </div>
         )}
       </td>
@@ -322,10 +334,14 @@ function ThSticky({
 function TimestampWithTooltip({ iso }: { iso: string | null }) {
   if (!iso) return <span className="text-default-400">—</span>;
   return (
-    <Tooltip content={formatDateTime(iso)} placement="top">
+    <AppTooltip
+      variant="action"
+      title={formatDateTime(iso)}
+      placement="top"
+    >
       <span className="text-default-700 cursor-help">
         {formatRelative(iso)}
       </span>
-    </Tooltip>
+    </AppTooltip>
   );
 }

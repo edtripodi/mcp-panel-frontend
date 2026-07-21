@@ -1,6 +1,5 @@
 import { Button } from "@heroui/button";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { Rocket } from "lucide-react";
 import { mcp } from "../../../../api/managementClient";
@@ -339,9 +338,13 @@ function WorktreeDrawerContent({
                 </div>
                 <div className="text-[11px] text-default-400">
                   {c.author_name} ·{" "}
-                  <Tooltip content={formatDateTime(c.at)} placement="top">
+                  <AppTooltip
+                    variant="action"
+                    title={formatDateTime(c.at)}
+                    placement="top"
+                  >
                     <span className="cursor-help">{formatRelative(c.at)}</span>
-                  </Tooltip>
+                  </AppTooltip>
                 </div>
               </li>
             ))}

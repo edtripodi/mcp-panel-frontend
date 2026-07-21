@@ -1,5 +1,4 @@
 import { Button } from "@heroui/button";
-import { Tooltip } from "@heroui/tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, Rocket } from "lucide-react";
 import { useState } from "react";
@@ -15,6 +14,7 @@ import type {
   PostServiceBuildResponse,
 } from "../../../../../api/types";
 import { ApiErrorMessage } from "../../../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../../../components/ChartTooltipCard";
 import { DevName } from "../../../../../components/DevName";
 import { useWorkspace } from "../../../../../contexts/WorkspaceContext";
 import { BuildConfirmModal } from "../../../../Sandbox/components/builds/BuildConfirmModal";
@@ -118,8 +118,9 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
         >
           Builds ({history.length})
         </h3>
-        <Tooltip
-          content={
+        <AppTooltip
+          variant="action"
+          title={
             canBuild
               ? "Dispara un build+push al registry"
               : "Sin capability build_push_be sobre este service"
@@ -138,7 +139,7 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
               Trigger build
             </Button>
           </span>
-        </Tooltip>
+        </AppTooltip>
       </div>
 
       {buildsQuery.error && <ApiErrorMessage error={buildsQuery.error} />}
@@ -194,22 +195,24 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
                       )}
                     </td>
                     <td className="px-3 py-1.5 align-middle">
-                      <Tooltip
-                        content={formatDateTime(b.created_at)}
+                      <AppTooltip
+                        variant="action"
+                        title={formatDateTime(b.created_at)}
                         placement="top"
                       >
                         <span className="text-default-700 cursor-help">
                           {formatRelative(b.created_at)}
                         </span>
-                      </Tooltip>
+                      </AppTooltip>
                     </td>
                     <td
                       className="px-3 py-1.5 align-middle text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {canDeployThis ? (
-                        <Tooltip
-                          content={
+                        <AppTooltip
+                          variant="action"
+                          title={
                             canDeploy
                               ? "Deployar esta version a producción"
                               : "Sin capability promote_prod sobre este service"
@@ -234,7 +237,7 @@ export function BeBuildsSection({ serviceSlug, devsById, onOpenDrawer }: Props) 
                               <Rocket size={14} />
                             </Button>
                           </span>
-                        </Tooltip>
+                        </AppTooltip>
                       ) : (
                         <span className="text-default-300 text-[11px]">—</span>
                       )}

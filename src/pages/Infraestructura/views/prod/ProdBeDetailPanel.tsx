@@ -1,6 +1,5 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { GitBranch, GitCommit, Info, Server } from "lucide-react";
 import { useMemo } from "react";
@@ -84,7 +83,11 @@ export function ProdBeDetailPanel({
             </p>
           )}
           {currentBuild?.result?.sha && (
-            <Tooltip content="Commit deployado" placement="bottom">
+            <AppTooltip
+              variant="action"
+              title="Commit deployado"
+              placement="bottom"
+            >
               <p className="text-xs text-default-500 truncate mt-0.5 flex items-center gap-1 cursor-help">
                 <GitCommit size={12} className="text-default-400 shrink-0" />
                 <code className="font-mono text-default-700">
@@ -98,7 +101,7 @@ export function ProdBeDetailPanel({
                   </code>
                 </span>
               </p>
-            </Tooltip>
+            </AppTooltip>
           )}
         </div>
         <div className="flex items-center gap-1">
@@ -401,13 +404,13 @@ function HistorySection({
                         {d.version}
                       </code>
                       {d.detail && (
-                        <Tooltip content={d.detail}>
+                        <AppTooltip variant="action" title={d.detail}>
                           <Info
                             size={12}
                             className="text-danger-500"
                             aria-label="con detalle"
                           />
-                        </Tooltip>
+                        </AppTooltip>
                       )}
                     </div>
                   </td>
@@ -483,10 +486,14 @@ function ThSticky({
 function TimestampWithTooltip({ iso }: { iso: string | null }) {
   if (!iso) return <span className="text-default-400">—</span>;
   return (
-    <Tooltip content={formatDateTime(iso)} placement="top">
+    <AppTooltip
+      variant="action"
+      title={formatDateTime(iso)}
+      placement="top"
+    >
       <span className="text-default-700 cursor-help">
         {formatRelative(iso)}
       </span>
-    </Tooltip>
+    </AppTooltip>
   );
 }

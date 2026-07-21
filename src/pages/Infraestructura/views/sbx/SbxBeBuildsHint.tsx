@@ -2,12 +2,12 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Spinner } from "@heroui/spinner";
-import { Tooltip } from "@heroui/tooltip";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hammer, RefreshCw } from "lucide-react";
 import { listServiceBuilds } from "../../../../api/managementClient";
 import type { LocalDev } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { BuildStatusChip } from "../../../Sandbox/components/builds/BuildStatusChip";
 import type { ServiceDetailTab } from "../../../Sandbox/types/serviceDetailTab";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
@@ -138,8 +138,9 @@ export function SbxBeBuildsHint({ devsById, onSelectService }: Props) {
                       </td>
                       <td className="px-3 py-1.5 align-middle">
                         {b ? (
-                          <Tooltip
-                            content={
+                          <AppTooltip
+                            variant="action"
+                            title={
                               devName
                                 ? `${formatDateTime(b.created_at)} · ${devName}`
                                 : formatDateTime(b.created_at)
@@ -149,7 +150,7 @@ export function SbxBeBuildsHint({ devsById, onSelectService }: Props) {
                             <span className="text-default-700 cursor-help">
                               {formatRelative(b.created_at)}
                             </span>
-                          </Tooltip>
+                          </AppTooltip>
                         ) : (
                           <span className="text-default-400">—</span>
                         )}

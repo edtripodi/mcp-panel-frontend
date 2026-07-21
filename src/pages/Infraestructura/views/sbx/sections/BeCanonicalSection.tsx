@@ -1,12 +1,12 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Tooltip } from "@heroui/tooltip";
 import { GitBranch } from "lucide-react";
 import {
   CANONICAL_WORKTREE_LABEL,
   normalizeMountWorktrees,
   type MountState,
 } from "../../../../../api/types";
+import { AppTooltip } from "../../../../../components/ChartTooltipCard";
 import { formatDateTime } from "../../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../../Sandbox/utils/formatRelative";
 
@@ -69,14 +69,15 @@ export function BeCanonicalSection({ mount, onOpenDrawer }: Props) {
               {ref ?? "—"}
             </code>
             {git?.head_short && (
-              <Tooltip
-                content={git.head_sha ?? git.head_short}
+              <AppTooltip
+                variant="action"
+                title={git.head_sha ?? git.head_short}
                 placement="top"
               >
                 <code className="text-xs text-default-500 cursor-help">
                   {git.head_short}
                 </code>
-              </Tooltip>
+              </AppTooltip>
             )}
           </div>
           {git?.head_subject && (
@@ -90,14 +91,15 @@ export function BeCanonicalSection({ mount, onOpenDrawer }: Props) {
               {git.head_at && (
                 <>
                   {" · "}
-                  <Tooltip
-                    content={formatDateTime(git.head_at)}
+                  <AppTooltip
+                    variant="action"
+                    title={formatDateTime(git.head_at)}
                     placement="top"
                   >
                     <span className="cursor-help">
                       {formatRelative(git.head_at)}
                     </span>
-                  </Tooltip>
+                  </AppTooltip>
                 </>
               )}
             </p>
