@@ -1,14 +1,16 @@
 // URLs del ecosistema.
 //
-// Las bases de auth (auth server + login front) se inyectan por Vite en
-// build-time desde `.env` (VITE_PATH_API_AUTH / VITE_PATH_FRONT_LOGIN) y
-// quedan visibles como `process.env.PATH_API_AUTH` /
-// `process.env.PATH_FRONT_LOGIN` dentro de `@auth` y `@core/utils/utilsAuth`.
+// Las bases de auth (auth server + login front) viven en `<root>/config/env.js`
+// (SERVICES) y las resuelve `@core/config/env` (ENV.PATH_API_AUTH /
+// ENV.PATH_FRONT_LOGIN). En web prod, `dist/config.js` mantiene ambos entornos
+// y el entrypoint Docker reescribe `ACTIVE` según `-e SBX=true|false`.
 //
 // Este módulo mantiene solo la config específica del panel (management REST
 // + WS del chat IA). El acceso al access token vive en `src/auth/token.ts`.
 //
-// - MCP_API_BASE: vacío = mismo origin (nginx proxy /api/management/* al MCP).
+// - MCP_API_BASE: vacío = mismo origin (nginx público proxea /api/management/*
+//   al MCP). Cuando se mueva a runtime-switch, agregar `PATH_API_MCP` al
+//   AppEnv del submódulo core y al SERVICES de `config/env.js`.
 // - CHAT_WS_URL: WSS del supervisor del chat IA. Vacío = derivar del origin
 //   actual (`wss://<panel-host>/ws/chat`) — depende del `location /ws/chat`
 //   en nginx público. En desarrollo se puede overridear con

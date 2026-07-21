@@ -1,78 +1,87 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import svgr from "vite-plugin-svgr";
 import path from "node:path";
+import {
+  resolveConfig,
+  buildDefine,
+  buildProxy,
+  buildRuntimeEnvs,
+} from "./src/core/config/resolve.js";
+import { runtimeConfigPlugin } from "./src/core/config/runtimeConfigPlugin.js";
 
-// El panel se sirve desde nginx en https://mcp-admin.indetec.com.ar/
-// (root). Si en algún futuro lo movemos a un sub-path tipo /admin-panel/,
-// cambiar `base` acá y rebuildear.
+// El panel se sirve desde nginx en https://mcp-admin.indetec.com.ar/ (root). Si
+// en algún futuro lo movemos a un sub-path tipo /admin-panel/, cambiar `base`
+// acá y rebuildear.
 //
-// En prod, el nginx público proxy-pasea `/api/authentication/*` y
-// `/api/management/*` a los backends. En `npm run dev` no hay nginx, así
-// que replicamos ese proxy acá. Override por env var si querés apuntar
-// a otro entorno (.env.development.local):
-//   VITE_DEV_AUTH_TARGET=https://sbx-auth.boxito.com.ar
-//   VITE_DEV_MGMT_TARGET=https://mcp-admin.indetec.com.ar
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "");
-  const authTarget = env.VITE_DEV_AUTH_TARGET || "https://sbx-auth.boxito.com.ar";
-  const mgmtTarget = env.VITE_DEV_MGMT_TARGET || "https://mcp-admin.indetec.com.ar";
-  // El submódulo serviceAuth + core lee estos paths desde process.env.*, así
-  // que Vite los reemplaza en build-time con `define`.
-  //
-  // ⚠ PATH_API_AUTH default = "" (mismo origin). El submódulo arma la URL
-  // como `${PATH_API_AUTH}/api/authentication/...` — con string vacío queda
-  // `/api/authentication/...` = mismo origin, y el proxy Vite (dev) / nginx
-  // (prod) lo redirige al auth server. Setearlo con host absoluto
-  // (https://sbx-auth.boxito.com.ar) rompe en dev con CORS y dispara loop
-  // de redirect → canje fallido → redirect. Sólo override si sabés lo que
-  // hacés (ej. despliegue sin proxy).
-  const PATH_API_AUTH = env.VITE_PATH_API_AUTH ?? "";
-  const PATH_FRONT_LOGIN =
-    env.VITE_PATH_FRONT_LOGIN || "https://sbx-authapp.boxito.com.ar";
-  const APP_NAME = env.VITE_APP_NAME || "mcp_admin";
-  // Vars adicionales que el submódulo core / serviceAuth lee via
-  // `process.env.*` en archivos que el panel MCP NO monta (SidebarCore2 usa
-  // SBX; useChatEventsSSE usa PATH_API_TRACKING). Las definimos igual para
-  // que la evaluación estática de Vite no las deje como referencia colgada
-  // (`process is not defined` en runtime) si un día un import indirecto las
-  // alcanza. Default vacío = mismo origin / falsy.
-  const PATH_API_TRACKING = env.VITE_PATH_API_TRACKING ?? "";
-  const SBX = env.VITE_SBX ?? (mode === "development" ? "true" : "false");
+// Web prod → una sola imagen; el switch sbx/prod lo hace el entrypoint Docker
+//            reescribiendo `ACTIVE` en /config.js (window.__ENV__).
+// Dev      → BUILD_ENV con rutas relativas del devProxy (evita CORS); el dev
+//            server proxea a sbx/prod según el flag --sbx.
+// Ver src/core/docker/README.md §8 y §9.
+//
+// El MCP Context Server (/api/management/* + /brief) NO vive en SERVICES: se
+// accede same-origin vía MCP_API_BASE="" (src/lib/config.ts), y en dev su proxy
+// está definido manualmente abajo. Cuando se mueva a runtime-switch, sumarlo a
+// config/env.js y al AppEnv del submódulo core.
+export default defineConfig(async ({ mode }) => {
+  const projectRoot = __dirname;
+
+  // `sbx` desde CLI (npm run dev --sbx=true). En dev default true (apuntamos a
+  // sbx-auth); en build default false. Fija: (a) qué proxy usa el dev server y
+  // (b) qué entorno queda como `ACTIVE` inicial en /config.js.
+  const sbxRaw = process.env.npm_config_sbx;
+  const sbx = sbxRaw !== undefined ? sbxRaw === "true" : mode === "development";
+  const APP_NAME = process.env.VITE_APP_NAME || "mcp_admin";
+
+  // SERVICES: override en <root>/config/env.js (gana). De ese objeto único se
+  // derivan: define (bundle), proxy (dev server) y buildRuntimeEnvs (config.js).
+  const SERVICES = await resolveConfig(projectRoot);
+  const defineEnv = buildDefine(SERVICES, mode, sbx);
+  const proxyEnv = buildProxy(SERVICES, sbx);
+
+  // Target dev del MCP Context Server (mgmt REST + brief). No es switcheable
+  // por env todavía (el nginx público resuelve a qué backend proxear en prod).
+  const mgmtTarget =
+    process.env.VITE_DEV_MGMT_TARGET || "https://mcp-admin.indetec.com.ar";
+
+  console.log("🔧 MODO:", mode, "· SBX:", sbx);
+
   return {
-    plugins: [svgr(), react()],
+    plugins: [
+      svgr(),
+      react(),
+      // Web prod: emite dist/config.js con AMBOS entornos e inyecta el <script>
+      // en head-prepend. En dev no aporta nada — el bundle usa BUILD_ENV — pero
+      // no molesta: el hook `apply: "build"` lo desactiva.
+      runtimeConfigPlugin({
+        envs: buildRuntimeEnvs(SERVICES),
+        active: sbx ? "sbx" : "prod",
+      }),
+    ],
     base: "/",
     resolve: {
       alias: {
-        "@auth": path.resolve(__dirname, "src/modules/serviceAuth/src"),
-        "@core": path.resolve(__dirname, "src/core"),
+        "@auth": path.resolve(projectRoot, "src/modules/serviceAuth/src"),
+        "@core": path.resolve(projectRoot, "src/core"),
       },
     },
     define: {
-      "process.env.PATH_API_AUTH": JSON.stringify(PATH_API_AUTH),
-      "process.env.PATH_FRONT_LOGIN": JSON.stringify(PATH_FRONT_LOGIN),
+      ...defineEnv,
+      "process.env.SBX": JSON.stringify(sbx),
       "process.env.APP_NAME": JSON.stringify(APP_NAME),
-      "process.env.PATH_API_TRACKING": JSON.stringify(PATH_API_TRACKING),
-      "process.env.SBX": JSON.stringify(SBX),
     },
     server: {
       port: 5173,
       host: true,
       proxy: {
-        "/api/authentication": {
-          target: authTarget,
-          changeOrigin: true,
-          secure: true,
-        },
+        ...proxyEnv,
+        // MCP mgmt + brief: proxies manuales hasta que MCP entre a SERVICES.
         "/api/management": {
           target: mgmtTarget,
           changeOrigin: true,
           secure: true,
         },
-        // El brief del MCP vive en `/brief/...` (top-level, fuera de
-        // `/api/`). Para que la página /catalog lo renderice en dev,
-        // proxyeamos al mismo backend. En prod el nginx público debería
-        // hacer lo mismo.
         "/brief": {
           target: mgmtTarget,
           changeOrigin: true,
