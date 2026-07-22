@@ -1,6 +1,7 @@
-import { Button } from "@heroui/button";
+import { Button, ButtonGroup } from "@heroui/button";
 import { Card, CardBody, CardHeader } from "@heroui/card";
 import { Chip } from "@heroui/chip";
+import { Divider } from "@heroui/divider";
 import {
   Modal, ModalBody, ModalContent, ModalFooter, ModalHeader,
 } from "@heroui/modal";
@@ -57,6 +58,38 @@ const PRIORITY_COLOR: Record<string, string> = {
   low: "bg-default-300",
 };
 
+type PlanFilter =
+  | "todos" | "activos" | "finalizados" | "urgentes" | "vencidos";
+
+const FILTER_OPTIONS: ReadonlyArray<{ value: PlanFilter; label: string }> = [
+  { value: "todos", label: "Todos" },
+  { value: "activos", label: "Activos" },
+  { value: "finalizados", label: "Finalizados" },
+  { value: "urgentes", label: "Urgentes" },
+  { value: "vencidos", label: "Vencidos" },
+];
+
+const TERMINAL_STATUSES: ReadonlySet<PlanStatus> = new Set<PlanStatus>([
+  "done", "fixed", "cancelled", "answered",
+]);
+
+function matchesFilter(plan: PlanLite, filter: PlanFilter, nowIso: string) {
+  switch (filter) {
+    case "todos":
+      return true;
+    case "activos":
+      return !TERMINAL_STATUSES.has(plan.status);
+    case "finalizados":
+      return TERMINAL_STATUSES.has(plan.status);
+    case "urgentes":
+      return plan.priority === "critical" || plan.priority === "high";
+    case "vencidos":
+      return !!plan.deadline_at
+        && plan.deadline_at < nowIso
+        && !TERMINAL_STATUSES.has(plan.status);
+  }
+}
+
 export interface OngoingPlansListCardProps {
   /** YYYY-MM-DD desde (inclusive). "" = sin filtro created_since. */
   desde: string;
@@ -73,6 +106,7 @@ export function OngoingPlansListCard({
 }: OngoingPlansListCardProps) {
   const navigate = useNavigate();
   const [pending, setPending] = useState<PlanLite | null>(null);
+  const [filter, setFilter] = useState<PlanFilter>("todos");
 
   const createdSince = useMemo(() => ymdToIsoSince(desde), [desde]);
   const createdUntil = useMemo(() => ymdToIsoUntil(hasta), [hasta]);
@@ -98,6 +132,11 @@ export function OngoingPlansListCard({
 
   const items = q.data?.items ?? [];
   const shownTotal = q.data?.total ?? items.length;
+  const filteredItems = useMemo(() => {
+    if (filter === "todos") return items;
+    const nowIso = new Date().toISOString();
+    return items.filter((p) => matchesFilter(p, filter, nowIso));
+  }, [items, filter]);
 
   const handleConfirm = () => {
     if (!pending) return;
@@ -116,11 +155,33 @@ export function OngoingPlansListCard({
               Trabajo en curso
             </h2>
             <Chip size="sm" variant="flat" className="ml-1">
-              {items.length} / {shownTotal}
+              {filteredItems.length} / {shownTotal}
             </Chip>
+            <ButtonGroup
+              size="sm"
+              variant="bordered"
+              className="ml-auto"
+            >
+              {FILTER_OPTIONS.map((opt) => {
+                const active = opt.value === filter;
+                return (
+                  <Button
+                    key={opt.value}
+                    color={active ? "primary" : "default"}
+                    variant={active ? "flat" : "bordered"}
+                    onPress={() => setFilter(opt.value)}
+                    aria-pressed={active}
+                    className="h-6 min-w-0 px-2 text-[11px]"
+                  >
+                    {opt.label}
+                  </Button>
+                );
+              })}
+            </ButtonGroup>
+            <Divider orientation="vertical" className="h-4" />
             <Link
               to="/plans"
-              className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline"
+              className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
             >
               Ver todo <ArrowUpRight size={12} />
             </Link>
@@ -143,8 +204,16 @@ export function OngoingPlansListCard({
               Sin items en el período.
             </p>
           )}
+          {!q.isLoading
+            && !q.error
+            && items.length > 0
+            && filteredItems.length === 0 && (
+            <p className="text-sm text-default-500">
+              Sin items que coincidan con el filtro.
+            </p>
+          )}
           <ul className="flex flex-col gap-1">
-            {items.map((p) => (
+            {filteredItems.map((p) => (
               <PlanRow
                 key={p.id}
                 plan={p}
