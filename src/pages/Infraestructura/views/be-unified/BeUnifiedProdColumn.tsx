@@ -194,7 +194,26 @@ function DeployRow({
 
   return (
     <Fragment>
-      <li className="p-2 flex items-start gap-1.5 hover:bg-default-50 transition-colors">
+      <li
+        className={[
+          "relative p-2 flex items-start gap-1.5 transition-colors",
+          isCurrent
+            ? "bg-warning-50/60 hover:bg-warning-100/60"
+            : "hover:bg-default-50",
+        ].join(" ")}
+      >
+        {isCurrent && (
+          <span className="absolute top-0.5 right-2 z-10 pointer-events-none">
+            <Chip
+              size="sm"
+              color="warning"
+              variant="flat"
+              className="h-4 text-[9px] px-1.5"
+            >
+              actual
+            </Chip>
+          </span>
+        )}
         <Button
           size="sm"
           isIconOnly
@@ -218,11 +237,6 @@ function DeployRow({
             <code className="text-[11px] text-default-700 font-mono truncate">
               {deploy.version}
             </code>
-            {isCurrent && (
-              <Chip size="sm" color="success" variant="flat">
-                actual
-              </Chip>
-            )}
             {deploy.detail && (
               <AppTooltip variant="action" title={deploy.detail}>
                 <Info

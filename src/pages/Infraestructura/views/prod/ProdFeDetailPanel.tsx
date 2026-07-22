@@ -266,20 +266,32 @@ function AvailableImagesSection({
                 return (
                   <tr
                     key={img.tag}
-                    className="border-t border-default-200 hover:bg-default-50 cursor-pointer"
+                    className={[
+                      "relative border-t border-default-200 cursor-pointer",
+                      isCurrent
+                        ? "bg-primary-50/60 hover:bg-primary-100/60"
+                        : "hover:bg-default-50",
+                    ].join(" ")}
                     onClick={() => onOpenDrawer(img.tag)}
                   >
                     {cols.tag && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        {isCurrent && (
+                          <span className="absolute top-0.5 right-2 z-10 pointer-events-none">
+                            <Chip
+                              size="sm"
+                              color="primary"
+                              variant="flat"
+                              className="h-4 text-[9px] px-1.5"
+                            >
+                              actual
+                            </Chip>
+                          </span>
+                        )}
                         <div className="flex items-center gap-1.5">
                           <code className="font-mono text-default-700">
                             {img.tag}
                           </code>
-                          {isCurrent && (
-                            <Chip size="sm" color="primary" variant="flat">
-                              actual
-                            </Chip>
-                          )}
                           {!img.tracked && (
                             <AppTooltip
                               variant="action"
@@ -437,20 +449,32 @@ function HistorySection({
                 return (
                   <tr
                     key={p.id}
-                    className="border-t border-default-200 hover:bg-default-50 cursor-pointer"
+                    className={[
+                      "relative border-t border-default-200 cursor-pointer",
+                      isCurrent
+                        ? "bg-primary-50/60 hover:bg-primary-100/60"
+                        : "hover:bg-default-50",
+                    ].join(" ")}
                     onClick={() => onOpenDrawer(p.id)}
                   >
                     {cols.tag && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        {isCurrent && (
+                          <span className="absolute top-0.5 right-2 z-10 pointer-events-none">
+                            <Chip
+                              size="sm"
+                              color="primary"
+                              variant="flat"
+                              className="h-4 text-[9px] px-1.5"
+                            >
+                              actual
+                            </Chip>
+                          </span>
+                        )}
                         <div className="flex items-center gap-1.5">
                           <code className="font-mono text-default-700">
                             {p.tag}
                           </code>
-                          {isCurrent && (
-                            <Chip size="sm" color="default" variant="flat">
-                              actual
-                            </Chip>
-                          )}
                         </div>
                       </td>
                     )}

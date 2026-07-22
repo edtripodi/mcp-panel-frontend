@@ -215,29 +215,48 @@ function ImageRow({
   onPromoteToProd: (input: { repo: string; tag: string }) => void;
   onOpenDrawer: (drawerKey: string) => void;
 }) {
+  const rowBg =
+    isMounted && isRunningInProd
+      ? "bg-success-50/60 hover:bg-success-100/60"
+      : isMounted
+        ? "bg-primary-50/60 hover:bg-primary-100/60"
+        : isRunningInProd
+          ? "bg-warning-50/60 hover:bg-warning-100/60"
+          : "hover:bg-default-50";
+
   return (
     <tr
-      className="border-t border-default-200 hover:bg-default-50 cursor-pointer"
+      className={`relative border-t border-default-200 cursor-pointer ${rowBg}`}
       onClick={() => onOpenDrawer(`img:${repo}:${image.tag}`)}
     >
       <td className="px-3 py-2 align-middle">
+        {(isMounted || isRunningInProd) && (
+          <span className="absolute top-0.5 right-2 z-10 pointer-events-none inline-flex gap-0.5">
+            {isMounted && (
+              <Chip
+                size="sm"
+                color="primary"
+                variant="flat"
+                className="h-4 text-[9px] px-1.5"
+              >
+                montada
+              </Chip>
+            )}
+            {isRunningInProd && (
+              <Chip
+                size="sm"
+                color="success"
+                variant="flat"
+                startContent={<CheckCircle size={9} />}
+                className="h-4 text-[9px] px-1.5"
+              >
+                en prod
+              </Chip>
+            )}
+          </span>
+        )}
         <div className="flex items-center gap-1.5 flex-wrap">
           <code className="font-mono text-default-700">{image.tag}</code>
-          {isMounted && (
-            <Chip size="sm" color="primary" variant="flat">
-              montada
-            </Chip>
-          )}
-          {isRunningInProd && (
-            <Chip
-              size="sm"
-              color="success"
-              variant="flat"
-              startContent={<CheckCircle size={11} />}
-            >
-              corre en prod
-            </Chip>
-          )}
           {!image.tracked && (
             <AppTooltip
               variant="action"

@@ -203,18 +203,50 @@ export function BeUnifiedRegistrySection({
                   (b.git_ref === "latest"
                     ? (worktreeLabelByRef.get("canonical") ?? null)
                     : null);
+                const rowBg =
+                  isInSbx && isInProd
+                    ? "bg-success-50/60 hover:bg-success-100/60"
+                    : isInProd
+                      ? "bg-warning-50/60 hover:bg-warning-100/60"
+                      : isInSbx
+                        ? "bg-primary-50/60 hover:bg-primary-100/60"
+                        : isOrphan
+                          ? "bg-default-50/60 italic hover:bg-default-100/60"
+                          : "hover:bg-default-50";
                 return (
                   <Fragment key={b.id}>
                     <tr
-                      className={`border-t border-default-200 hover:bg-default-50 cursor-pointer ${
-                        isOrphan ? "bg-default-50/60 italic" : ""
-                      }`}
+                      className={`relative border-t border-default-200 cursor-pointer ${rowBg}`}
                       onClick={() => onOpenDrawer(`build:${b.id}`)}
                     >
                       <td
                         className="px-2 py-1.5 align-middle"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        {(isInSbx || isInProd) && (
+                          <span className="absolute top-0.5 right-2 z-10 pointer-events-none inline-flex gap-0.5">
+                            {isInSbx && (
+                              <Chip
+                                size="sm"
+                                color="primary"
+                                variant="flat"
+                                className="h-4 text-[9px] px-1.5"
+                              >
+                                en Sbx
+                              </Chip>
+                            )}
+                            {isInProd && (
+                              <Chip
+                                size="sm"
+                                color="warning"
+                                variant="flat"
+                                className="h-4 text-[9px] px-1.5"
+                              >
+                                en Prod
+                              </Chip>
+                            )}
+                          </span>
+                        )}
                         <Button
                           size="sm"
                           isIconOnly
@@ -296,21 +328,7 @@ export function BeUnifiedRegistrySection({
                         )}
                       </td>
                       <td className="px-3 py-1.5 align-middle">
-                        <div className="flex items-center gap-1 flex-wrap">
-                          {isInSbx && (
-                            <Chip size="sm" color="success" variant="flat">
-                              en Sbx
-                            </Chip>
-                          )}
-                          {isInProd && (
-                            <Chip size="sm" color="warning" variant="flat">
-                              en Prod
-                            </Chip>
-                          )}
-                          {!isInSbx && !isInProd && (
-                            <BuildStatusChip status={b.status} />
-                          )}
-                        </div>
+                        <BuildStatusChip status={b.status} />
                       </td>
                       <td className="px-3 py-1.5 align-middle">
                         {b.result?.version ? (
