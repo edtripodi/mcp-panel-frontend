@@ -8,13 +8,16 @@ import {
   ModalFooter,
   ModalHeader,
 } from "@heroui/modal";
-import { AlertTriangle, Upload } from "lucide-react";
+import { Switch } from "@heroui/switch";
+import { AlertTriangle, Rocket, Server, Upload } from "lucide-react";
 import { useState } from "react";
 import { useWorkspace } from "../../../../../contexts/WorkspaceContext";
 import { CodeBlockWithCopy } from "./CodeBlockWithCopy";
 import { RegistryTokensSection } from "./RegistryTokensSection";
 
 const REGISTRY_HOST = "registry.indetec.com.ar";
+
+type PushEnv = "sbx" | "prd";
 
 export interface FeRegistryPushGuideProps {
   fpSlug: string;
@@ -27,6 +30,11 @@ export interface FeRegistryPushGuideProps {
  *  copy, `<fp_slug>` prellenado del item seleccionado, email prellenado
  *  del user autenticado. Sub-sección colapsable con mint/list/revoke de
  *  tokens.
+ *
+ *  Post-#2180 fase incremental: switch top-of-modal Sandbox↔Producción
+ *  para elegir qué juego de comandos ver. Todos los pasos (build, tag,
+ *  verify, run, push) recomputan con el env activo. Reduce ruido
+ *  vertical vs mostrar sbx+prd apilados.
  *
  *  Mostramos los comandos crudos (`docker build` / `docker tag` /
  *  `docker run` / `docker push`) paso a paso en vez del script wrapper
@@ -53,32 +61,29 @@ export function FeRegistryPushGuide({
   const userEmail = me.email ?? "<tu-email>";
   const webRepo = `${fpSlug}_web`;
 
-  const localTag = `${webRepo}:local`;
-  const registryTagSbx = `${REGISTRY_HOST}/${webRepo}:$(git rev-parse --short HEAD)-sbx`;
-  const registryTagPrd = `${REGISTRY_HOST}/${webRepo}:$(git rev-parse --short HEAD)-prd`;
+  const [env, setEnv] = useState<PushEnv>("sbx");
+  const isProd = env === "prd";
 
-  const buildSbxCmd =
+  const localTag = `${webRepo}:local`;
+  const registryTag = `${REGISTRY_HOST}/${webRepo}:$(git rev-parse --short HEAD)-${env}`;
+
+  const buildCmd =
     "docker build -f src/core/docker/Dockerfile \\\n" +
-    "  --build-arg DEFAULT_SBX=true \\\n" +
+    `  --build-arg DEFAULT_SBX=${isProd ? "false" : "true"} \\\n` +
     `  -t ${localTag} .`;
-  const buildPrdCmd =
-    "docker build -f src/core/docker/Dockerfile \\\n" +
-    "  --build-arg DEFAULT_SBX=false \\\n" +
-    `  -t ${localTag} .`;
-  const tagSbxCmd = `docker tag ${localTag} \\\n  ${registryTagSbx}`;
-  const tagPrdCmd = `docker tag ${localTag} \\\n  ${registryTagPrd}`;
-  const inspectCmd = `docker image inspect ${registryTagSbx} > /dev/null && echo OK`;
+  const tagCmd = `docker tag ${localTag} \\\n  ${registryTag}`;
+  const inspectCmd = `docker image inspect ${registryTag} > /dev/null && echo OK`;
   const configJsCheckCmd =
     "docker run --rm --entrypoint sh \\\n" +
-    `  ${registryTagSbx} \\\n` +
+    `  ${registryTag} \\\n` +
     "  -c 'ls -la /usr/share/nginx/html/config.js'";
-  const runLocalCmd = `docker run --rm -p 8080:80 ${registryTagSbx}`;
+  const runLocalCmd = `docker run --rm -p 8080:80 ${registryTag}`;
   const smokeCmd = "curl -fsS http://localhost:8080/ | head -n 5";
   const loginCmd =
     "export REGISTRY_TOKEN=<pegá-acá-el-token>\n" +
     `echo "$REGISTRY_TOKEN" | docker login ${REGISTRY_HOST} \\\n` +
     `  -u ${userEmail} --password-stdin`;
-  const pushCmd = `docker push ${registryTagSbx}`;
+  const pushCmd = `docker push ${registryTag}`;
 
   return (
     <Modal
@@ -88,15 +93,18 @@ export function FeRegistryPushGuide({
       scrollBehavior="inside"
     >
       <ModalContent>
-        <ModalHeader className="flex items-center gap-2">
-          <Upload size={18} className="text-primary" />
-          <div className="flex flex-col">
-            <span>Cómo pushear al registry</span>
-            <span className="text-xs text-default-500 font-normal">
-              FP <code className="font-mono">{fpSlug}</code> ·{" "}
-              <code className="font-mono">{REGISTRY_HOST}</code>
-            </span>
+        <ModalHeader className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Upload size={18} className="text-primary shrink-0" />
+            <div className="flex flex-col min-w-0">
+              <span>Cómo pushear al registry</span>
+              <span className="text-xs text-default-500 font-normal truncate">
+                FP <code className="font-mono">{fpSlug}</code> ·{" "}
+                <code className="font-mono">{REGISTRY_HOST}</code>
+              </span>
+            </div>
           </div>
+          <EnvSwitch env={env} onChange={setEnv} />
         </ModalHeader>
         <ModalBody className="gap-4">
           <RegistryTokensSection
@@ -116,18 +124,15 @@ export function FeRegistryPushGuide({
               — las lee de <code>window.__ENV__</code> en runtime.
             </p>
             <p className="text-xs text-default-500">
-              El <code>--build-arg DEFAULT_SBX=true|false</code> hornea el
-              entorno por defecto en la imagen: rige cuando el operador no
-              pasa <code>-e SBX</code> al correrla. Sandbox por defecto:
+              El <code>--build-arg DEFAULT_SBX={isProd ? "false" : "true"}</code>{" "}
+              hornea el entorno{" "}
+              <b>{isProd ? "producción" : "sandbox"}</b> como default de la
+              imagen: rige cuando el operador no pasa <code>-e SBX</code> al
+              correrla.
             </p>
             <CodeBlockWithCopy
-              cmd={buildSbxCmd}
-              ariaLabel="Copiar build sandbox"
-            />
-            <p className="text-xs text-default-500">Producción por defecto:</p>
-            <CodeBlockWithCopy
-              cmd={buildPrdCmd}
-              ariaLabel="Copiar build producción"
+              cmd={buildCmd}
+              ariaLabel={`Copiar build ${env}`}
             />
             <div className="rounded-md border border-danger-200 bg-danger-50 px-3 py-2 flex items-start gap-2 mt-2">
               <AlertTriangle
@@ -149,19 +154,13 @@ export function FeRegistryPushGuide({
           <Step n={2} title="Crearle el tag para el registry">
             <p className="text-xs text-default-500">
               El tag del registry incluye el <b>short SHA del HEAD</b>{" "}
-              (reproducible desde git) y un sufijo <code>-sbx</code> /{" "}
-              <code>-prd</code> que describe qué default se horneó — así dos
+              (reproducible desde git) y un sufijo{" "}
+              <code>-{env}</code> que describe qué default se horneó — así dos
               builds del mismo commit con distinto default no comparten tag.
             </p>
-            <p className="text-xs text-default-500">Sandbox:</p>
             <CodeBlockWithCopy
-              cmd={tagSbxCmd}
-              ariaLabel="Copiar tag sandbox"
-            />
-            <p className="text-xs text-default-500">Producción:</p>
-            <CodeBlockWithCopy
-              cmd={tagPrdCmd}
-              ariaLabel="Copiar tag producción"
+              cmd={tagCmd}
+              ariaLabel={`Copiar tag ${env}`}
             />
           </Step>
 
@@ -283,6 +282,49 @@ export function FeRegistryPushGuide({
         </ModalFooter>
       </ModalContent>
     </Modal>
+  );
+}
+
+/** Switch top-of-modal para alternar entre juego de comandos Sandbox y
+ *  Producción. El label del lado activo se pinta con el color del env
+ *  (success=sbx, warning=prd) para dar señal visual sin necesidad de leer
+ *  el estado del switch. */
+function EnvSwitch({
+  env,
+  onChange,
+}: {
+  env: PushEnv;
+  onChange: (next: PushEnv) => void;
+}) {
+  const isProd = env === "prd";
+  return (
+    <div className="flex items-center gap-2 shrink-0">
+      <span
+        className={[
+          "inline-flex items-center gap-1 text-xs font-semibold",
+          !isProd ? "text-success-700" : "text-default-400",
+        ].join(" ")}
+      >
+        <Server size={12} />
+        Sandbox
+      </span>
+      <Switch
+        size="sm"
+        color="warning"
+        isSelected={isProd}
+        onValueChange={(v) => onChange(v ? "prd" : "sbx")}
+        aria-label="Alternar comandos entre Sandbox y Producción"
+      />
+      <span
+        className={[
+          "inline-flex items-center gap-1 text-xs font-semibold",
+          isProd ? "text-warning-700" : "text-default-400",
+        ].join(" ")}
+      >
+        <Rocket size={12} />
+        Producción
+      </span>
+    </div>
   );
 }
 
