@@ -1,11 +1,15 @@
+import { useState } from "react";
 import type {
   ProdStatusItem,
   RegistryImage,
   RegistryReposItem,
 } from "../../../../api/types";
-import { FeDriftChip } from "../../components/FeDriftChip";
+import { FeDriftDividerIcon } from "../../components/FeDriftDividerIcon";
+import { ProdFeSnapshotSubheader } from "../../components/ProdFeSnapshotSubheader";
+import { SbxFeSnapshotSubheader } from "../../components/SbxFeSnapshotSubheader";
 import { ProdFeDetailPanel } from "../prod/ProdFeDetailPanel";
 import { SbxFeDetailPanel } from "../sbx/SbxFeDetailPanel";
+import { FeRegistryPushGuide } from "../sbx/push-guide/FeRegistryPushGuide";
 
 interface Props {
   fpSlug: string;
@@ -39,13 +43,16 @@ interface Props {
   onOpenDrawer: (drawerKey: string) => void;
 }
 
-/** Detail panel unificado del FE (opción FE-A). Header top-level con
- *  slug + chip drift. Debajo, 2 columnas `xl:grid-cols-2` que embeben
- *  los paneles existentes Sbx (izq) y Prod (der) intactos.
+/** Detail panel unificado del FE (opción FE-A). Layout 2-col con banners
+ *  Sandbox/Producción arriba (paridad de altura garantizada por estructura
+ *  espejada en `SbxFeSnapshotSubheader` y `ProdFeSnapshotSubheader`) y un
+ *  `FeDriftDividerIcon` flotando sobre el divisor vertical para señalizar
+ *  el estado sbx↔prod at-a-glance. El slug del FP vive dentro de cada
+ *  banner (sección "row 2") — no hay una línea outer separada.
  *
- *  Los slugs se duplican en las sub-headers (Sbx panel + Prod panel
- *  cada uno muestra el slug) — aceptado para MVP porque cada sub-header
- *  carga acciones/estado propios (Cómo pushear, StatusChip). */
+ *  El modal `FeRegistryPushGuide` y su estado `pushGuideOpen` viven acá
+ *  (hoisted desde `SbxFeDetailPanel`) porque el botón "Cómo pushear"
+ *  ahora está en el banner Sbx, que es hijo directo de este panel. */
 export function FeUnifiedDetailPanel({
   fpSlug,
   registryItem,
@@ -60,22 +67,34 @@ export function FeUnifiedDetailPanel({
   onOpenDrawer,
 }: Props) {
   const prodCurrentTag = prodItem?.remote?.current_tag ?? null;
+  const displayName =
+    registryItem.name !== fpSlug ? registryItem.name : null;
+  const [pushGuideOpen, setPushGuideOpen] = useState(false);
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <header className="flex items-center justify-between gap-3 p-3 border-b border-divider flex-shrink-0">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-foreground truncate">
-            {fpSlug}
-          </h2>
-          {registryItem.name !== fpSlug && (
-            <p className="text-xs text-default-500 truncate mt-0.5">
-              {registryItem.name}
-            </p>
-          )}
+      <div className="relative border-b border-divider flex-shrink-0">
+        <div className="grid grid-cols-1 xl:grid-cols-2">
+          <SbxFeSnapshotSubheader
+            fpSlug={fpSlug}
+            displayName={displayName}
+            currentTag={sbxCurrentTag}
+            onOpenPushGuide={() => setPushGuideOpen(true)}
+          />
+          <div className="border-t xl:border-t-0 xl:border-l border-divider">
+            <ProdFeSnapshotSubheader
+              fpSlug={fpSlug}
+              displayName={displayName}
+              remote={prodItem?.remote ?? null}
+            />
+          </div>
         </div>
-        <FeDriftChip sbxTag={sbxCurrentTag} prodTag={prodCurrentTag} />
-      </header>
+        <FeDriftDividerIcon
+          sbxTag={sbxCurrentTag}
+          prodTag={prodCurrentTag}
+          className="hidden xl:inline-flex absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+        />
+      </div>
 
       <div className="flex-1 grid grid-cols-1 xl:grid-cols-2 gap-0 min-h-0 overflow-hidden">
         <div className="min-h-0 overflow-hidden border-b xl:border-b-0 xl:border-r border-divider">
@@ -107,6 +126,12 @@ export function FeUnifiedDetailPanel({
           )}
         </div>
       </div>
+
+      <FeRegistryPushGuide
+        fpSlug={fpSlug}
+        isOpen={pushGuideOpen}
+        onClose={() => setPushGuideOpen(false)}
+      />
     </div>
   );
 }

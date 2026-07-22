@@ -17,18 +17,20 @@ interface Props {
   sbx: SbxSnapshot;
 }
 
-/** Sub-header del snapshot de Sandbox — "qué corre AHORA" en el sbx.
- *  Diseñado para vivir dentro de la col Sandbox del layout 3+1 del
- *  `BeUnifiedDetailPanel`. Vertical-friendly: cabe en 1 línea si hay
- *  contexto corto, wrappea si no. */
+/** Banner Sandbox del BE Tab. Estructura fija de 2 rows (label + git info)
+ *  con `h-8` explícito en la primera para garantizar paridad de altura
+ *  con `ProdSnapshotSubheader` y — cross-tab — con los banners FE
+ *  (`SbxFeSnapshotSubheader` / `ProdFeSnapshotSubheader`). */
 export function SbxSnapshotSubheader({ sbx }: Props) {
   return (
-    <div className="rounded-md border border-success-200 bg-success-50/30 p-2.5">
-      <div className="flex items-center gap-2 text-xs flex-wrap">
-        <span className="inline-flex items-center gap-1 font-semibold text-success-700 min-w-[70px]">
-          <Server size={12} className="text-success" />
+    <div className="p-3 bg-primary-50/30 flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2 h-8">
+        <span className="inline-flex items-center gap-1 font-semibold text-primary-700 text-xs">
+          <Server size={12} className="text-primary" />
           Sandbox
         </span>
+      </div>
+      <div className="min-w-0 flex items-center gap-2 text-xs flex-wrap">
         {sbx.fullSha ? (
           <>
             <GitBranch size={11} className="text-default-400 shrink-0" />

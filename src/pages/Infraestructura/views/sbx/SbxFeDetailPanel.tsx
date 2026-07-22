@@ -1,13 +1,11 @@
 import { Button } from "@heroui/button";
-import { Chip } from "@heroui/chip";
-import { Info, Rocket, RotateCcw, Server, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Info, Rocket, RotateCcw, Server } from "lucide-react";
+import { useMemo } from "react";
 import type { RegistryImage, RegistryReposItem } from "../../../../api/types";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
-import { FeRegistryPushGuide } from "./push-guide/FeRegistryPushGuide";
 
 interface Props {
   item: RegistryReposItem;
@@ -32,12 +30,11 @@ interface Props {
  *  Gate: `read_full` sobre el FP para el mount manual (misma cap que ver
  *  el listado). Promote a prod se gatea por separado en Prod/FE.
  *
- *  Fase F1 de #2148: header expone botón "Cómo pushear al registry" que
- *  abre `FeRegistryPushGuide` (modal 3xl con pasos numerados + gestión de
- *  tokens inline).
- *  Fase F2 de #2148: chip verde "corre en prod" por imagen que matchea
- *  `prodTagByRepo` + banda-warning en el header cuando el tag sandbox
- *  difiere del tag prod. */
+ *  Sin header propio: el banner Sandbox + slug + botón "Cómo pushear"
+ *  vive arriba en `FeUnifiedDetailPanel` (unificado con el banner Prod
+ *  para paridad de altura y drift icon en el divisor). El aviso de
+ *  divergencia sbx↔prod se muestra como banda inline al tope del body.
+ *  Chip verde "corre en prod" por imagen que matchea `prodTagByRepo`. */
 export function SbxFeDetailPanel({
   item,
   currentTag,
@@ -55,7 +52,6 @@ export function SbxFeDetailPanel({
     type: "frontend_project",
     id: item.fp_slug,
   });
-  const [guideOpen, setGuideOpen] = useState(false);
 
   const primaryProdTag = useMemo(() => {
     const webRepo = `${item.fp_slug}_web`;
@@ -64,6 +60,11 @@ export function SbxFeDetailPanel({
     return values.length > 0 ? values[0] : null;
   }, [prodTagByRepo, item.fp_slug]);
 
+  const orderedRepos = useMemo(
+    () => [...item.repos].reverse(),
+    [item.repos],
+  );
+
   const showDivergenceBanner =
     primaryProdTag != null &&
     currentTag != null &&
@@ -71,46 +72,7 @@ export function SbxFeDetailPanel({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <header className="flex flex-col gap-3 p-4 border-b border-divider flex-shrink-0">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-foreground truncate">
-              {item.fp_slug}
-            </h2>
-            {item.name !== item.fp_slug && (
-              <p className="text-xs text-default-500 truncate mt-0.5">
-                {item.name}
-              </p>
-            )}
-          </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {currentTag && (
-              <Chip
-                size="sm"
-                color="primary"
-                variant="flat"
-                className="font-mono"
-              >
-                {currentTag}
-              </Chip>
-            )}
-            <AppTooltip
-              variant="action"
-              title="Guía inline: docker login + tag + push"
-            >
-              <Button
-                size="sm"
-                variant="flat"
-                color="primary"
-                startContent={<Upload size={14} />}
-                onPress={() => setGuideOpen(true)}
-              >
-                Cómo pushear
-              </Button>
-            </AppTooltip>
-          </div>
-        </div>
-
+      <div className="flex-1 overflow-auto p-4 space-y-6">
         {showDivergenceBanner && (
           <div className="rounded-md border border-warning-200 bg-warning-50 p-2.5 text-xs text-warning-800 flex items-start gap-2">
             <Info size={14} className="text-warning-600 shrink-0 mt-0.5" />
@@ -122,15 +84,12 @@ export function SbxFeDetailPanel({
             </p>
           </div>
         )}
-      </header>
-
-      <div className="flex-1 overflow-auto p-4 space-y-6">
-        {item.repos.length === 0 ? (
+        {orderedRepos.length === 0 ? (
           <p className="text-xs text-default-500">
             Sin repos en el registry para este FP.
           </p>
         ) : (
-          item.repos.map((repo) => (
+          orderedRepos.map((repo) => (
             <section key={repo.repo} className="space-y-2">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
@@ -146,7 +105,7 @@ export function SbxFeDetailPanel({
                   Sin imágenes en este repo.
                 </p>
               ) : (
-                <div className="border border-default-200 rounded-md overflow-hidden">
+                <div className="border border-default-200 rounded-md">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="text-default-700 uppercase tracking-wide">
@@ -182,12 +141,6 @@ export function SbxFeDetailPanel({
           ))
         )}
       </div>
-
-      <FeRegistryPushGuide
-        fpSlug={item.fp_slug}
-        isOpen={guideOpen}
-        onClose={() => setGuideOpen(false)}
-      />
     </div>
   );
 }
@@ -231,18 +184,7 @@ function ImageRow({
     >
       <td className="px-3 py-2 align-middle">
         {(isMounted || isRunningInProd) && (
-          <span className="absolute top-0.5 left-1 z-10 inline-flex gap-0.5">
-            {isMounted && (
-              <AppTooltip
-                variant="action"
-                title="Montada en Sandbox"
-                placement="right"
-              >
-                <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
-                  <Server size={10} />
-                </span>
-              </AppTooltip>
-            )}
+          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
             {isRunningInProd && (
               <AppTooltip
                 variant="action"
@@ -251,6 +193,17 @@ function ImageRow({
               >
                 <span className="inline-flex items-center justify-center rounded-full bg-warning-100 text-warning-700 w-4 h-4 cursor-help">
                   <Rocket size={10} />
+                </span>
+              </AppTooltip>
+            )}
+            {isMounted && (
+              <AppTooltip
+                variant="action"
+                title="Montada en Sandbox"
+                placement="right"
+              >
+                <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
+                  <Server size={10} />
                 </span>
               </AppTooltip>
             )}

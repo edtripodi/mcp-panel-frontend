@@ -73,6 +73,12 @@ export function BeUnifiedProdColumn({
     <aside className="flex flex-col gap-3 min-h-0">
       <ProdSnapshotSubheader prod={prodSnapshot} sbxForDrift={sbxSnapshot} />
 
+      <BeRemoteSnapshotSection
+        prod={prodSnapshot}
+        lastDeploy={lastDeploy}
+        onOpenDrawer={onOpenDrawer}
+      />
+
       {isActive && lastDeploy && (
         <ActiveDeployBanner deploy={lastDeploy} onOpenDrawer={onOpenDrawer} />
       )}
@@ -92,7 +98,7 @@ export function BeUnifiedProdColumn({
             Sin deploys registrados.
           </p>
         ) : (
-          <div className="border border-default-200 rounded-md overflow-hidden">
+          <div className="border border-default-200 rounded-md">
             <ul className="divide-y divide-default-200">
               {visible.map((d) => (
                 <DeployRow
@@ -117,6 +123,227 @@ export function BeUnifiedProdColumn({
         )}
       </section>
     </aside>
+  );
+}
+
+// ---- Remote snapshot mini-tabs ---------------------------------
+
+type BeSnapshotTab = "branch" | "commit" | "last-mount";
+
+function BeRemoteSnapshotSection({
+  prod,
+  lastDeploy,
+  onOpenDrawer,
+}: {
+  prod: ProdSnapshot;
+  lastDeploy: BeDeployRequest | null;
+  onOpenDrawer: (key: string) => void;
+}) {
+  const [tab, setTab] = useState<BeSnapshotTab>("branch");
+  const activeTab: BeSnapshotTab =
+    tab === "last-mount" && !lastDeploy ? "branch" : tab;
+
+  return (
+    <section>
+      <nav
+        role="tablist"
+        aria-label="Snapshot de producción BE"
+        className="flex gap-1 mb-2 flex-wrap"
+      >
+        <SnapshotMiniTab
+          active={activeTab === "branch"}
+          onClick={() => setTab("branch")}
+        >
+          Rama corriendo ahora
+        </SnapshotMiniTab>
+        <SnapshotMiniTab
+          active={activeTab === "commit"}
+          onClick={() => setTab("commit")}
+        >
+          Commit corriendo ahora
+        </SnapshotMiniTab>
+        {lastDeploy && (
+          <SnapshotMiniTab
+            active={activeTab === "last-mount"}
+            onClick={() => setTab("last-mount")}
+          >
+            Último mount
+          </SnapshotMiniTab>
+        )}
+      </nav>
+      {activeTab === "branch" && <BranchPanel prod={prod} />}
+      {activeTab === "commit" && <CommitPanel prod={prod} />}
+      {activeTab === "last-mount" && lastDeploy && (
+        <LastMountPanel deploy={lastDeploy} onOpenDrawer={onOpenDrawer} />
+      )}
+    </section>
+  );
+}
+
+function SnapshotMiniTab({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={[
+        "px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wide transition-colors",
+        active
+          ? "bg-primary-100 text-primary-700"
+          : "text-default-500 hover:text-foreground hover:bg-default-100",
+      ].join(" ")}
+    >
+      {children}
+    </button>
+  );
+}
+
+function BranchPanel({ prod }: { prod: ProdSnapshot }) {
+  if (!prod.fullSha) {
+    return <EmptyPanel>Sin deploy de producción registrado.</EmptyPanel>;
+  }
+  return (
+    <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 gap-y-2 text-xs">
+      <Field label="Rama">
+        <code className="text-default-700 font-mono">{prod.ref ?? "—"}</code>
+      </Field>
+      <Field label="Version">
+        {prod.version ? (
+          <Chip size="sm" color="primary" variant="flat" className="font-mono">
+            {prod.version}
+          </Chip>
+        ) : (
+          <span className="text-default-500">—</span>
+        )}
+      </Field>
+      <Field label="Deployeado por">
+        <span className="text-default-700">{prod.deployedByName ?? "—"}</span>
+      </Field>
+      <Field label="Deployeado">
+        <TimestampWithTooltip iso={prod.deployedAt} />
+      </Field>
+    </div>
+  );
+}
+
+function CommitPanel({ prod }: { prod: ProdSnapshot }) {
+  if (!prod.fullSha) {
+    return <EmptyPanel>Sin deploy de producción registrado.</EmptyPanel>;
+  }
+  return (
+    <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 gap-y-2 text-xs">
+      <Field label="SHA">
+        <code className="text-default-700 font-mono break-all">
+          {prod.fullSha}
+        </code>
+      </Field>
+      <Field label="Short">
+        {prod.shortSha ? (
+          <code className="text-default-700 font-mono">{prod.shortSha}</code>
+        ) : (
+          <span className="text-default-500">—</span>
+        )}
+      </Field>
+      <Field label="Rama">
+        <code className="text-default-700 font-mono">{prod.ref ?? "—"}</code>
+      </Field>
+      <Field label="Version">
+        {prod.version ? (
+          <code className="text-default-700 font-mono">{prod.version}</code>
+        ) : (
+          <span className="text-default-500">—</span>
+        )}
+      </Field>
+    </div>
+  );
+}
+
+function LastMountPanel({
+  deploy,
+  onOpenDrawer,
+}: {
+  deploy: BeDeployRequest;
+  onOpenDrawer: (key: string) => void;
+}) {
+  return (
+    <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 gap-y-2 text-xs">
+      <Field label="Status">
+        <Chip
+          size="sm"
+          color={DEPLOY_STATUS_COLOR[deploy.status]}
+          variant="flat"
+        >
+          {deploy.status}
+        </Chip>
+      </Field>
+      <Field label="Version">
+        <code className="text-default-700 font-mono">{deploy.version}</code>
+      </Field>
+      <Field label="Requested by">
+        <span className="text-default-700">{deploy.requested_by.name}</span>
+      </Field>
+      <Field label="Cuándo">
+        <TimestampWithTooltip iso={deploy.created_at} />
+      </Field>
+      {deploy.detail && (
+        <Field label="Detalle">
+          <span className="text-danger-700 break-all">{deploy.detail}</span>
+        </Field>
+      )}
+      <div className="pt-1">
+        <Button
+          size="sm"
+          variant="light"
+          color="primary"
+          onPress={() => onOpenDrawer(`deploy:${deploy.id}`)}
+        >
+          Ver steps del compose
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function EmptyPanel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="border border-dashed border-divider rounded-md p-3 text-[11px] text-default-500 text-center">
+      {children}
+    </div>
+  );
+}
+
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[10px] uppercase tracking-wide text-default-500">
+        {label}
+      </span>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function TimestampWithTooltip({ iso }: { iso: string | null }) {
+  if (!iso) return <span className="text-default-400">—</span>;
+  return (
+    <AppTooltip variant="action" title={formatDateTime(iso)} placement="top">
+      <span className="text-default-700 cursor-help">{formatRelative(iso)}</span>
+    </AppTooltip>
   );
 }
 
@@ -197,7 +424,7 @@ function DeployRow({
         ].join(" ")}
       >
         {isCurrent && (
-          <span className="absolute top-0.5 left-1 z-10">
+          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
             <AppTooltip
               variant="action"
               title="Deploy actualmente corriendo en Producción"

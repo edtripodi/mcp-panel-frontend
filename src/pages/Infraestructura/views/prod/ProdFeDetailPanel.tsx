@@ -17,10 +17,7 @@ import {
   type TableColumnSpec,
   type TableColumnVisibility,
 } from "../../../../lib/tableColumns";
-import {
-  ConfirmationChip,
-  StatusChip,
-} from "../../../Deployments/components/ProdFpTable";
+import { ConfirmationChip } from "../../../Deployments/components/ProdFpTable";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
 
@@ -44,7 +41,11 @@ interface Props {
 /** Col 2 (2/3) del layout Prod/FE. Reemplaza a `ProdDetailsModal` (que era
  *  read-only) — acá las acciones de promover/rollback se disparan inline
  *  desde las filas. 3 secciones: estado remoto, imágenes del registry,
- *  historial de promociones. Header sticky con quick actions.
+ *  historial de promociones.
+ *
+ *  Sin header propio: el banner Producción + slug + `StatusChip` vive
+ *  arriba en `FeUnifiedDetailPanel` (unificado con el banner Sandbox
+ *  para paridad de altura y drift icon en el divisor).
  *
  *  Peculiaridad #11: `<thead>` sticky en ambas tablas (patrón canónico
  *  `sticky top-0 z-10 bg-default-100`). */
@@ -76,50 +77,99 @@ export function ProdFeDetailPanel({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <header className="flex items-start justify-between gap-3 p-4 border-b border-divider flex-shrink-0">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-foreground truncate">
-            {item.fp_slug}
-          </h2>
-          {item.remote?.domain && (
-            <p className="text-xs text-default-500 truncate mt-0.5">
-              {item.remote.domain} · puerto {item.remote.host_port}
-            </p>
-          )}
-        </div>
-        {item.remote && <StatusChip remote={item.remote} />}
-      </header>
-
       <div className="flex-1 overflow-auto p-4 space-y-6">
-        <RemoteStateSection remote={item.remote} />
+        <RemoteSnapshotSection remote={item.remote} />
 
-        {item.remote?.last_mount && (
-          <LastMountSection mount={item.remote.last_mount} />
-        )}
-
-        <AvailableImagesSection
+        <ProdTablesTabsSection
           images={images}
-          currentTag={currentTag}
-          canPromote={canAct}
-          onPromote={handlePromoteTo}
-          onOpenDrawer={(tag) => onOpenDrawer(`img:${tag}`)}
-        />
-
-        <HistorySection
           history={item.promotions.history}
           currentTag={currentTag}
-          canRollback={canAct}
-          onRollback={handlePromoteTo}
-          onOpenDrawer={(promotionId) => onOpenDrawer(`promo:${promotionId}`)}
+          canAct={canAct}
+          onPromote={handlePromoteTo}
+          onOpenImageDrawer={(tag) => onOpenDrawer(`img:${tag}`)}
+          onOpenPromoDrawer={(id) => onOpenDrawer(`promo:${id}`)}
         />
       </div>
     </div>
   );
 }
 
+type ProdTablesTab = "images" | "history";
+
+function ProdTablesTabsSection({
+  images,
+  history,
+  currentTag,
+  canAct,
+  onPromote,
+  onOpenImageDrawer,
+  onOpenPromoDrawer,
+}: {
+  images: RegistryImage[];
+  history: Promotion[];
+  currentTag: string | null;
+  canAct: boolean;
+  onPromote: (tag: string) => void;
+  onOpenImageDrawer: (tag: string) => void;
+  onOpenPromoDrawer: (id: number) => void;
+}) {
+  const [tab, setTab] = useState<ProdTablesTab>("images");
+
+  return (
+    <section>
+      <nav
+        role="tablist"
+        aria-label="Tablas de producción"
+        className="flex gap-1 mb-2"
+      >
+        <SnapshotMiniTab
+          active={tab === "images"}
+          onClick={() => setTab("images")}
+        >
+          Imágenes disponibles ({images.length})
+        </SnapshotMiniTab>
+        <SnapshotMiniTab
+          active={tab === "history"}
+          onClick={() => setTab("history")}
+        >
+          Historial de promociones ({history.length})
+        </SnapshotMiniTab>
+      </nav>
+      {tab === "images" ? (
+        <AvailableImagesSection
+          images={images}
+          currentTag={currentTag}
+          canPromote={canAct}
+          onPromote={onPromote}
+          onOpenDrawer={onOpenImageDrawer}
+          hideTitle
+        />
+      ) : (
+        <HistorySection
+          history={history}
+          currentTag={currentTag}
+          canRollback={canAct}
+          onRollback={onPromote}
+          onOpenDrawer={onOpenPromoDrawer}
+          hideTitle
+        />
+      )}
+    </section>
+  );
+}
+
 // ---- Sub-secciones -------------------------------------------------
 
-function RemoteStateSection({ remote }: { remote: ProdStatusItem["remote"] }) {
+type RemoteSnapshotTab = "current" | "last-mount";
+
+function RemoteSnapshotSection({
+  remote,
+}: {
+  remote: ProdStatusItem["remote"];
+}) {
+  const lastMount = remote?.last_mount ?? null;
+  const [tab, setTab] = useState<RemoteSnapshotTab>("current");
+
   if (!remote) {
     return (
       <section>
@@ -130,35 +180,99 @@ function RemoteStateSection({ remote }: { remote: ProdStatusItem["remote"] }) {
       </section>
     );
   }
+
+  const activeTab: RemoteSnapshotTab =
+    tab === "last-mount" && !lastMount ? "current" : tab;
+
   return (
     <section>
-      <SectionHeading>Tag corriendo ahora</SectionHeading>
-      <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2 text-xs">
-        <Field label="Tag">
-          <Chip size="sm" color="primary" variant="flat" className="font-mono">
-            {remote.current_tag}
-          </Chip>
-        </Field>
-        <Field label="Container">
-          <code className="text-default-700">{remote.container_name}</code>
-        </Field>
-        <Field label="Image ref" className="md:col-span-2">
-          <code className="text-default-700 break-all">
-            {remote.current_image}
-          </code>
-        </Field>
-        <Field label="Started at">
-          <TimestampWithTooltip iso={remote.started_at} />
-        </Field>
-        <Field label="Health">
-          <span className="text-default-700">{remote.health ?? "—"}</span>
-        </Field>
-      </div>
+      <nav
+        role="tablist"
+        aria-label="Snapshot de producción"
+        className="flex gap-1 mb-2"
+      >
+        <SnapshotMiniTab
+          active={activeTab === "current"}
+          onClick={() => setTab("current")}
+        >
+          Tag corriendo ahora
+        </SnapshotMiniTab>
+        {lastMount && (
+          <SnapshotMiniTab
+            active={activeTab === "last-mount"}
+            onClick={() => setTab("last-mount")}
+          >
+            Último mount
+          </SnapshotMiniTab>
+        )}
+      </nav>
+      {activeTab === "current" ? (
+        <CurrentTagPanel remote={remote} />
+      ) : (
+        lastMount && <LastMountPanel mount={lastMount} />
+      )}
     </section>
   );
 }
 
-function LastMountSection({ mount }: { mount: RemoteMount }) {
+function SnapshotMiniTab({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={[
+        "px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wide transition-colors",
+        active
+          ? "bg-primary-100 text-primary-700"
+          : "text-default-500 hover:text-foreground hover:bg-default-100",
+      ].join(" ")}
+    >
+      {children}
+    </button>
+  );
+}
+
+function CurrentTagPanel({
+  remote,
+}: {
+  remote: NonNullable<ProdStatusItem["remote"]>;
+}) {
+  return (
+    <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+      <Field label="Tag">
+        <Chip size="sm" color="primary" variant="flat" className="font-mono">
+          {remote.current_tag}
+        </Chip>
+      </Field>
+      <Field label="Container">
+        <code className="text-default-700">{remote.container_name}</code>
+      </Field>
+      <Field label="Image ref" className="md:col-span-2">
+        <code className="text-default-700 break-all">
+          {remote.current_image}
+        </code>
+      </Field>
+      <Field label="Started at">
+        <TimestampWithTooltip iso={remote.started_at} />
+      </Field>
+      <Field label="Health">
+        <span className="text-default-700">{remote.health ?? "—"}</span>
+      </Field>
+    </div>
+  );
+}
+
+function LastMountPanel({ mount }: { mount: RemoteMount }) {
   const statusColor: "success" | "danger" | "primary" | "default" =
     mount.status === "success"
       ? "success"
@@ -168,30 +282,27 @@ function LastMountSection({ mount }: { mount: RemoteMount }) {
           ? "primary"
           : "default";
   return (
-    <section>
-      <SectionHeading>Último mount</SectionHeading>
-      <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2 text-xs">
-        <Field label="Status">
-          <Chip size="sm" color={statusColor} variant="flat">
-            {mount.status}
-          </Chip>
+    <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+      <Field label="Status">
+        <Chip size="sm" color={statusColor} variant="flat">
+          {mount.status}
+        </Chip>
+      </Field>
+      <Field label="Requested by">
+        <code className="text-default-700">{mount.requested_by}</code>
+      </Field>
+      <Field label="Finished at">
+        <TimestampWithTooltip iso={mount.finished_at} />
+      </Field>
+      <Field label="Source IP">
+        <code className="text-default-700">{mount.source_ip}</code>
+      </Field>
+      {mount.error_message && (
+        <Field label="Error" className="md:col-span-2">
+          <span className="text-danger-700">{mount.error_message}</span>
         </Field>
-        <Field label="Requested by">
-          <code className="text-default-700">{mount.requested_by}</code>
-        </Field>
-        <Field label="Finished at">
-          <TimestampWithTooltip iso={mount.finished_at} />
-        </Field>
-        <Field label="Source IP">
-          <code className="text-default-700">{mount.source_ip}</code>
-        </Field>
-        {mount.error_message && (
-          <Field label="Error" className="md:col-span-2">
-            <span className="text-danger-700">{mount.error_message}</span>
-          </Field>
-        )}
-      </div>
-    </section>
+      )}
+    </div>
   );
 }
 
@@ -220,12 +331,16 @@ function AvailableImagesSection({
   canPromote,
   onPromote,
   onOpenDrawer,
+  hideTitle = false,
 }: {
   images: RegistryImage[];
   currentTag: string | null;
   canPromote: boolean;
   onPromote: (tag: string) => void;
   onOpenDrawer: (tag: string) => void;
+  /** Cuando la sección vive dentro de un tab-panel el título ya lo da
+   *  la mini-tab activa; el `<h3>` interno se omite. */
+  hideTitle?: boolean;
 }) {
   const [cols, setCols] = useColumnVisibility(
     AVAILABLE_IMAGES_TABLE_ID,
@@ -234,10 +349,16 @@ function AvailableImagesSection({
 
   return (
     <section>
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <h3 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
-          Imágenes disponibles ({images.length})
-        </h3>
+      <div
+        className={`flex items-center gap-2 mb-2 ${
+          hideTitle ? "justify-end" : "justify-between"
+        }`}
+      >
+        {!hideTitle && (
+          <h3 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
+            Imágenes disponibles ({images.length})
+          </h3>
+        )}
         <TableColumnsMenu
           columns={AVAILABLE_IMAGES_COLUMNS}
           value={cols}
@@ -249,7 +370,7 @@ function AvailableImagesSection({
           Sin imágenes en el registry.
         </p>
       ) : (
-        <div className="border border-default-200 rounded-md overflow-x-auto">
+        <div className="border border-default-200 rounded-md">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-default-700 uppercase tracking-wide">
@@ -277,7 +398,7 @@ function AvailableImagesSection({
                     {cols.tag && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
                         {isCurrent && (
-                          <span className="absolute top-0.5 left-1 z-10">
+                          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
                             <AppTooltip
                               variant="action"
                               title="Corre en Producción (tag actual)"
@@ -395,12 +516,15 @@ function HistorySection({
   canRollback,
   onRollback,
   onOpenDrawer,
+  hideTitle = false,
 }: {
   history: Promotion[];
   currentTag: string | null;
   canRollback: boolean;
   onRollback: (targetTag: string) => void;
   onOpenDrawer: (promotionId: number) => void;
+  /** Ídem `AvailableImagesSection.hideTitle`. */
+  hideTitle?: boolean;
 }) {
   const [cols, setCols] = useColumnVisibility(
     HISTORY_TABLE_ID,
@@ -409,10 +533,16 @@ function HistorySection({
 
   return (
     <section>
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <h3 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
-          Historial de promociones ({history.length})
-        </h3>
+      <div
+        className={`flex items-center gap-2 mb-2 ${
+          hideTitle ? "justify-end" : "justify-between"
+        }`}
+      >
+        {!hideTitle && (
+          <h3 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
+            Historial de promociones ({history.length})
+          </h3>
+        )}
         <TableColumnsMenu
           columns={HISTORY_COLUMNS}
           value={cols}
@@ -424,7 +554,7 @@ function HistorySection({
           Sin promociones registradas.
         </p>
       ) : (
-        <div className="border border-default-200 rounded-md overflow-x-auto">
+        <div className="border border-default-200 rounded-md">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-default-700 uppercase tracking-wide">
@@ -461,7 +591,7 @@ function HistorySection({
                     {cols.tag && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
                         {isCurrent && (
-                          <span className="absolute top-0.5 left-1 z-10">
+                          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
                             <AppTooltip
                               variant="action"
                               title="Corre en Producción (tag actual)"

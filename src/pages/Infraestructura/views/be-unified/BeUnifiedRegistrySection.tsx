@@ -169,7 +169,7 @@ export function BeUnifiedRegistrySection({
             : "Todos los builds visibles son huérfanos. Activá el checkbox para verlos."}
         </p>
       ) : (
-        <div className="border border-default-200 rounded-md overflow-hidden">
+        <div className="border border-default-200 rounded-md">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-default-700 uppercase tracking-wide">
@@ -224,18 +224,7 @@ export function BeUnifiedRegistrySection({
                         onClick={(e) => e.stopPropagation()}
                       >
                         {(isInSbx || isInProd) && (
-                          <span className="absolute top-0.5 left-1 z-10 inline-flex gap-0.5">
-                            {isInSbx && (
-                              <AppTooltip
-                                variant="action"
-                                title="Este build corre en el Sandbox aplicado"
-                                placement="right"
-                              >
-                                <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
-                                  <Server size={10} />
-                                </span>
-                              </AppTooltip>
-                            )}
+                          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
                             {isInProd && (
                               <AppTooltip
                                 variant="action"
@@ -244,6 +233,17 @@ export function BeUnifiedRegistrySection({
                               >
                                 <span className="inline-flex items-center justify-center rounded-full bg-warning-100 text-warning-700 w-4 h-4 cursor-help">
                                   <Rocket size={10} />
+                                </span>
+                              </AppTooltip>
+                            )}
+                            {isInSbx && (
+                              <AppTooltip
+                                variant="action"
+                                title="Este build corre en el Sandbox aplicado"
+                                placement="right"
+                              >
+                                <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
+                                  <Server size={10} />
                                 </span>
                               </AppTooltip>
                             )}

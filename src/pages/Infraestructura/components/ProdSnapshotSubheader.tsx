@@ -22,9 +22,10 @@ interface Props {
   sbxForDrift: SbxSnapshot;
 }
 
-/** Sub-header del snapshot de Producción — "qué corre AHORA" en prod +
- *  chip drift Sbx↔Prod. Vive dentro de la col Producción (col-span-1)
- *  del layout 3+1 del `BeUnifiedDetailPanel`. */
+/** Banner Producción del BE Tab. Estructura fija de 2 rows (label+drift +
+ *  git info) con `h-8` explícito en la primera para garantizar paridad
+ *  de altura con `SbxSnapshotSubheader` y — cross-tab — con los banners
+ *  FE (`SbxFeSnapshotSubheader` / `ProdFeSnapshotSubheader`). */
 export function ProdSnapshotSubheader({ prod, sbxForDrift }: Props) {
   const driftState = computeBeDriftState({
     sbxSha: sbxForDrift.fullSha,
@@ -34,48 +35,52 @@ export function ProdSnapshotSubheader({ prod, sbxForDrift }: Props) {
   });
 
   return (
-    <div className="rounded-md border border-warning-200 bg-warning-50/30 p-2.5 space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
+    <div className="p-3 bg-warning-50/30 flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2 h-8">
         <span className="inline-flex items-center gap-1 font-semibold text-warning-700 text-xs">
           <Rocket size={12} className="text-warning" />
           Producción
         </span>
-        <BeDriftChip
-          state={driftState}
-          sbxRef={sbxForDrift.ref}
-          prodRef={prod.ref}
-          sbxShort={sbxForDrift.shortSha}
-          prodShort={prod.shortSha}
-        />
-      </div>
-      {prod.fullSha ? (
-        <div className="flex items-center gap-2 text-xs flex-wrap">
-          <GitBranch size={11} className="text-default-400 shrink-0" />
-          <code className="text-default-700 font-mono">
-            {prod.ref ?? "—"}
-          </code>
-          {prod.shortSha && (
-            <AppTooltip
-              variant="action"
-              title={prod.fullSha}
-              placement="top"
-            >
-              <code className="text-[11px] text-default-500 cursor-help font-mono">
-                {prod.shortSha}
-              </code>
-            </AppTooltip>
-          )}
-          {buildContextParts(prod).length > 0 && (
-            <span className="text-[11px] text-default-500 truncate">
-              {buildContextParts(prod).join(" · ")}
-            </span>
-          )}
+        <div className="flex-shrink-0">
+          <BeDriftChip
+            state={driftState}
+            sbxRef={sbxForDrift.ref}
+            prodRef={prod.ref}
+            sbxShort={sbxForDrift.shortSha}
+            prodShort={prod.shortSha}
+          />
         </div>
-      ) : (
-        <span className="text-[11px] text-default-400 italic">
-          Sin deploy de producción registrado.
-        </span>
-      )}
+      </div>
+      <div className="min-w-0 flex items-center gap-2 text-xs flex-wrap">
+        {prod.fullSha ? (
+          <>
+            <GitBranch size={11} className="text-default-400 shrink-0" />
+            <code className="text-default-700 font-mono">
+              {prod.ref ?? "—"}
+            </code>
+            {prod.shortSha && (
+              <AppTooltip
+                variant="action"
+                title={prod.fullSha}
+                placement="top"
+              >
+                <code className="text-[11px] text-default-500 cursor-help font-mono">
+                  {prod.shortSha}
+                </code>
+              </AppTooltip>
+            )}
+            {buildContextParts(prod).length > 0 && (
+              <span className="text-[11px] text-default-500 truncate">
+                {buildContextParts(prod).join(" · ")}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="text-[11px] text-default-400 italic">
+            Sin deploy de producción registrado.
+          </span>
+        )}
+      </div>
     </div>
   );
 }
