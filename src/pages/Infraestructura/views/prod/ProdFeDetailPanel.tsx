@@ -1,6 +1,7 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Info } from "lucide-react";
+import { useEffect, useState } from "react";
 import type {
   ProdStatusItem,
   Promotion,
@@ -8,7 +9,14 @@ import type {
   RemoteMount,
 } from "../../../../api/types";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
+import { TableColumnsMenu } from "../../../../components/TableColumnsMenu";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
+import {
+  getStoredVisibility,
+  setStoredVisibility,
+  type TableColumnSpec,
+  type TableColumnVisibility,
+} from "../../../../lib/tableColumns";
 import {
   ConfirmationChip,
   StatusChip,
@@ -187,6 +195,25 @@ function LastMountSection({ mount }: { mount: RemoteMount }) {
   );
 }
 
+type AvailableImagesColumnKey =
+  | "tag"
+  | "pushedBy"
+  | "when"
+  | "digest"
+  | "actions";
+
+const AVAILABLE_IMAGES_COLUMNS: ReadonlyArray<
+  TableColumnSpec<AvailableImagesColumnKey>
+> = [
+  { key: "tag", label: "Tag", alwaysVisible: true },
+  { key: "pushedBy", label: "Pusheado por" },
+  { key: "when", label: "Cuándo" },
+  { key: "digest", label: "Digest" },
+  { key: "actions", label: "Acciones", alwaysVisible: true },
+];
+
+const AVAILABLE_IMAGES_TABLE_ID = "infra-fe-prod-available-images";
+
 function AvailableImagesSection({
   images,
   currentTag,
@@ -200,23 +227,37 @@ function AvailableImagesSection({
   onPromote: (tag: string) => void;
   onOpenDrawer: (tag: string) => void;
 }) {
+  const [cols, setCols] = useColumnVisibility(
+    AVAILABLE_IMAGES_TABLE_ID,
+    AVAILABLE_IMAGES_COLUMNS,
+  );
+
   return (
     <section>
-      <SectionHeading>Imágenes disponibles ({images.length})</SectionHeading>
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h3 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
+          Imágenes disponibles ({images.length})
+        </h3>
+        <TableColumnsMenu
+          columns={AVAILABLE_IMAGES_COLUMNS}
+          value={cols}
+          onChange={setCols}
+        />
+      </div>
       {images.length === 0 ? (
         <p className="text-xs text-default-500">
           Sin imágenes en el registry.
         </p>
       ) : (
-        <div className="border border-default-200 rounded-md overflow-hidden">
+        <div className="border border-default-200 rounded-md overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-default-700 uppercase tracking-wide">
-                <ThSticky>Tag</ThSticky>
-                <ThSticky>Pusheado por</ThSticky>
-                <ThSticky>Cuándo</ThSticky>
-                <ThSticky>Digest</ThSticky>
-                <ThSticky align="right">Acciones</ThSticky>
+                {cols.tag && <ThSticky>Tag</ThSticky>}
+                {cols.pushedBy && <ThSticky>Pusheado por</ThSticky>}
+                {cols.when && <ThSticky>Cuándo</ThSticky>}
+                {cols.digest && <ThSticky>Digest</ThSticky>}
+                {cols.actions && <ThSticky align="right">Acciones</ThSticky>}
               </tr>
             </thead>
             <tbody>
@@ -228,73 +269,83 @@ function AvailableImagesSection({
                     className="border-t border-default-200 hover:bg-default-50 cursor-pointer"
                     onClick={() => onOpenDrawer(img.tag)}
                   >
-                    <td className="px-3 py-2 align-middle whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        <code className="font-mono text-default-700">
-                          {img.tag}
+                    {cols.tag && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <code className="font-mono text-default-700">
+                            {img.tag}
+                          </code>
+                          {isCurrent && (
+                            <Chip size="sm" color="primary" variant="flat">
+                              actual
+                            </Chip>
+                          )}
+                          {!img.tracked && (
+                            <AppTooltip
+                              variant="action"
+                              title="Imagen pre-atribución (sin datos de pusher)"
+                            >
+                              <Info
+                                size={12}
+                                className="text-default-400"
+                                aria-label="pre-atribución"
+                              />
+                            </AppTooltip>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                    {cols.pushedBy && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <span className="text-default-700">
+                          {img.pushed_by?.name ?? "—"}
+                        </span>
+                      </td>
+                    )}
+                    {cols.when && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <TimestampWithTooltip iso={img.pushed_at} />
+                      </td>
+                    )}
+                    {cols.digest && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <code className="text-default-500 text-[11px]">
+                          {img.digest ? img.digest.slice(7, 19) : "—"}
                         </code>
-                        {isCurrent && (
-                          <Chip size="sm" color="primary" variant="flat">
-                            actual
-                          </Chip>
-                        )}
-                        {!img.tracked && (
+                      </td>
+                    )}
+                    {cols.actions && (
+                      <td
+                        className="px-3 py-2 align-middle text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {isCurrent ? (
+                          <span className="text-default-400">—</span>
+                        ) : (
                           <AppTooltip
-                            variant="action"
-                            title="Imagen pre-atribución (sin datos de pusher)"
+                            variant="dense"
+                            title="Promover"
+                            footer={
+                              canPromote
+                                ? "Apunta el tag corriendo a esta version"
+                                : "Requiere capability promote_prod sobre este frontend_project (y remote alcanzable)"
+                            }
                           >
-                            <Info
-                              size={12}
-                              className="text-default-400"
-                              aria-label="pre-atribución"
-                            />
+                            <span className="inline-flex">
+                              <Button
+                                size="sm"
+                                variant="light"
+                                color="primary"
+                                isDisabled={!canPromote}
+                                onPress={() => onPromote(img.tag)}
+                              >
+                                Promover
+                              </Button>
+                            </span>
                           </AppTooltip>
                         )}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 align-middle whitespace-nowrap">
-                      <span className="text-default-700">
-                        {img.pushed_by?.name ?? "—"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 align-middle">
-                      <TimestampWithTooltip iso={img.pushed_at} />
-                    </td>
-                    <td className="px-3 py-2 align-middle">
-                      <code className="text-default-500 text-[11px]">
-                        {img.digest ? img.digest.slice(7, 19) : "—"}
-                      </code>
-                    </td>
-                    <td
-                      className="px-3 py-2 align-middle text-right"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {isCurrent ? (
-                        <span className="text-default-400">—</span>
-                      ) : (
-                        <AppTooltip
-                          variant="dense"
-                          title="Promover"
-                          footer={
-                            canPromote
-                              ? "Apunta el tag corriendo a esta version"
-                              : "Requiere capability promote_prod sobre este frontend_project (y remote alcanzable)"
-                          }
-                        >
-                          <span className="inline-flex">
-                            <Button
-                              size="sm"
-                              variant="light"
-                              color="primary"
-                              isDisabled={!canPromote}
-                              onPress={() => onPromote(img.tag)}
-                            >
-                              Promover
-                            </Button>
-                          </span>
-                        </AppTooltip>
-                      )}
-                    </td>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -305,6 +356,25 @@ function AvailableImagesSection({
     </section>
   );
 }
+
+type HistoryColumnKey =
+  | "tag"
+  | "status"
+  | "dev"
+  | "when"
+  | "webhook"
+  | "actions";
+
+const HISTORY_COLUMNS: ReadonlyArray<TableColumnSpec<HistoryColumnKey>> = [
+  { key: "tag", label: "Tag", alwaysVisible: true },
+  { key: "status", label: "Status" },
+  { key: "dev", label: "Dev" },
+  { key: "when", label: "Cuándo" },
+  { key: "webhook", label: "Webhook" },
+  { key: "actions", label: "Acción", alwaysVisible: true },
+];
+
+const HISTORY_TABLE_ID = "infra-fe-prod-history";
 
 function HistorySection({
   history,
@@ -319,24 +389,38 @@ function HistorySection({
   onRollback: (targetTag: string) => void;
   onOpenDrawer: (promotionId: number) => void;
 }) {
+  const [cols, setCols] = useColumnVisibility(
+    HISTORY_TABLE_ID,
+    HISTORY_COLUMNS,
+  );
+
   return (
     <section>
-      <SectionHeading>Historial de promociones ({history.length})</SectionHeading>
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h3 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
+          Historial de promociones ({history.length})
+        </h3>
+        <TableColumnsMenu
+          columns={HISTORY_COLUMNS}
+          value={cols}
+          onChange={setCols}
+        />
+      </div>
       {history.length === 0 ? (
         <p className="text-xs text-default-500">
           Sin promociones registradas.
         </p>
       ) : (
-        <div className="border border-default-200 rounded-md overflow-hidden">
+        <div className="border border-default-200 rounded-md overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-default-700 uppercase tracking-wide">
-                <ThSticky>Tag</ThSticky>
-                <ThSticky>Status</ThSticky>
-                <ThSticky>Dev</ThSticky>
-                <ThSticky>Cuándo</ThSticky>
-                <ThSticky>Webhook</ThSticky>
-                <ThSticky align="right">Acción</ThSticky>
+                {cols.tag && <ThSticky>Tag</ThSticky>}
+                {cols.status && <ThSticky>Status</ThSticky>}
+                {cols.dev && <ThSticky>Dev</ThSticky>}
+                {cols.when && <ThSticky>Cuándo</ThSticky>}
+                {cols.webhook && <ThSticky>Webhook</ThSticky>}
+                {cols.actions && <ThSticky align="right">Acción</ThSticky>}
               </tr>
             </thead>
             <tbody>
@@ -356,64 +440,76 @@ function HistorySection({
                     className="border-t border-default-200 hover:bg-default-50 cursor-pointer"
                     onClick={() => onOpenDrawer(p.id)}
                   >
-                    <td className="px-3 py-2 align-middle">
-                      <div className="flex items-center gap-1.5">
-                        <code className="font-mono text-default-700">
-                          {p.tag}
-                        </code>
-                        {isCurrent && (
-                          <Chip size="sm" color="default" variant="flat">
-                            actual
-                          </Chip>
+                    {cols.tag && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <code className="font-mono text-default-700">
+                            {p.tag}
+                          </code>
+                          {isCurrent && (
+                            <Chip size="sm" color="default" variant="flat">
+                              actual
+                            </Chip>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                    {cols.status && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <Chip size="sm" color={promoColor} variant="flat">
+                          {p.status}
+                        </Chip>
+                      </td>
+                    )}
+                    {cols.dev && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <span className="text-default-700">
+                          {p.requested_by.name}
+                        </span>
+                      </td>
+                    )}
+                    {cols.when && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <TimestampWithTooltip iso={p.created_at} />
+                      </td>
+                    )}
+                    {cols.webhook && (
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <ConfirmationChip lastEventId={p.last_event_id} />
+                      </td>
+                    )}
+                    {cols.actions && (
+                      <td
+                        className="px-3 py-2 align-middle text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {isCurrent ? (
+                          <span className="text-default-400">—</span>
+                        ) : (
+                          <AppTooltip
+                            variant="dense"
+                            title={`Volver a ${p.tag}`}
+                            footer={
+                              canRollback
+                                ? "Vuelve a apuntar el tag corriendo a esta version"
+                                : "Requiere capability promote_prod sobre este frontend_project (y remote alcanzable)"
+                            }
+                          >
+                            <span className="inline-flex">
+                              <Button
+                                size="sm"
+                                variant="light"
+                                color="primary"
+                                isDisabled={!canRollback}
+                                onPress={() => onRollback(p.tag)}
+                              >
+                                volver a {p.tag}
+                              </Button>
+                            </span>
+                          </AppTooltip>
                         )}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 align-middle">
-                      <Chip size="sm" color={promoColor} variant="flat">
-                        {p.status}
-                      </Chip>
-                    </td>
-                    <td className="px-3 py-2 align-middle">
-                      <span className="text-default-700">
-                        {p.requested_by.name}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 align-middle">
-                      <TimestampWithTooltip iso={p.created_at} />
-                    </td>
-                    <td className="px-3 py-2 align-middle">
-                      <ConfirmationChip lastEventId={p.last_event_id} />
-                    </td>
-                    <td
-                      className="px-3 py-2 align-middle text-right"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {isCurrent ? (
-                        <span className="text-default-400">—</span>
-                      ) : (
-                        <AppTooltip
-                          variant="dense"
-                          title={`Volver a ${p.tag}`}
-                          footer={
-                            canRollback
-                              ? "Vuelve a apuntar el tag corriendo a esta version"
-                              : "Requiere capability promote_prod sobre este frontend_project (y remote alcanzable)"
-                          }
-                        >
-                          <span className="inline-flex">
-                            <Button
-                              size="sm"
-                              variant="light"
-                              color="primary"
-                              isDisabled={!canRollback}
-                              onPress={() => onRollback(p.tag)}
-                            >
-                              volver a {p.tag}
-                            </Button>
-                          </span>
-                        </AppTooltip>
-                      )}
-                    </td>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -445,13 +541,34 @@ function ThSticky({
   return (
     <th
       className={[
-        "sticky top-0 z-10 bg-default-100 px-3 py-2 font-semibold",
+        "sticky top-0 z-10 bg-default-100 px-3 py-2 font-semibold whitespace-nowrap",
         align === "right" ? "text-right" : "text-left",
       ].join(" ")}
     >
       {children}
     </th>
   );
+}
+
+/** Hook local: state + persistencia localStorage de visibilidad de columnas
+ *  para las tablas de este panel. Sigue la peculiaridad de MEMORY del user
+ *  (aplicar `TableColumnsMenu` con TABLE_ID único por tabla). */
+function useColumnVisibility<K extends string>(
+  tableId: string,
+  columns: ReadonlyArray<TableColumnSpec<K>>,
+) {
+  const [visibility, setVisibility] = useState<TableColumnVisibility<K>>(() =>
+    getStoredVisibility(tableId, columns),
+  );
+  useEffect(() => {
+    setVisibility(getStoredVisibility(tableId, columns));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tableId]);
+  const handleChange = (next: TableColumnVisibility<K>) => {
+    setVisibility(next);
+    setStoredVisibility(tableId, next);
+  };
+  return [visibility, handleChange] as const;
 }
 
 function Field({
