@@ -77,8 +77,8 @@ export function FeUnifiedDetailPanel({
         <FeDriftChip sbxTag={sbxCurrentTag} prodTag={prodCurrentTag} />
       </header>
 
-      <div className="flex-1 grid grid-cols-1 xl:grid-cols-8 gap-0 min-h-0 overflow-hidden">
-        <div className="xl:col-span-5 min-h-0 overflow-hidden border-b xl:border-b-0 xl:border-r border-divider">
+      <div className="flex-1 grid grid-cols-1 xl:grid-cols-2 gap-0 min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-hidden border-b xl:border-b-0 xl:border-r border-divider">
           <SbxFeDetailPanel
             item={registryItem}
             currentTag={sbxCurrentTag}
@@ -88,7 +88,7 @@ export function FeUnifiedDetailPanel({
             onOpenDrawer={(k) => onOpenDrawer(`sbx:${k}`)}
           />
         </div>
-        <div className="xl:col-span-3 min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-hidden">
           {prodItem ? (
             <ProdFeDetailPanel
               item={prodItem}

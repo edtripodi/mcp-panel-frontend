@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Info } from "lucide-react";
+import { Info, Rocket } from "lucide-react";
 import { useEffect, useState } from "react";
 import type {
   ProdStatusItem,
@@ -277,15 +277,16 @@ function AvailableImagesSection({
                     {cols.tag && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
                         {isCurrent && (
-                          <span className="absolute top-0.5 right-2 z-10 pointer-events-none">
-                            <Chip
-                              size="sm"
-                              color="primary"
-                              variant="flat"
-                              className="h-4 text-[9px] px-1.5"
+                          <span className="absolute top-0.5 left-1 z-10">
+                            <AppTooltip
+                              variant="action"
+                              title="Corre en Producción (tag actual)"
+                              placement="right"
                             >
-                              actual
-                            </Chip>
+                              <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
+                                <Rocket size={10} />
+                              </span>
+                            </AppTooltip>
                           </span>
                         )}
                         <div className="flex items-center gap-1.5">
@@ -460,15 +461,16 @@ function HistorySection({
                     {cols.tag && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
                         {isCurrent && (
-                          <span className="absolute top-0.5 right-2 z-10 pointer-events-none">
-                            <Chip
-                              size="sm"
-                              color="primary"
-                              variant="flat"
-                              className="h-4 text-[9px] px-1.5"
+                          <span className="absolute top-0.5 left-1 z-10">
+                            <AppTooltip
+                              variant="action"
+                              title="Corre en Producción (tag actual)"
+                              placement="right"
                             >
-                              actual
-                            </Chip>
+                              <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
+                                <Rocket size={10} />
+                              </span>
+                            </AppTooltip>
                           </span>
                         )}
                         <div className="flex items-center gap-1.5">

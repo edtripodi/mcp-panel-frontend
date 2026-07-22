@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { CheckCircle, Info, Rocket, RotateCcw, Upload } from "lucide-react";
+import { Info, Rocket, RotateCcw, Server, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { RegistryImage, RegistryReposItem } from "../../../../api/types";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
@@ -231,27 +231,28 @@ function ImageRow({
     >
       <td className="px-3 py-2 align-middle">
         {(isMounted || isRunningInProd) && (
-          <span className="absolute top-0.5 right-2 z-10 pointer-events-none inline-flex gap-0.5">
+          <span className="absolute top-0.5 left-1 z-10 inline-flex gap-0.5">
             {isMounted && (
-              <Chip
-                size="sm"
-                color="primary"
-                variant="flat"
-                className="h-4 text-[9px] px-1.5"
+              <AppTooltip
+                variant="action"
+                title="Montada en Sandbox"
+                placement="right"
               >
-                montada
-              </Chip>
+                <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
+                  <Server size={10} />
+                </span>
+              </AppTooltip>
             )}
             {isRunningInProd && (
-              <Chip
-                size="sm"
-                color="success"
-                variant="flat"
-                startContent={<CheckCircle size={9} />}
-                className="h-4 text-[9px] px-1.5"
+              <AppTooltip
+                variant="action"
+                title="Corre en Producción"
+                placement="right"
               >
-                en prod
-              </Chip>
+                <span className="inline-flex items-center justify-center rounded-full bg-warning-100 text-warning-700 w-4 h-4 cursor-help">
+                  <Rocket size={10} />
+                </span>
+              </AppTooltip>
             )}
           </span>
         )}

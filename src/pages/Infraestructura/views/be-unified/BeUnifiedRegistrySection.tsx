@@ -1,7 +1,7 @@
 import { Button } from "@heroui/button";
 import { Checkbox } from "@heroui/checkbox";
 import { Chip } from "@heroui/chip";
-import { ChevronDown, ChevronRight, Rocket } from "lucide-react";
+import { ChevronDown, ChevronRight, Rocket, Server } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type {
   BuildRequest,
@@ -224,26 +224,28 @@ export function BeUnifiedRegistrySection({
                         onClick={(e) => e.stopPropagation()}
                       >
                         {(isInSbx || isInProd) && (
-                          <span className="absolute top-0.5 right-2 z-10 pointer-events-none inline-flex gap-0.5">
+                          <span className="absolute top-0.5 left-1 z-10 inline-flex gap-0.5">
                             {isInSbx && (
-                              <Chip
-                                size="sm"
-                                color="primary"
-                                variant="flat"
-                                className="h-4 text-[9px] px-1.5"
+                              <AppTooltip
+                                variant="action"
+                                title="Este build corre en el Sandbox aplicado"
+                                placement="right"
                               >
-                                en Sbx
-                              </Chip>
+                                <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
+                                  <Server size={10} />
+                                </span>
+                              </AppTooltip>
                             )}
                             {isInProd && (
-                              <Chip
-                                size="sm"
-                                color="warning"
-                                variant="flat"
-                                className="h-4 text-[9px] px-1.5"
+                              <AppTooltip
+                                variant="action"
+                                title="Este build corre en Producción"
+                                placement="right"
                               >
-                                en Prod
-                              </Chip>
+                                <span className="inline-flex items-center justify-center rounded-full bg-warning-100 text-warning-700 w-4 h-4 cursor-help">
+                                  <Rocket size={10} />
+                                </span>
+                              </AppTooltip>
                             )}
                           </span>
                         )}

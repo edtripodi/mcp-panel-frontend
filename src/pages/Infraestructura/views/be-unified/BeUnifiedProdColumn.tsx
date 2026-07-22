@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Info,
+  Rocket,
   RotateCcw,
 } from "lucide-react";
 import { Fragment, useState } from "react";
@@ -203,15 +204,16 @@ function DeployRow({
         ].join(" ")}
       >
         {isCurrent && (
-          <span className="absolute top-0.5 right-2 z-10 pointer-events-none">
-            <Chip
-              size="sm"
-              color="warning"
-              variant="flat"
-              className="h-4 text-[9px] px-1.5"
+          <span className="absolute top-0.5 left-1 z-10">
+            <AppTooltip
+              variant="action"
+              title="Deploy actualmente corriendo en Producción"
+              placement="right"
             >
-              actual
-            </Chip>
+              <span className="inline-flex items-center justify-center rounded-full bg-warning-100 text-warning-700 w-4 h-4 cursor-help">
+                <Rocket size={10} />
+              </span>
+            </AppTooltip>
           </span>
         )}
         <Button
