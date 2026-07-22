@@ -331,7 +331,7 @@ function EnvSwitch({
 function Step({
   n,
   title,
-  defaultOpen = false,
+  defaultOpen = true,
   children,
 }: {
   n: number;
