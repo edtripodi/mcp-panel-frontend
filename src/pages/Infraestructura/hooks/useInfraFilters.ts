@@ -7,10 +7,37 @@ import {
   type InfraStack,
 } from "../types/filters";
 
+const STACK_STORAGE_KEY = "infra:last-stack";
+const DEFAULT_STACK: InfraStack = "fe";
+
+function readStoredStack(): InfraStack | null {
+  try {
+    const raw = window.localStorage.getItem(STACK_STORAGE_KEY);
+    return INFRA_STACK_VALUES.includes(raw as InfraStack)
+      ? (raw as InfraStack)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredStack(stack: InfraStack) {
+  try {
+    window.localStorage.setItem(STACK_STORAGE_KEY, stack);
+  } catch {
+    // localStorage lleno o unavailable — el UI sigue funcionando en memoria.
+  }
+}
+
+/** Prioridad de resolución del `stack`:
+ *  1. URL param `?stack=fe|be` (bookmark explícito).
+ *  2. `localStorage[STACK_STORAGE_KEY]` (la última tab abierta).
+ *  3. `DEFAULT_STACK` (`fe`). */
 function parseStack(raw: string | null): InfraStack {
-  return INFRA_STACK_VALUES.includes(raw as InfraStack)
-    ? (raw as InfraStack)
-    : "be";
+  if (raw && INFRA_STACK_VALUES.includes(raw as InfraStack)) {
+    return raw as InfraStack;
+  }
+  return readStoredStack() ?? DEFAULT_STACK;
 }
 
 /** URL state centralizado de `/infraestructura`. `patchFilters` usa la forma
@@ -21,7 +48,12 @@ function parseStack(raw: string | null): InfraStack {
  *
  *  Backwards-compat: si entra `?env=sandbox|prod` (link viejo pre-unificación
  *  Sbx+Prod), lo removemos del URL sin redirect. La selección se ignora — la
- *  vista unificada por stack muestra ambos entornos siempre. */
+ *  vista unificada por stack muestra ambos entornos siempre.
+ *
+ *  Persistencia del stack: cada vez que el `stack` efectivo cambia, se
+ *  persiste en `localStorage[STACK_STORAGE_KEY]`. En próximas visitas sin
+ *  `?stack=` explícito, restauramos la última tab abierta. Default `fe` si
+ *  no hay nada guardado. */
 export function useInfraFilters() {
   const [sp, setSp] = useSearchParams();
 
@@ -49,6 +81,10 @@ export function useInfraFilters() {
     }),
     [sp],
   );
+
+  useEffect(() => {
+    writeStoredStack(filters.stack);
+  }, [filters.stack]);
 
   const patchFilters = useCallback(
     (patch: InfraFilterPatch) => {
