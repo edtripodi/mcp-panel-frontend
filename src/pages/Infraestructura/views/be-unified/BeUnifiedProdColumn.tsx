@@ -11,10 +11,7 @@ import {
 } from "lucide-react";
 import { Fragment, useState } from "react";
 import { getBeDeploy } from "../../../../api/managementClient";
-import type {
-  BeDeployRequest,
-  BeDeployStep,
-} from "../../../../api/types";
+import type { BeDeployRequest, BeDeployStep } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { ConfirmationChip } from "../../../Deployments/components/ProdFpTable";
@@ -74,16 +71,10 @@ export function BeUnifiedProdColumn({
 
   return (
     <aside className="flex flex-col gap-3 min-h-0">
-      <ProdSnapshotSubheader
-        prod={prodSnapshot}
-        sbxForDrift={sbxSnapshot}
-      />
+      <ProdSnapshotSubheader prod={prodSnapshot} sbxForDrift={sbxSnapshot} />
 
       {isActive && lastDeploy && (
-        <ActiveDeployBanner
-          deploy={lastDeploy}
-          onOpenDrawer={onOpenDrawer}
-        />
+        <ActiveDeployBanner deploy={lastDeploy} onOpenDrawer={onOpenDrawer} />
       )}
 
       <section
@@ -108,7 +99,9 @@ export function BeUnifiedProdColumn({
                   key={d.id}
                   serviceSlug={serviceSlug}
                   deploy={d}
-                  isCurrent={d.version === currentVersion && d.status === "success"}
+                  isCurrent={
+                    d.version === currentVersion && d.status === "success"
+                  }
                   canPromoteProd={canPromoteProd}
                   onRequestDeploy={onRequestDeploy}
                   onOpenDrawer={onOpenDrawer}
@@ -225,11 +218,7 @@ function DeployRow({
           onPress={() => setExpanded((v) => !v)}
           className="min-w-6 h-6 mt-0.5"
         >
-          {expanded ? (
-            <ChevronDown size={12} />
-          ) : (
-            <ChevronRight size={12} />
-          )}
+          {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         </Button>
         <div
           className="min-w-0 flex-1 cursor-pointer"
@@ -343,8 +332,8 @@ function DeploySteps({
   if (remoteDeployId == null) {
     return (
       <p className="text-[11px] text-default-500">
-        Sin remote_deploy_id — el pedido nunca llegó a `.1` (o el registro
-        local es previo a directive #2091).
+        Sin remote_deploy_id — el pedido nunca llegó a `.1` (o el registro local
+        es previo a directive #2091).
       </p>
     );
   }
