@@ -1,6 +1,7 @@
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
+import { AxiosError } from "axios";
 import { GitCommit } from "lucide-react";
 import { mcp } from "../../../api/managementClient";
 import type {
@@ -90,7 +91,21 @@ export function CommitDetailAccordion({
       ).data,
     staleTime: COMMITS_STALE_MS,
     enabled,
+    // El daemon `git_read` del sandbox tira 502/503 transitorios cuando el
+    // host no responde (bug #2217). Reintentamos con backoff en 5xx; el resto
+    // (401/403/404) se propaga inmediato.
+    retry: (failureCount, err) => {
+      if (failureCount >= 3) return false;
+      const status =
+        err instanceof AxiosError ? err.response?.status ?? 0 : 0;
+      return status >= 500;
+    },
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 30_000),
   });
+
+  const isGitHostDown =
+    query.error instanceof AxiosError &&
+    (query.error.response?.status ?? 0) >= 500;
 
   const commits = (query.data?.commits ?? []) as EnrichedCommit[];
   const currentIdx = currentSha
@@ -118,7 +133,14 @@ export function CommitDetailAccordion({
         </div>
       )}
 
-      {query.error != null && <ApiErrorMessage error={query.error} />}
+      {query.error != null &&
+        (isGitHostDown ? (
+          <p className="text-default-500 italic py-1">
+            Host git ↯ — sin historial disponible.
+          </p>
+        ) : (
+          <ApiErrorMessage error={query.error} />
+        ))}
 
       {enabled && query.isSuccess && commits.length === 0 && (
         <p className="text-default-500 italic py-1">
