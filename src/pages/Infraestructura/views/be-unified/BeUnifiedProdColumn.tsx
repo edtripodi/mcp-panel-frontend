@@ -128,7 +128,7 @@ export function BeUnifiedProdColumn({
 
 // ---- Remote snapshot mini-tabs ---------------------------------
 
-type BeSnapshotTab = "branch" | "commit" | "last-mount";
+type BeSnapshotTab = "commit" | "last-mount";
 
 function BeRemoteSnapshotSection({
   prod,
@@ -139,9 +139,9 @@ function BeRemoteSnapshotSection({
   lastDeploy: BeDeployRequest | null;
   onOpenDrawer: (key: string) => void;
 }) {
-  const [tab, setTab] = useState<BeSnapshotTab>("branch");
+  const [tab, setTab] = useState<BeSnapshotTab>("commit");
   const activeTab: BeSnapshotTab =
-    tab === "last-mount" && !lastDeploy ? "branch" : tab;
+    tab === "last-mount" && !lastDeploy ? "commit" : tab;
 
   return (
     <section>
@@ -150,12 +150,6 @@ function BeRemoteSnapshotSection({
         aria-label="Snapshot de producción BE"
         className="flex gap-1 mb-2 flex-wrap"
       >
-        <SnapshotMiniTab
-          active={activeTab === "branch"}
-          onClick={() => setTab("branch")}
-        >
-          Rama corriendo ahora
-        </SnapshotMiniTab>
         <SnapshotMiniTab
           active={activeTab === "commit"}
           onClick={() => setTab("commit")}
@@ -171,7 +165,6 @@ function BeRemoteSnapshotSection({
           </SnapshotMiniTab>
         )}
       </nav>
-      {activeTab === "branch" && <BranchPanel prod={prod} />}
       {activeTab === "commit" && <CommitPanel prod={prod} />}
       {activeTab === "last-mount" && lastDeploy && (
         <LastMountPanel deploy={lastDeploy} onOpenDrawer={onOpenDrawer} />
@@ -207,63 +200,53 @@ function SnapshotMiniTab({
   );
 }
 
-function BranchPanel({ prod }: { prod: ProdSnapshot }) {
-  if (!prod.fullSha) {
-    return <EmptyPanel>Sin deploy de producción registrado.</EmptyPanel>;
-  }
-  return (
-    <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 gap-y-2 text-xs">
-      <Field label="Rama">
-        <code className="text-default-700 font-mono">{prod.ref ?? "—"}</code>
-      </Field>
-      <Field label="Version">
-        {prod.version ? (
-          <Chip size="sm" color="primary" variant="flat" className="font-mono">
-            {prod.version}
-          </Chip>
-        ) : (
-          <span className="text-default-500">—</span>
-        )}
-      </Field>
-      <Field label="Deployeado por">
-        <span className="text-default-700">{prod.deployedByName ?? "—"}</span>
-      </Field>
-      <Field label="Deployeado">
-        <TimestampWithTooltip iso={prod.deployedAt} />
-      </Field>
-    </div>
-  );
-}
-
+/** Panel unificado Rama + Commit corriendo ahora. Grid 2 cols en xl+
+ *  (col izq: Rama, col der: Commit). En anchos menores apila. La info de
+ *  deploy (por / cuándo) vive del lado Commit para no duplicar contexto. */
 function CommitPanel({ prod }: { prod: ProdSnapshot }) {
   if (!prod.fullSha) {
     return <EmptyPanel>Sin deploy de producción registrado.</EmptyPanel>;
   }
   return (
-    <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 gap-y-2 text-xs">
-      <Field label="SHA">
-        <code className="text-default-700 font-mono break-all">
-          {prod.fullSha}
-        </code>
-      </Field>
-      <Field label="Short">
-        {prod.shortSha ? (
-          <code className="text-default-700 font-mono">{prod.shortSha}</code>
-        ) : (
-          <span className="text-default-500">—</span>
-        )}
-      </Field>
-      <Field label="Rama">
-        <code className="text-default-700 font-mono">{prod.ref ?? "—"}</code>
-      </Field>
-      <Field label="Version">
-        {prod.version ? (
-          <code className="text-default-700 font-mono">{prod.version}</code>
-        ) : (
-          <span className="text-default-500">—</span>
-        )}
-      </Field>
+    <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 xl:grid-cols-2 gap-4 text-xs">
+      <div className="flex flex-col gap-2">
+        <PanelSubHeading>Rama</PanelSubHeading>
+        <Field label="Rama">
+          <code className="text-default-700 font-mono">{prod.ref ?? "—"}</code>
+        </Field>
+        <Field label="Version">
+          {prod.version ? (
+            <Chip size="sm" color="primary" variant="flat" className="font-mono">
+              {prod.version}
+            </Chip>
+          ) : (
+            <span className="text-default-500">—</span>
+          )}
+        </Field>
+      </div>
+      <div className="flex flex-col gap-2 xl:border-l xl:border-default-200 xl:pl-4">
+        <PanelSubHeading>Commit</PanelSubHeading>
+        <Field label="SHA">
+          <code className="text-default-700 font-mono break-all">
+            {prod.fullSha}
+          </code>
+        </Field>
+        <Field label="Deployeado por">
+          <span className="text-default-700">{prod.deployedByName ?? "—"}</span>
+        </Field>
+        <Field label="Deployeado">
+          <TimestampWithTooltip iso={prod.deployedAt} />
+        </Field>
+      </div>
     </div>
+  );
+}
+
+function PanelSubHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="text-[10px] font-semibold text-default-600 uppercase tracking-wide">
+      {children}
+    </span>
   );
 }
 

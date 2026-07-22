@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 interface Props {
   isOpen: boolean;
@@ -28,7 +28,10 @@ interface Props {
  *  restante debe quedar visible y clickeable para navegar mientras el
  *  drawer está abierto (ver `_VIEW.md → Decisiones congeladas`).
  *
- *  Cierre por Esc y por botón X. Sin focus trap. */
+ *  Cierre por Esc, botón X y click fuera del `aside`. El pointerdown
+ *  listener se registra en el `useEffect` — el click que abre el drawer
+ *  termina de burbujear antes de que el listener se enganche, así que no
+ *  hay race condition auto-cerrando en el primer render. Sin focus trap. */
 export function InfraDetailDrawer({
   isOpen,
   onClose,
@@ -38,13 +41,24 @@ export function InfraDetailDrawer({
   side = "right",
   widthClass = "xl:w-[62%]",
 }: Props) {
+  const asideRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target || !asideRef.current) return;
+      if (!asideRef.current.contains(target)) onClose();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
   }, [isOpen, onClose]);
 
   const sidePos = side === "left" ? "left-0" : "right-0";
@@ -54,6 +68,7 @@ export function InfraDetailDrawer({
 
   return (
     <aside
+      ref={asideRef}
       aria-hidden={!isOpen}
       aria-label={title}
       className={[
