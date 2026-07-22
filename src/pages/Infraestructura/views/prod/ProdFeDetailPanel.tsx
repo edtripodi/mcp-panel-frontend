@@ -228,7 +228,7 @@ function AvailableImagesSection({
                     className="border-t border-default-200 hover:bg-default-50 cursor-pointer"
                     onClick={() => onOpenDrawer(img.tag)}
                   >
-                    <td className="px-3 py-2 align-middle">
+                    <td className="px-3 py-2 align-middle whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <code className="font-mono text-default-700">
                           {img.tag}
@@ -252,7 +252,7 @@ function AvailableImagesSection({
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-2 align-middle">
+                    <td className="px-3 py-2 align-middle whitespace-nowrap">
                       <span className="text-default-700">
                         {img.pushed_by?.name ?? "—"}
                       </span>
