@@ -17,13 +17,14 @@ import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import { CreateWorktreeModal } from "../../../Sandbox/components/CreateWorktreeModal";
 import { RequestMountModal } from "../../../Sandbox/components/RequestMountModal";
 import type { ServiceRow } from "../../../Sandbox/components/ServiceRow";
+import { SandboxAuditView } from "../../../Sandbox/views/SandboxAuditView";
 import type { SandboxModalView } from "../../../Sandbox/types/modalView";
 import { InfraHeaderFiltersSlot } from "../../components/InfraFiltersSlot";
 import { useInfraFilters } from "../../hooks/useInfraFilters";
-import { SbxBeBuildsHint } from "./SbxBeBuildsHint";
-import { SbxBeDetailPanel } from "./SbxBeDetailPanel";
-import { SbxBeFilters } from "./SbxBeFilters";
-import { SbxBeMinicardList } from "./SbxBeMinicardList";
+import { SbxBeBuildsHint } from "../sbx/SbxBeBuildsHint";
+import { SbxBeFilters } from "../sbx/SbxBeFilters";
+import { SbxBeMinicardList } from "../sbx/SbxBeMinicardList";
+import { BeUnifiedDetailPanel } from "./BeUnifiedDetailPanel";
 
 const STALE_MS = 5 * 60 * 1000;
 
@@ -48,19 +49,21 @@ function matches(s: ServiceLite, q: string): boolean {
   );
 }
 
-/** Vista Sbx/BE al layout canónico `xl:grid-cols-5` + drawer (Fase 3 de
- *  #2114). Replica la lógica esencial de `ServicesView` (queries,
- *  filtros, `mountsBySlug`, `linkedFeatureJobBySlug`, rows) reorganizada
- *  al shell de Infraestructura. `ServicesView` original queda huérfano
- *  hasta Fase 5.
+/** Vista unificada BE (Fase 7 de #2180). Reemplaza a `SbxBeView` +
+ *  `ProdBeView`. El shell (queries de services / devs / mounts bulk /
+ *  feature jobs) se hereda del ex-`SbxBeView`; el DetailPanel es el
+ *  nuevo layout rama-céntrico (BE-2) que integra sandbox + prod en cada
+ *  card sin cambiar de pestaña.
  *
- *  URL state:
- *  - `slug`, `tab`, `q`, `leased` → compartidos vía `useInfraFilters`.
- *  - `svc_stack` (renombrado del legacy `stack`) → `useSearchParams` local.
- *
- *  SSE `useMountsSse` vive en `InfraestructuraPage` (root) — un solo
- *  stream cubre `workspace.services` y beneficia a esta view. */
-export function SbxBeView() {
+ *  Query dedup:
+ *  - `["getListarServicesForSandbox"]` — lista de services.
+ *  - `["getListarDevsResolver"]` — devs (para minicards + lease holder).
+ *  - `["getMountsBulk", ...]` — mounts para las minicards.
+ *  - `["getListarFeatureJobsForSandbox", "active"]` — FJs activos.
+ *  - `["getMountState", slug]` — mount detail (dedup con el panel).
+ *  - `["listServiceBuilds"]` — builds cross-backend.
+ *  - `["infra","prod","be","deploys"]` — deploys cross-backend. */
+export function BeUnifiedView() {
   const { filters, patchFilters } = useInfraFilters();
   const [sp, setSp] = useSearchParams();
   const qc = useQueryClient();
@@ -105,6 +108,8 @@ export function SbxBeView() {
     qc.invalidateQueries({ queryKey: ["getMountsBulk"] });
     qc.invalidateQueries({ queryKey: ["getMountState"] });
     qc.invalidateQueries({ queryKey: ["getListarServicesForSandbox"] });
+    qc.invalidateQueries({ queryKey: ["listServiceBuilds"] });
+    qc.invalidateQueries({ queryKey: ["infra", "prod", "be", "deploys"] });
     qc.invalidateQueries({ queryKey: ["getMountHistory"] });
     qc.invalidateQueries({ queryKey: ["getMountHistoryInfinite"] });
   }, [qc]);
@@ -246,6 +251,10 @@ export function SbxBeView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, filters.slug]);
 
+  const linkedJobForSlug = filters.slug
+    ? (linkedFeatureJobBySlug.get(filters.slug) ?? null)
+    : null;
+
   return (
     <div className="flex flex-col gap-3 flex-1 min-h-0">
       <InfraHeaderFiltersSlot>
@@ -293,35 +302,33 @@ export function SbxBeView() {
         </div>
 
         <div className="xl:col-span-4 relative flex flex-col min-h-0 overflow-hidden border border-divider rounded-lg bg-content1">
-          <SbxBeDetailPanel
-            selectedSlug={filters.slug}
-            devsById={devsById}
-            linkedFeatureJobBySlug={linkedFeatureJobBySlug}
-            drawerKey={filters.drawer}
-            onCloseDetail={handleCloseDetail}
-            onRequestMount={(mount) =>
-              setModalView({ kind: "request_mount", service: mount })
-            }
-            onCreateWorktree={(mount) =>
-              setModalView({
-                kind: "create_worktree",
-                serviceSlug: mount.service_slug,
-                existingLabels: normalizeMountWorktrees(mount).map(
-                  (wt) => wt.label,
-                ),
-              })
-            }
-            onOpenDrawer={(key) => patchFilters({ drawer: key })}
-            onCloseDrawer={() => patchFilters({ drawer: null })}
-            onJumpToProd={(jumpSlug) =>
-              patchFilters({
-                env: "prod",
-                stack: "be",
-                slug: jumpSlug,
-                drawer: null,
-              })
-            }
-          />
+          {filters.slug ? (
+            <BeUnifiedDetailPanel
+              selectedSlug={filters.slug}
+              devsById={devsById}
+              linkedFeatureJob={linkedJobForSlug}
+              drawerKey={filters.drawer}
+              onCloseDetail={handleCloseDetail}
+              onRequestMount={(mount) =>
+                setModalView({ kind: "request_mount", service: mount })
+              }
+              onCreateWorktree={(mount) =>
+                setModalView({
+                  kind: "create_worktree",
+                  serviceSlug: mount.service_slug,
+                  existingLabels: normalizeMountWorktrees(mount).map(
+                    (wt) => wt.label,
+                  ),
+                })
+              }
+              onOpenDrawer={(key) => patchFilters({ drawer: key })}
+              onCloseDrawer={() => patchFilters({ drawer: null })}
+            />
+          ) : (
+            <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
+              <SandboxAuditView />
+            </div>
+          )}
         </div>
       </div>
 

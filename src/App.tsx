@@ -79,19 +79,13 @@ function AppInner() {
                   <Route
                     path="/sandbox"
                     element={
-                      <Navigate
-                        to="/infraestructura?env=sandbox&stack=be"
-                        replace
-                      />
+                      <Navigate to="/infraestructura?stack=be" replace />
                     }
                   />
                   <Route
                     path="/deployments"
                     element={
-                      <Navigate
-                        to="/infraestructura?env=prod&stack=fe"
-                        replace
-                      />
+                      <Navigate to="/infraestructura?stack=fe" replace />
                     }
                   />
                   <Route path="/chat" element={<ChatPage />} />

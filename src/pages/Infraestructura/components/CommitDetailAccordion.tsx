@@ -1,0 +1,208 @@
+import { Chip } from "@heroui/chip";
+import { Spinner } from "@heroui/spinner";
+import { useQuery } from "@tanstack/react-query";
+import { GitCommit } from "lucide-react";
+import { mcp } from "../../../api/managementClient";
+import type {
+  MountCommit,
+  MountRecentCommitsResponse,
+  PlanKind,
+} from "../../../api/types";
+import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
+import { PlanChip } from "../../Pipeline/components/PlanChip";
+import { formatDateTime } from "../../Plans/utils/formatDateTime";
+import { formatRelative } from "../../Sandbox/utils/formatRelative";
+
+const COMMITS_STALE_MS = 30_000;
+const DEFAULT_LIMIT = 10;
+
+interface LinkedPlanRef {
+  id: number;
+  kind: PlanKind;
+  title: string;
+}
+
+/** Extensión local de `MountCommit` que absorbe el campo aún-no-emitido
+ *  por el BE (FR #2163). Cuando el backend lo agregue, `linked_plan_ref`
+ *  aparece automáticamente. Hasta entonces siempre es `undefined`. */
+type EnrichedCommit = MountCommit & {
+  linked_plan_ref?: LinkedPlanRef | null;
+};
+
+export interface CommitDetailAccordionProps {
+  serviceSlug: string;
+  /** Worktree label del que fetchear los últimos commits. `null` cuando la
+   *  fila no matchea ningún worktree conocido (ej. build sobre ref remota
+   *  sin worktree local) — el panel degrada a "sin rama asociada". */
+  worktreeLabel: string | null;
+  /** SHA (largo o corto) del commit que corre en este contexto (build
+   *  actual, worktree HEAD, deploy activo). Se destaca con border-primary
+   *  y chip "commit actual" en el listado. `null` = no hay commit
+   *  destacado (ej. la fila representa una acción sin sha resuelto todavía). */
+  currentSha: string | null;
+  /** Ref textual del contexto (branch/tag) — sólo para el label del vacío
+   *  "sin commits en <ref>". Puede omitirse. */
+  refLabel?: string | null;
+  /** Callback para abrir el modal de Plan/Bug/FR/Directive cuando se
+   *  clickea el chip `linked_plan_ref`. Sin él, el chip queda estático
+   *  (informativo). Fase 2 hoistea `PlansModal` en el padre y lo provee. */
+  onOpenPlan?: (planId: number, kind: PlanKind) => void;
+}
+
+/** Panel expandible con detalle de commits de una rama: commit destacado
+ *  (el que corre en el contexto de la fila) + historial reciente.
+ *
+ *  Fetcha `GET /services/{slug}/mount/recent_commits?worktree=<label>&limit=10`
+ *  — dedup automático con `CommitPickerList` y `WorktreeDrawerContent` por
+ *  compartir el mismo query key.
+ *
+ *  El componente sólo renderiza el contenido del panel abierto — el
+ *  contenedor (fila `<tr colSpan>`, `<div>` bajo card, etc.) lo controla
+ *  el caller. El caller también controla el toggle chevron y la mecánica
+ *  de "1 solo abierto por tabla".
+ *
+ *  Cuando el BE agregue `linked_plan_ref` a `MountCommit` (FR #2163), el
+ *  chip Plan/FR/Bug/Directive aparece automáticamente por commit. Hasta
+ *  entonces `commit.linked_plan_ref` siempre es undefined y el chip no
+ *  se renderiza (feature hidden). */
+export function CommitDetailAccordion({
+  serviceSlug,
+  worktreeLabel,
+  currentSha,
+  refLabel,
+  onOpenPlan,
+}: CommitDetailAccordionProps) {
+  const enabled = !!worktreeLabel;
+  const query = useQuery({
+    queryKey: [
+      "mountRecentCommits",
+      serviceSlug,
+      worktreeLabel,
+      DEFAULT_LIMIT,
+    ],
+    queryFn: async () =>
+      (
+        await mcp.get<MountRecentCommitsResponse>(
+          `/api/management/services/${serviceSlug}/mount/recent_commits`,
+          { params: { worktree: worktreeLabel, limit: DEFAULT_LIMIT } },
+        )
+      ).data,
+    staleTime: COMMITS_STALE_MS,
+    enabled,
+  });
+
+  const commits = (query.data?.commits ?? []) as EnrichedCommit[];
+  const currentIdx = currentSha
+    ? commits.findIndex(
+        (c) => c.sha === currentSha || c.sha.startsWith(currentSha),
+      )
+    : -1;
+  const currentCommit = currentIdx >= 0 ? commits[currentIdx] : null;
+  const history = commits.filter((_, i) => i !== currentIdx);
+
+  return (
+    <div className="space-y-2 text-xs">
+      {currentCommit && (
+        <CommitBlock
+          commit={currentCommit}
+          isCurrent
+          onOpenPlan={onOpenPlan}
+        />
+      )}
+
+      {enabled && query.isLoading && (
+        <div className="flex items-center gap-2 text-default-500 py-1">
+          <Spinner size="sm" />
+          <span>Cargando commits…</span>
+        </div>
+      )}
+
+      {query.error != null && <ApiErrorMessage error={query.error} />}
+
+      {enabled && query.isSuccess && commits.length === 0 && (
+        <p className="text-default-500 italic py-1">
+          Sin commits en{" "}
+          {refLabel ? (
+            <code className="font-mono">{refLabel}</code>
+          ) : (
+            "esta rama"
+          )}
+          .
+        </p>
+      )}
+
+      {!enabled && !currentCommit && (
+        <p className="text-default-500 italic py-1">
+          Sin rama asociada — no hay historial disponible.
+        </p>
+      )}
+
+      {history.length > 0 && (
+        <div>
+          <p className="text-[10px] font-semibold text-default-500 uppercase tracking-wide mb-1.5">
+            Otros commits en la rama
+          </p>
+          <ul className="space-y-1">
+            {history.map((c) => (
+              <li key={c.sha}>
+                <CommitBlock commit={c} onOpenPlan={onOpenPlan} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface CommitBlockProps {
+  commit: EnrichedCommit;
+  isCurrent?: boolean;
+  onOpenPlan?: (planId: number, kind: PlanKind) => void;
+}
+
+function CommitBlock({ commit, isCurrent, onOpenPlan }: CommitBlockProps) {
+  const container = isCurrent
+    ? "border-primary-200 bg-primary-50/40"
+    : "border-default-200 bg-content1";
+  const linked = commit.linked_plan_ref ?? null;
+  return (
+    <div className={`rounded-md border ${container} p-2 space-y-1`}>
+      <div className="flex items-baseline gap-2 flex-wrap">
+        <AppTooltip variant="action" title={commit.sha} placement="top">
+          <code className="text-[11px] text-default-500 cursor-help">
+            {commit.short}
+          </code>
+        </AppTooltip>
+        <span className="text-foreground truncate flex-1 min-w-0">
+          {commit.subject}
+        </span>
+        {isCurrent && (
+          <Chip size="sm" color="primary" variant="flat">
+            commit actual
+          </Chip>
+        )}
+        {linked && (
+          <PlanChip
+            planId={linked.id}
+            planKindHint={linked.kind}
+            onOpen={onOpenPlan ? (id) => onOpenPlan(id, linked.kind) : undefined}
+          />
+        )}
+      </div>
+      <div className="text-[11px] text-default-400 flex items-center gap-1.5 flex-wrap">
+        <GitCommit size={10} />
+        <span>{commit.author_name}</span>
+        <span>·</span>
+        <AppTooltip
+          variant="action"
+          title={formatDateTime(commit.at)}
+          placement="top"
+        >
+          <span className="cursor-help">{formatRelative(commit.at)}</span>
+        </AppTooltip>
+      </div>
+    </div>
+  );
+}

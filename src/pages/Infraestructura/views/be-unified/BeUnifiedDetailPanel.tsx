@@ -1,0 +1,877 @@
+import { Spinner } from "@heroui/spinner";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import {
+  listBeDeploys,
+  listServiceBuilds,
+  mcp,
+  postBeDeploy,
+  postServiceBuild,
+} from "../../../../api/managementClient";
+import type {
+  BuildRequest,
+  FeatureJob,
+  LocalDev,
+  MountRecentCommitsResponse,
+  MountState,
+  PlanKind,
+  PostServiceBuildBody,
+  PostServiceBuildResponse,
+} from "../../../../api/types";
+import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../../components/ChartTooltipCard";
+import { useWorkspace } from "../../../../contexts/WorkspaceContext";
+import { BuildConfirmModal } from "../../../Sandbox/components/builds/BuildConfirmModal";
+import { MountHistoryTable } from "../../../Sandbox/components/MountHistoryTable";
+import { SandboxActionStrip } from "../../../Sandbox/components/SandboxActionStrip";
+import { canBuildPush } from "../../../Sandbox/utils/buildCaps";
+import { PlanChip } from "../../../Pipeline/components/PlanChip";
+import { PlansModal } from "../../../Plans/components/PlansModal";
+import type { PlansModalView } from "../../../Plans/types/modalView";
+import { formatDateTime } from "../../../Plans/utils/formatDateTime";
+import { formatRelative } from "../../../Sandbox/utils/formatRelative";
+import { InfraDetailDrawer } from "../../components/InfraDetailDrawer";
+import type { ProdSnapshot } from "../../components/ProdSnapshotSubheader";
+import {
+  SbxSnapshotSubheader,
+  type SbxSnapshot,
+} from "../../components/SbxSnapshotSubheader";
+import { BeDeployConfirmModal } from "../shared/BeDeployConfirmModal";
+import { BeDeployProgressModal } from "../shared/BeDeployProgressModal";
+import { BeUnifiedBranchCard } from "./BeUnifiedBranchCard";
+import { BeUnifiedCanonicalCard } from "./BeUnifiedCanonicalCard";
+import { BeUnifiedProdColumn } from "./BeUnifiedProdColumn";
+import { BeUnifiedRegistrySection } from "./BeUnifiedRegistrySection";
+import { useBeBranchModel } from "./hooks/useBeBranchModel";
+
+const MOUNT_STALE_MS = 5 * 60 * 1000;
+
+interface Props {
+  selectedSlug: string;
+  devsById: Map<number, LocalDev>;
+  linkedFeatureJob: FeatureJob | null;
+  drawerKey: string | null;
+  onCloseDetail: () => void;
+  onRequestMount: (mount: MountState) => void;
+  onCreateWorktree: (mount: MountState) => void;
+  onOpenDrawer: (key: string) => void;
+  onCloseDrawer: () => void;
+}
+
+type DeployView =
+  | { kind: "confirm"; version: string }
+  | { kind: "progress"; version: string; remoteDeployId: number }
+  | null;
+
+/** Detail panel unificado BE (Fase 9). Layout 4-col: sandbox `col-span-3`
+ *  + producción `col-span-1`. Sandbox area = operación (canonical +
+ *  branches + registry). Producción = informativa + rollback.
+ *
+ *  Queries (todas reusan keys existentes para dedup automático):
+ *   - `["getMountState", slug]` — GET /services/{slug}/mount.
+ *   - `["listServiceBuilds"]` — cross-backend build history.
+ *   - `["infra","prod","be","deploys"]` — cross-backend deploys history.
+ *   - `["infra","prod","be","deploy-detail", slug, remoteDeployId]` — dedup
+ *     con el accordion de steps del `BeUnifiedProdColumn`.
+ *
+ *  Mutations owned localmente:
+ *   - `postServiceBuild` — dispara build+push.
+ *   - `postBeDeploy` — dispara deploy prod O rollback (misma llamada,
+ *     tag distinto según endpoint doc). */
+export function BeUnifiedDetailPanel(props: Props) {
+  const { has } = useWorkspace();
+  const canBuildForSlug = canBuildPush(has, props.selectedSlug);
+  const canPromoteProd = has("promote_prod", {
+    type: "service",
+    id: props.selectedSlug,
+  });
+  const qc = useQueryClient();
+
+  const [planModalView, setPlanModalView] = useState<PlansModalView>(null);
+  const [buildConfirm, setBuildConfirm] = useState<{
+    gitRefHint: string | null;
+  } | null>(null);
+  const [deployView, setDeployView] = useState<DeployView>(null);
+  const [commitDrawer, setCommitDrawer] = useState<{
+    sha: string;
+    ref: string;
+    worktreeLabel: string | null;
+  } | null>(null);
+
+  const handleOpenPlan = (planId: number, _kind: PlanKind) => {
+    setPlanModalView({ kind: "detail", planId });
+  };
+
+  const handleOpenCommitDrawer = (input: {
+    sha: string;
+    ref: string;
+    worktreeLabel: string | null;
+  }) => {
+    setCommitDrawer(input);
+  };
+
+  const mountQuery = useQuery({
+    queryKey: ["getMountState", props.selectedSlug],
+    queryFn: async () =>
+      (
+        await mcp.get<MountState>(
+          `/api/management/services/${props.selectedSlug}/mount`,
+        )
+      ).data,
+    staleTime: MOUNT_STALE_MS,
+    refetchOnMount: false,
+  });
+  const mount = mountQuery.data ?? null;
+
+  const buildsQuery = useQuery({
+    queryKey: ["listServiceBuilds"],
+    queryFn: listServiceBuilds,
+    staleTime: 15_000,
+  });
+  const serviceBuildsItem = buildsQuery.data?.items.find(
+    (it) => it.service_slug === props.selectedSlug,
+  );
+  const allBuilds: BuildRequest[] = serviceBuildsItem?.history ?? [];
+
+  const deploysQuery = useQuery({
+    queryKey: ["infra", "prod", "be", "deploys"],
+    queryFn: listBeDeploys,
+  });
+  const deploysItem =
+    deploysQuery.data?.items.find(
+      (it) => it.service_slug === props.selectedSlug,
+    ) ?? null;
+  const deployHistory = deploysItem?.history ?? [];
+  const lastDeploy = deploysItem?.last ?? null;
+  const currentDeployedVersion =
+    deployHistory.find((d) => d.status === "success")?.version ?? null;
+
+  const model = useBeBranchModel({
+    mount,
+    builds: allBuilds,
+    deploys: deploysItem,
+  });
+
+  const sbxSnapshot = useMemo<SbxSnapshot>(() => {
+    if (model.canonical.isAppliedNow) {
+      return {
+        ref: model.canonical.ref,
+        fullSha: model.canonical.sha,
+        shortSha: model.canonical.shortSha,
+        authorName: model.canonical.authorName,
+        committedAt: model.canonical.committedAt,
+        label: "canonical",
+      };
+    }
+    const applied = model.branches.find((b) => b.sbx.isApplied);
+    if (applied) {
+      return {
+        ref: applied.name,
+        fullSha: applied.sbx.headSha,
+        shortSha: applied.sbx.headShortSha,
+        authorName: null,
+        committedAt: null,
+        label: applied.sbx.worktreeLabel,
+      };
+    }
+    return {
+      ref: null,
+      fullSha: null,
+      shortSha: null,
+      authorName: null,
+      committedAt: null,
+      label: null,
+    };
+  }, [model]);
+
+  const prodSnapshot = useMemo<ProdSnapshot>(() => {
+    const running = model.branches.find((b) => b.isRunningInProd);
+    if (!running || !running.prod.currentDeploy) {
+      return {
+        ref: null,
+        fullSha: null,
+        shortSha: null,
+        version: null,
+        deployedByName: null,
+        deployedAt: null,
+      };
+    }
+    return {
+      ref: running.name,
+      fullSha: running.prod.sha,
+      shortSha: running.prod.sha ? running.prod.sha.slice(0, 8) : null,
+      version: running.prod.version,
+      deployedByName: running.prod.currentDeploy.requested_by.name,
+      deployedAt: running.prod.currentDeploy.created_at,
+    };
+  }, [model]);
+
+  const buildMutation = useMutation<
+    PostServiceBuildResponse,
+    unknown,
+    PostServiceBuildBody
+  >({
+    mutationFn: (body) => postServiceBuild(props.selectedSlug, body),
+    onSuccess: () => {
+      setBuildConfirm(null);
+      qc.invalidateQueries({ queryKey: ["listServiceBuilds"] });
+    },
+  });
+
+  const deployMutation = useMutation({
+    mutationFn: (input: { version: string }) =>
+      postBeDeploy(props.selectedSlug, { version: input.version }),
+    onSuccess: (data, variables) => {
+      if (data.remote_deploy_id != null) {
+        setDeployView({
+          kind: "progress",
+          version: variables.version,
+          remoteDeployId: data.remote_deploy_id,
+        });
+      } else {
+        setDeployView(null);
+      }
+      qc.invalidateQueries({ queryKey: ["infra", "prod", "be", "deploys"] });
+    },
+  });
+
+  const handleRequestBuild = (_gitRef: string) => {
+    // El BuildConfirmModal maneja la selección fina (latest/commit/manual);
+    // no forzamos el ref desde acá — el user puede confirmar el default.
+    setBuildConfirm({ gitRefHint: _gitRef });
+  };
+
+  const handleRequestDeploy = (version: string) => {
+    setDeployView({ kind: "confirm", version });
+  };
+
+  return (
+    <div className="flex flex-col h-full min-h-0">
+      <header className="p-4 border-b border-divider flex-shrink-0 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-foreground truncate">
+            {props.selectedSlug}
+          </h2>
+          {props.linkedFeatureJob && (
+            <AppTooltip
+              variant="action"
+              title={`Feature job #${props.linkedFeatureJob.id} · plan #${props.linkedFeatureJob.plan_id ?? "?"}`}
+            >
+              <p className="text-[11px] text-primary mt-0.5 cursor-help">
+                FJ #{props.linkedFeatureJob.id} —{" "}
+                {props.linkedFeatureJob.status}
+              </p>
+            </AppTooltip>
+          )}
+        </div>
+        <SandboxActionStrip
+          serviceSlug={props.selectedSlug}
+          mount={mount}
+          onRequestMount={props.onRequestMount}
+          onCreateWorktree={props.onCreateWorktree}
+          onClose={props.onCloseDetail}
+        />
+      </header>
+
+      <div className="flex-1 overflow-auto p-4">
+        {mountQuery.isLoading && (
+          <div className="flex items-center gap-2 text-default-500 mb-4">
+            <Spinner size="sm" />
+            <span className="text-sm">Cargando estado del mount…</span>
+          </div>
+        )}
+        {mountQuery.error && (
+          <div className="mb-4">
+            <ApiErrorMessage error={mountQuery.error} />
+          </div>
+        )}
+        {buildsQuery.error && (
+          <div className="mb-4">
+            <ApiErrorMessage error={buildsQuery.error} />
+          </div>
+        )}
+        {deploysQuery.error && (
+          <div className="mb-4">
+            <ApiErrorMessage error={deploysQuery.error} />
+          </div>
+        )}
+
+        {mount && (
+          <div className="grid grid-cols-1 xl:grid-cols-8 gap-4">
+            <section className="xl:col-span-5 flex flex-col gap-4 min-w-0">
+              <SbxSnapshotSubheader sbx={sbxSnapshot} />
+
+              <BeUnifiedCanonicalCard
+                serviceSlug={props.selectedSlug}
+                canonical={model.canonical}
+                onOpenDrawer={props.onOpenDrawer}
+                onOpenPlan={handleOpenPlan}
+              />
+
+              <section
+                aria-labelledby="be-branches-heading"
+                className="space-y-2"
+              >
+                <h3
+                  id="be-branches-heading"
+                  className="text-xs font-semibold text-default-700 uppercase tracking-wide"
+                >
+                  Ramas activas ({model.branches.length})
+                </h3>
+                {model.branches.length === 0 ? (
+                  <p className="text-xs text-default-500 border border-dashed border-divider rounded-md p-4 text-center">
+                    Sin ramas activas (ni worktrees, ni deploy prod, ni builds
+                    recientes).
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {model.branches.map((branch) => (
+                      <BeUnifiedBranchCard
+                        key={branch.name}
+                        serviceSlug={props.selectedSlug}
+                        branch={branch}
+                        devsById={props.devsById}
+                        canBuildPush={canBuildForSlug}
+                        canPromoteProd={canPromoteProd}
+                        onRequestBuild={handleRequestBuild}
+                        onRequestDeploy={handleRequestDeploy}
+                        onOpenDrawer={props.onOpenDrawer}
+                        onOpenPlan={handleOpenPlan}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <BeUnifiedRegistrySection
+                serviceSlug={props.selectedSlug}
+                mount={mount}
+                model={model}
+                allBuilds={allBuilds}
+                devsById={props.devsById}
+                canPromoteProd={canPromoteProd}
+                onRequestDeploy={handleRequestDeploy}
+                onOpenDrawer={props.onOpenDrawer}
+                onOpenPlan={handleOpenPlan}
+                onOpenCommitDrawer={handleOpenCommitDrawer}
+              />
+            </section>
+
+            <div className="xl:col-span-3 min-w-0">
+              <BeUnifiedProdColumn
+                serviceSlug={props.selectedSlug}
+                sbxSnapshot={sbxSnapshot}
+                prodSnapshot={prodSnapshot}
+                history={deployHistory}
+                lastDeploy={lastDeploy}
+                canPromoteProd={canPromoteProd}
+                currentVersion={currentDeployedVersion}
+                onRequestDeploy={handleRequestDeploy}
+                onOpenDrawer={props.onOpenDrawer}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <InfraDetailDrawer
+        isOpen={!!props.drawerKey && !!mount}
+        onClose={props.onCloseDrawer}
+        title={props.selectedSlug}
+        subtitle={props.drawerKey ?? undefined}
+      >
+        {mount && props.drawerKey && (
+          <BeDrawerContent
+            slug={props.selectedSlug}
+            mount={mount}
+            drawerKey={props.drawerKey}
+            devsById={props.devsById}
+            builds={allBuilds}
+          />
+        )}
+      </InfraDetailDrawer>
+
+      <InfraDetailDrawer
+        isOpen={!!commitDrawer && !!mount}
+        onClose={() => setCommitDrawer(null)}
+        title={`Commit ${commitDrawer?.sha.slice(0, 8) ?? ""}`}
+        subtitle={commitDrawer?.ref ?? undefined}
+        widthClass="xl:w-[40%]"
+      >
+        {commitDrawer && (
+          <CommitDrawerContent
+            serviceSlug={props.selectedSlug}
+            sha={commitDrawer.sha}
+            gitRef={commitDrawer.ref}
+            worktreeLabel={commitDrawer.worktreeLabel}
+            onOpenPlan={handleOpenPlan}
+          />
+        )}
+      </InfraDetailDrawer>
+
+      {buildConfirm && (
+        <BuildConfirmModal
+          serviceSlug={props.selectedSlug}
+          mutation={buildMutation}
+          onClose={() => {
+            setBuildConfirm(null);
+            buildMutation.reset();
+          }}
+        />
+      )}
+
+      {deployView?.kind === "confirm" && (
+        <BeDeployConfirmModal
+          serviceSlug={props.selectedSlug}
+          version={deployView.version}
+          isPending={deployMutation.isPending}
+          error={deployMutation.error}
+          onConfirm={() =>
+            deployMutation.mutate({ version: deployView.version })
+          }
+          onCancel={() => {
+            setDeployView(null);
+            deployMutation.reset();
+          }}
+        />
+      )}
+
+      {deployView?.kind === "progress" && (
+        <BeDeployProgressModal
+          serviceSlug={props.selectedSlug}
+          remoteDeployId={deployView.remoteDeployId}
+          onClose={() => {
+            setDeployView(null);
+            qc.invalidateQueries({
+              queryKey: ["infra", "prod", "be", "deploys"],
+            });
+          }}
+        />
+      )}
+
+      <PlansModal
+        view={planModalView}
+        onClose={() => setPlanModalView(null)}
+        onSetView={setPlanModalView}
+      />
+    </div>
+  );
+}
+
+// ---- Drawer dispatcher --------------------------------------------
+
+function BeDrawerContent({
+  slug,
+  mount,
+  drawerKey,
+  devsById,
+  builds,
+}: {
+  slug: string;
+  mount: MountState;
+  drawerKey: string;
+  devsById: Map<number, LocalDev>;
+  builds: BuildRequest[];
+}) {
+  if (drawerKey === "history") {
+    return (
+      <div className="p-4">
+        <h3 className="text-sm font-semibold text-foreground mb-3">
+          Historial completo de eventos mount
+        </h3>
+        <MountHistoryTable serviceSlug={slug} devsById={devsById} />
+      </div>
+    );
+  }
+  if (drawerKey.startsWith("wt:")) {
+    const label = drawerKey.slice(3);
+    return <WorktreeDrawerContent slug={slug} mount={mount} label={label} />;
+  }
+  if (drawerKey.startsWith("build:")) {
+    const id = Number.parseInt(drawerKey.slice(6), 10);
+    const build = builds.find((b) => b.id === id) ?? null;
+    return <BuildDrawerContent build={build} id={id} />;
+  }
+  if (drawerKey.startsWith("branch:")) {
+    const name = drawerKey.slice(7);
+    return (
+      <p className="p-4 text-sm text-default-500">
+        Rama <code className="font-mono">{name}</code> sin worktree activo en el
+        sandbox. Para ver el diff, montá un worktree con "Nuevo worktree" arriba
+        en el header.
+      </p>
+    );
+  }
+  return (
+    <p className="p-4 text-sm text-default-500">
+      Contenido desconocido: <code className="font-mono">{drawerKey}</code>.
+    </p>
+  );
+}
+
+function BuildDrawerContent({
+  build,
+  id,
+}: {
+  build: BuildRequest | null;
+  id: number;
+}) {
+  if (!build) {
+    return (
+      <p className="p-4 text-sm text-default-500">
+        Build #{id} no encontrado en el listado (puede haber caído fuera del cap
+        de historial).
+      </p>
+    );
+  }
+  return (
+    <div className="p-4 space-y-3">
+      <h3 className="text-sm font-semibold text-foreground">
+        Build #{build.id}
+      </h3>
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-xs">
+        <Term>Ref</Term>
+        <Desc mono>{build.git_ref}</Desc>
+        <Term>Status</Term>
+        <Desc>{build.status}</Desc>
+        {build.result?.version && (
+          <>
+            <Term>Version</Term>
+            <Desc mono>{build.result.version}</Desc>
+          </>
+        )}
+        {build.result?.sha && (
+          <>
+            <Term>SHA</Term>
+            <Desc mono breakAll>
+              {build.result.sha}
+            </Desc>
+          </>
+        )}
+        <Term>Cuándo</Term>
+        <Desc>{formatDateTime(build.created_at)}</Desc>
+        {build.detail && (
+          <>
+            <Term>Detalle</Term>
+            <Desc className="text-danger-700">{build.detail}</Desc>
+          </>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+function WorktreeDrawerContent({
+  slug,
+  mount,
+  label,
+}: {
+  slug: string;
+  mount: MountState;
+  label: string;
+}) {
+  const worktrees = mount.worktrees ?? [];
+  const wtRaw = worktrees.find((w) =>
+    typeof w === "string" ? w === label : w.label === label,
+  );
+  const wt = typeof wtRaw === "string" ? { label: wtRaw, git: null } : wtRaw;
+
+  const commitsQuery = useQuery({
+    queryKey: ["mountRecentCommits", slug, label, 10],
+    queryFn: async () =>
+      (
+        await mcp.get<MountRecentCommitsResponse>(
+          `/api/management/services/${slug}/mount/recent_commits`,
+          { params: { worktree: label, limit: 10 } },
+        )
+      ).data,
+    staleTime: 60_000,
+  });
+
+  const commits = commitsQuery.data?.commits ?? [];
+
+  if (!wt) {
+    return (
+      <p className="p-4 text-sm text-default-500">
+        Worktree <code className="font-mono">{label}</code> no encontrado.
+      </p>
+    );
+  }
+
+  const git = wt.git;
+  const ref = git?.ref ?? (typeof wtRaw === "object" ? wtRaw.branch : null);
+
+  return (
+    <div className="p-4 space-y-4">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground mb-2">
+          Worktree <code className="font-mono">{label}</code>
+        </h3>
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-xs">
+          <Term>Ref</Term>
+          <Desc mono>{ref ?? "—"}</Desc>
+          <Term>HEAD SHA</Term>
+          <Desc mono breakAll>
+            {git?.head_sha ?? "—"}
+          </Desc>
+          <Term>Dirty</Term>
+          <Desc>{git?.dirty ? "sí" : "no"}</Desc>
+          {git?.head_subject && (
+            <>
+              <Term>Commit</Term>
+              <Desc>{git.head_subject}</Desc>
+            </>
+          )}
+          {git?.head_author && (
+            <>
+              <Term>Autor</Term>
+              <Desc>
+                {git.head_author}
+                {git.head_author_email && (
+                  <span className="text-default-500">
+                    {" "}
+                    ({git.head_author_email})
+                  </span>
+                )}
+              </Desc>
+            </>
+          )}
+          {git?.head_at && (
+            <>
+              <Term>Cuándo</Term>
+              <Desc>{formatDateTime(git.head_at)}</Desc>
+            </>
+          )}
+          {!git && (
+            <>
+              <Term>Git</Term>
+              <Desc>Host git ↯ — sin datos enriquecidos.</Desc>
+            </>
+          )}
+        </dl>
+      </div>
+
+      <div>
+        <h4 className="text-xs font-semibold text-default-700 uppercase tracking-wide mb-2">
+          Últimos commits
+        </h4>
+        {commitsQuery.isLoading && (
+          <div className="flex items-center gap-2 text-default-500">
+            <Spinner size="sm" />
+            <span className="text-xs">Cargando commits…</span>
+          </div>
+        )}
+        {commitsQuery.error && <ApiErrorMessage error={commitsQuery.error} />}
+        {commitsQuery.data && commits.length === 0 && (
+          <p className="text-xs text-default-500">
+            Sin commits en el rango consultado.
+          </p>
+        )}
+        {commits.length > 0 && (
+          <ol className="space-y-1.5">
+            {commits.map((c) => (
+              <li
+                key={c.sha}
+                className="border border-default-200 rounded-md p-2 text-xs space-y-0.5"
+              >
+                <div className="flex items-center gap-2">
+                  <code className="text-default-500 text-[11px]">
+                    {c.short}
+                  </code>
+                  <span className="text-foreground truncate">{c.subject}</span>
+                </div>
+                <div className="text-[11px] text-default-400">
+                  {c.author_name} ·{" "}
+                  <AppTooltip
+                    variant="action"
+                    title={formatDateTime(c.at)}
+                    placement="top"
+                  >
+                    <span className="cursor-help">{formatRelative(c.at)}</span>
+                  </AppTooltip>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Contenido del drawer left-side abierto desde el hash de una row de la
+ *  registry table. Fetcha los últimos 10 commits del worktree que matchea
+ *  el ref del build (dedup con `CommitDetailAccordion` por query key),
+ *  busca la row con el sha exacto o prefixed, y renderiza:
+ *
+ *  - Sha full + short + ref.
+ *  - Subject, author, when, parents.
+ *  - `PlanChip` cuando `commit.linked_plan_ref` está presente (BE debe
+ *    emitir el campo, FR #2163 abierta). Click en el chip abre el modal
+ *    embebido del plan via `onOpenPlan` (que hoistea `PlansModal`). */
+function CommitDrawerContent({
+  serviceSlug,
+  sha,
+  gitRef,
+  worktreeLabel,
+  onOpenPlan,
+}: {
+  serviceSlug: string;
+  sha: string;
+  gitRef: string;
+  worktreeLabel: string | null;
+  onOpenPlan: (planId: number, kind: PlanKind) => void;
+}) {
+  const enabled = !!worktreeLabel;
+  const commitsQuery = useQuery({
+    queryKey: ["mountRecentCommits", serviceSlug, worktreeLabel, 10],
+    queryFn: async () =>
+      (
+        await mcp.get<MountRecentCommitsResponse>(
+          `/api/management/services/${serviceSlug}/mount/recent_commits`,
+          { params: { worktree: worktreeLabel, limit: 10 } },
+        )
+      ).data,
+    staleTime: 30_000,
+    enabled,
+  });
+
+  const commits = commitsQuery.data?.commits ?? [];
+  type EnrichedCommit = (typeof commits)[number] & {
+    linked_plan_ref?: {
+      id: number;
+      kind: PlanKind;
+      title: string;
+    } | null;
+  };
+  const commit = commits.find((c) => c.sha === sha || c.sha.startsWith(sha)) as
+    | EnrichedCommit
+    | undefined;
+  const linked = commit?.linked_plan_ref ?? null;
+
+  return (
+    <div className="p-4 space-y-4">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground mb-2">
+          Commit <code className="font-mono">{sha.slice(0, 8)}</code>
+        </h3>
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-xs">
+          <Term>SHA</Term>
+          <Desc mono breakAll>
+            {sha}
+          </Desc>
+          <Term>Ref</Term>
+          <Desc mono>{gitRef}</Desc>
+          {commit && (
+            <>
+              <Term>Subject</Term>
+              <Desc>{commit.subject}</Desc>
+              <Term>Autor</Term>
+              <Desc>
+                {commit.author_name}
+                {commit.author_email && (
+                  <span className="text-default-500">
+                    {" "}
+                    ({commit.author_email})
+                  </span>
+                )}
+              </Desc>
+              <Term>Cuándo</Term>
+              <Desc>
+                {formatDateTime(commit.at)}{" "}
+                <span className="text-default-500">
+                  · hace {formatRelative(commit.at)}
+                </span>
+              </Desc>
+              {commit.parents.length > 0 && (
+                <>
+                  <Term>Parents</Term>
+                  <Desc mono>
+                    {commit.parents.map((p) => p.slice(0, 8)).join(", ")}
+                  </Desc>
+                </>
+              )}
+            </>
+          )}
+        </dl>
+      </div>
+
+      {!enabled && (
+        <p className="text-xs text-default-500 italic">
+          Sin worktree asociado — no se puede resolver el commit en la sandbox
+          local. Solo se muestra la metadata del build.
+        </p>
+      )}
+
+      {enabled && commitsQuery.isLoading && (
+        <div className="flex items-center gap-2 text-default-500">
+          <Spinner size="sm" />
+          <span className="text-xs">Buscando commit en el worktree…</span>
+        </div>
+      )}
+
+      {commitsQuery.error && <ApiErrorMessage error={commitsQuery.error} />}
+
+      {enabled && commitsQuery.isSuccess && !commit && (
+        <p className="text-xs text-default-500 italic">
+          Este commit está fuera de los últimos 10 del worktree{" "}
+          <code className="font-mono">{worktreeLabel}</code>. La metadata
+          extendida no está disponible localmente.
+        </p>
+      )}
+
+      <div>
+        <h4 className="text-xs font-semibold text-default-700 uppercase tracking-wide mb-2">
+          Plan / Bug / FR / Directive origen
+        </h4>
+        {linked ? (
+          <PlanChip
+            planId={linked.id}
+            planKindHint={linked.kind}
+            onOpen={(id) => onOpenPlan(id, linked.kind)}
+          />
+        ) : (
+          <p className="text-xs text-default-500 italic">
+            {enabled && commit
+              ? "Este commit no está enlazado a un plan/bug/FR/directive todavía. El BE aún no emite el campo `linked_plan_ref` (FR #2163 pendiente)."
+              : "Pendiente hasta resolver la metadata del commit."}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Term({ children }: { children: React.ReactNode }) {
+  return (
+    <dt className="text-default-500 uppercase tracking-wide text-[10px] pt-0.5">
+      {children}
+    </dt>
+  );
+}
+
+function Desc({
+  children,
+  mono = false,
+  breakAll = false,
+  className = "",
+}: {
+  children: React.ReactNode;
+  mono?: boolean;
+  breakAll?: boolean;
+  className?: string;
+}) {
+  return (
+    <dd
+      className={[
+        className || "text-default-700",
+        mono ? "font-mono" : "",
+        breakAll ? "break-all" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {children}
+    </dd>
+  );
+}

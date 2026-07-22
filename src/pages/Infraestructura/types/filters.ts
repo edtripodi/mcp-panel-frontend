@@ -1,8 +1,6 @@
-export type InfraEnv = "sandbox" | "prod";
 export type InfraStack = "fe" | "be";
 
 export interface InfraFilters {
-  env: InfraEnv;
   stack: InfraStack;
   slug: string | null;
   drawer: string | null;
@@ -12,7 +10,6 @@ export interface InfraFilters {
 }
 
 export type InfraFilterPatch = {
-  env?: InfraEnv;
   stack?: InfraStack | null;
   slug?: string | null;
   drawer?: string | null;
@@ -21,5 +18,4 @@ export type InfraFilterPatch = {
   tab?: string | null;
 };
 
-export const INFRA_ENV_VALUES: readonly InfraEnv[] = ["sandbox", "prod"];
 export const INFRA_STACK_VALUES: readonly InfraStack[] = ["fe", "be"];

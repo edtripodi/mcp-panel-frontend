@@ -1,50 +1,54 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  INFRA_ENV_VALUES,
   INFRA_STACK_VALUES,
-  type InfraEnv,
   type InfraFilterPatch,
   type InfraFilters,
   type InfraStack,
 } from "../types/filters";
 
-function parseEnv(raw: string | null): InfraEnv {
-  return INFRA_ENV_VALUES.includes(raw as InfraEnv)
-    ? (raw as InfraEnv)
-    : "sandbox";
-}
-
-function defaultStackFor(env: InfraEnv): InfraStack {
-  return env === "sandbox" ? "be" : "fe";
-}
-
-function parseStack(raw: string | null, env: InfraEnv): InfraStack {
+function parseStack(raw: string | null): InfraStack {
   return INFRA_STACK_VALUES.includes(raw as InfraStack)
     ? (raw as InfraStack)
-    : defaultStackFor(env);
+    : "be";
 }
 
 /** URL state centralizado de `/infraestructura`. `patchFilters` usa la forma
  *  funcional de `setSp` (peculiaridad #6 del CLAUDE.md del proyecto) —
  *  imprescindible cuando varios sub-componentes despachan updates en el
  *  mismo tick (tabs + selección de slug + drawer). Nunca leemos `sp` del
- *  closure para computar el próximo valor. */
+ *  closure para computar el próximo valor.
+ *
+ *  Backwards-compat: si entra `?env=sandbox|prod` (link viejo pre-unificación
+ *  Sbx+Prod), lo removemos del URL sin redirect. La selección se ignora — la
+ *  vista unificada por stack muestra ambos entornos siempre. */
 export function useInfraFilters() {
   const [sp, setSp] = useSearchParams();
 
-  const filters: InfraFilters = useMemo(() => {
-    const env = parseEnv(sp.get("env"));
-    return {
-      env,
-      stack: parseStack(sp.get("stack"), env),
+  useEffect(() => {
+    if (sp.has("env")) {
+      setSp(
+        (prev) => {
+          const p = new URLSearchParams(prev);
+          p.delete("env");
+          return p;
+        },
+        { replace: true },
+      );
+    }
+  }, [sp, setSp]);
+
+  const filters: InfraFilters = useMemo(
+    () => ({
+      stack: parseStack(sp.get("stack")),
       slug: sp.get("slug") ?? null,
       drawer: sp.get("drawer") ?? null,
       q: sp.get("q") ?? "",
       leased: sp.get("leased") === "1",
       tab: sp.get("tab") ?? null,
-    };
-  }, [sp]);
+    }),
+    [sp],
+  );
 
   const patchFilters = useCallback(
     (patch: InfraFilterPatch) => {
