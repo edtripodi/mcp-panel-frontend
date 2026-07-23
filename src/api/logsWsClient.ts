@@ -59,7 +59,7 @@ let tokenProvider: (() => string | null) | null = null;
  *  confirmó — pueden diferir mientras viaja el `subscribe`. */
 let desiredTopics: string[] = [];
 /** ¿Esta conexión llegó alguna vez a `ready`? Distingue "el bus no está
- *  publicado" (nginx sin `location /ws`) de una caída transitoria. */
+ *  publicado" (el host devuelve 404 en `/ws`) de una caída transitoria. */
 let everReady = false;
 /** Marca un cierre deliberado (unmount / toggle live off) para que el
  *  handler de `close` no programe una reconexión. */

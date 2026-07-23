@@ -38,6 +38,30 @@ export function formatLogTime(iso: string | null | undefined): string {
   return `${TIME_FORMATTER.format(d)}.${ms}`;
 }
 
+export interface LogTimeParts {
+  /** `dd/mm` */
+  day: string;
+  /** `HH:mm:ss` */
+  time: string;
+  /** `SSS`, vacío si la fecha no parsea. */
+  ms: string;
+}
+
+/** El timestamp partido en las tres piezas que el feed pinta con jerarquía
+ *  distinta: la fecha y la hora tienen que leerse de un vistazo (es el dato
+ *  con el que se cruza un log contra un deploy o un incidente), los
+ *  milisegundos sólo importan cuando ya estás mirando la línea. */
+export function formatLogTimeParts(iso: string | null | undefined): LogTimeParts {
+  if (!iso) return { day: "—", time: "sin hora", ms: "" };
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { day: "—", time: "inválida", ms: "" };
+  return {
+    day: DATE_FORMATTER.format(d),
+    time: TIME_FORMATTER.format(d),
+    ms: String(d.getMilliseconds()).padStart(3, "0"),
+  };
+}
+
 /** `dd/mm` en ART — separadores de día del feed. */
 export function formatLogDay(iso: string | null | undefined): string {
   if (!iso) return "sin fecha";

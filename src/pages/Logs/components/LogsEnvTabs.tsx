@@ -5,12 +5,30 @@ interface EnvTabDef {
   env: LogEnvFilter;
   label: string;
   icon: LucideIcon;
+  /** Clases del estado activo. Mismo lenguaje de color de entorno que
+   *  Infraestructura: Sandbox = secondary, Producción = success. */
+  activeClass: string;
 }
 
 const ENV_TABS: EnvTabDef[] = [
-  { env: "sandbox", label: "Sandbox", icon: Server },
-  { env: "prod", label: "Producción", icon: Rocket },
-  { env: "all", label: "Ambos", icon: Layers },
+  {
+    env: "sandbox",
+    label: "Sandbox",
+    icon: Server,
+    activeClass: "border-secondary text-secondary",
+  },
+  {
+    env: "prod",
+    label: "Producción",
+    icon: Rocket,
+    activeClass: "border-success text-success",
+  },
+  {
+    env: "all",
+    label: "Ambos",
+    icon: Layers,
+    activeClass: "border-primary text-primary",
+  },
 ];
 
 interface Props {
@@ -48,7 +66,7 @@ export function LogsEnvTabs({ value, onChange }: Props) {
               "border-b-2 text-sm transition-colors outline-none",
               "focus-visible:ring-2 focus-visible:ring-primary rounded-t",
               isActive
-                ? "border-primary text-primary"
+                ? t.activeClass
                 : "border-transparent text-default-500 hover:text-foreground hover:border-default-300",
             ].join(" ")}
           >

@@ -25,7 +25,7 @@ export interface LogsToolbarProps {
   onReload: () => void;
   /** Contenido extra a la izquierda (chip de conexión, contadores). */
   startContent?: React.ReactNode;
-  /** Contenido extra a la derecha (CTA del embed). */
+  /** Contenido extra a la derecha (menú de columnas, CTA del embed). */
   endContent?: React.ReactNode;
 }
 
@@ -86,7 +86,11 @@ export function LogsToolbar({
 
         <AppTooltip
           variant="action"
-          title={follow ? "Dejar de seguir el final" : "Seguir el final del feed"}
+          title={
+            follow
+              ? "Dejar de seguir el final (también se suelta al scrollear hacia arriba)"
+              : "Seguir el final del feed (también se engancha al llegar al fondo)"
+          }
         >
           <Button
             isIconOnly

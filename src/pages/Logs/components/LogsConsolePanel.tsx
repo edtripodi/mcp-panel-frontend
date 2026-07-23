@@ -10,6 +10,17 @@ import { logsWs, type LogsWsPayload } from "../../../api/logsWsClient";
 import type { LogEnv } from "../../../api/types";
 import { getAccessToken } from "../../../auth/token";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
+import {
+  getStoredVisibility,
+  setStoredVisibility,
+  type TableColumnVisibility,
+} from "../../../lib/tableColumns";
+import {
+  LOG_COLUMNS,
+  LOGS_FEED_TABLE_ID,
+  type LogColumnKey,
+} from "../utils/logColumns";
 import {
   EMPTY_LOGS_FILTERS,
   LOGS_RANGE_LABELS,
@@ -106,6 +117,17 @@ export function LogsConsolePanel({
   });
   const patch = (p: Partial<ConsoleState>) =>
     setState((prev) => ({ ...prev, ...p }));
+
+  // Preferencia de columnas: localStorage por `tableId`, como el resto de las
+  // tablas del panel. Es la misma consola en `/logs` y en el drawer de
+  // Infraestructura, así que comparten el mismo id a propósito.
+  const [columns, setColumns] = useState<TableColumnVisibility<LogColumnKey>>(
+    () => getStoredVisibility(LOGS_FEED_TABLE_ID, LOG_COLUMNS),
+  );
+  const handleColumnsChange = (next: TableColumnVisibility<LogColumnKey>) => {
+    setColumns(next);
+    setStoredVisibility(LOGS_FEED_TABLE_ID, next);
+  };
 
   const [live, setLive] = useState<LiveBuffer>({ lines: [], lags: [] });
   const wsState = useSyncExternalStore(logsWs.subscribe, logsWs.getState);
@@ -292,11 +314,18 @@ export function LogsConsolePanel({
           </>
         }
         endContent={
-          onOpenFullConsole ? (
-            <Button size="sm" variant="flat" onPress={onOpenFullConsole}>
-              Abrir consola completa
-            </Button>
-          ) : undefined
+          <>
+            <TableColumnsMenu
+              columns={LOG_COLUMNS}
+              value={columns}
+              onChange={handleColumnsChange}
+            />
+            {onOpenFullConsole && (
+              <Button size="sm" variant="flat" onPress={onOpenFullConsole}>
+                Abrir consola completa
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -361,6 +390,8 @@ export function LogsConsolePanel({
         items={items}
         wrap={state.wrap}
         follow={state.follow}
+        onFollowChange={(follow) => patch({ follow })}
+        columns={columns}
         isLoading={historyQuery.isLoading}
         emptyLabel={emptyLabel}
         hoveredSource={state.hoveredSource}

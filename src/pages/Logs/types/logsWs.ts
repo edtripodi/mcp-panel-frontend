@@ -28,12 +28,12 @@ export type LogsWsFrameDown =
 
 /** Estados de la conexión.
  *
- *  - `unavailable` es el caso de hoy: el nginx público no tiene
- *    `location /ws`, el handshake vuelve 200 text/html en vez de 101 y el
- *    browser emite error+close sin código útil. Tras 2 intentos sin haber
- *    llegado nunca a `ready` se corta el loop, se avisa "sólo histórico" y
- *    el resto de la consola sigue funcionando. Cuando el proxy exista se
- *    enciende solo — no hay flag que borrar.
+ *  - `unavailable` es el caso de hoy: el host público no sirve el bus — el
+ *    handshake muere en 404 en vez de 101 y el browser emite error+close sin
+ *    código útil. Tras 2 intentos sin haber llegado nunca a `ready` se corta
+ *    el loop, se avisa "sólo histórico" y el resto de la consola sigue
+ *    funcionando. Cuando el `/ws` conteste se enciende solo — no hay flag
+ *    que borrar. Ver `_VIEW.md` §"Cómo habilitar el live tail".
  *  - `auth_failed` (4401), `forbidden` (4403) y `protocol_error` (4400) son
  *    terminales: reintentar sólo generaría ruido. */
 export type LogsWsStatus =

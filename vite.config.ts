@@ -45,11 +45,20 @@ export default defineConfig(async ({ mode }) => {
   const mgmtTarget =
     process.env.VITE_DEV_MGMT_TARGET || "https://mcp-admin.indetec.com.ar";
 
-  // Target del bus WS (`/ws`). Va aparte del REST a propósito: el nginx
-  // público NO tiene `location /ws` todavía (verificado 2026-07-23: el
-  // handshake vuelve 200 text/html del SPA, mientras `/ws/chat` sí da 101),
-  // así que apuntarlo al host público no sirve. El MCP sirve `/ws` desde la
-  // misma app que `/api/management/*`, en el puerto 8765 del host.
+  // Target del bus WS (`/ws`). Va aparte del REST a propósito: el host
+  // público todavía no lo sirve, así que apuntarlo ahí no alcanza.
+  //
+  // Re-verificado 2026-07-23 (segunda pasada): el nginx ya NO manda `/ws` al
+  // fallback del SPA — ahora llega al upstream del MCP, pero ese upstream no
+  // tiene la ruta. Sin token da 401 `Bearer realm="mcp"` (el middleware de
+  // auth corre antes del router) y CON token válido da 404 `Not Found`
+  // text/plain. `/ws/chat` en cambio sigue dando 101 + frame `ready`, o sea
+  // que el upgrade a través de nginx/Cloudflare funciona: lo que falta es
+  // publicar el bus, que corre en el 8765 del host.
+  //
+  // (Nota para futuras verificaciones: probar con curl da falsos negativos.
+  // Cloudflare corta con 403 `error code: 1010` por User-Agent — usar un
+  // cliente WS real con UA de browser.)
   //
   // Para tener live tail en localhost: abrí un túnel al MCP
   //   ssh -N -L 8765:localhost:8765 <user>@<host-del-mcp>
@@ -102,7 +111,7 @@ export default defineConfig(async ({ mode }) => {
         },
         // Bus WS del MCP (live tail de logs). `ws: true` hace el upgrade;
         // con target https el proxy negocia wss. Ver `wsTarget` arriba: por
-        // default apunta al host público, que todavía no rutea `/ws`.
+        // default apunta al host público, que todavía no sirve `/ws`.
         //
         // El chat va aparte porque su upstream es otro (el supervisor del
         // host, `:8770`): si `/ws` se lo comiera por prefijo, apuntar el bus

@@ -30,7 +30,8 @@ src/pages/Logs/
 │   ├── mergeLogLines.ts        compareLogTs · merge de targets · juntura backfill↔live
 │   ├── liveFilter.ts           filtro client-side autorizado del buffer + matchesSelection
 │   ├── levelMeta.ts            paleta única por dominio + normalización de niveles
-│   ├── formatLogTime.ts        HH:mm:ss.SSS en ART
+│   ├── formatLogTime.ts        HH:mm:ss.SSS en ART (entero y en piezas)
+│   ├── logColumns.ts          specs + anchos de las columnas del feed
 │   └── downloadLogs.ts         dump .log del buffer visible
 └── components/
     ├── LogsConsolePanel.tsx    ★ AGNÓSTICO — queries + WS adentro; lo usan ambas páginas
@@ -61,7 +62,7 @@ Los filtros van **arriba** de la columna izquierda y el árbol abajo, con el scr
 
 | Control | Widget | Por qué |
 |---|---|---|
-| Entorno | **3 tabs** (`LogsEnvTabs`) | Es el eje excluyente del contrato — fuentes, topics y particiones están separadas por env. Merece un control siempre visible, no un desplegable. Mismo lenguaje visual que `InfraStackSubTabs`. |
+| Entorno | **3 tabs** (`LogsEnvTabs`) | Es el eje excluyente del contrato — fuentes, topics y particiones están separadas por env. Merece un control siempre visible, no un desplegable. Mismo lenguaje visual que `InfraStackSubTabs`, con el color de entorno de Infraestructura en la tab activa: Sandbox `secondary`, Producción `success`, Ambos `primary`. |
 | Nivel | `Select` multi | Es el único filtro que el server acepta como csv; el multi-select mapea 1:1. |
 | Ventana | `SelectorRangoHoras` **icon-only** | Comparte fila con el nivel. El rango vigente se lee en el tooltip y el menú de presets vive en el popover. Ver abajo. |
 | Limpiar | Icon button + `AppTooltip variant="action"` | Sin label inline: es una acción secundaria y compite por el ancho de una columna de 3/12. Deshabilitado sin filtros activos, con el tooltip explicando por qué. |
@@ -112,7 +113,9 @@ El commit del `Autocomplete` pasa por un `useRef` espejo del texto: dentro de un
 | `live` | `LogsConsolePanel` | `{lines, lags}` | Ring buffer del vivo (cap 5.000 líneas / 50 lags). |
 | `pendingRef` | `LogsConsolePanel` | `useRef<LogsWsPayload[]>` | Acumula fuera de React entre flushes. |
 | `pausedRef` | `LogsConsolePanel` | `useRef<boolean>` | Espejo para el `setInterval` de larga vida. |
+| `columns` | `LogsConsolePanel` | `TableColumnVisibility<LogColumnKey>` | Columnas visibles del feed. Persiste en localStorage (`mcp-panel:cols:logs-feed`), no en la URL. |
 | `viewport` | `LogsFeed` | `{top, height}` | Windowing. |
+| `atBottom` · `pending` | `LogsFeed` | `boolean` · `number` | Si el scroll está pegado al fondo y cuántos ítems entraron desde que se soltó. |
 | `ui` | `LogSourceTree` | `{collapsedEnvs, expandedSlugs}` | Plegado del árbol. |
 | `text` | `LogsFilters` | `{logger, search}` | Estado local de los inputs antes del commit. |
 | `mode` | `LogsFilters` | `SearchMode` | Texto vs. regex del input unificado. |
@@ -159,12 +162,17 @@ No hay mutations: la consola es de sólo lectura.
 
 ### `LogsFeed`
 
-`{items, wrap, follow, isLoading, emptyLabel, onSelectLine?, selectedId?, hoveredSource?, onHoverSource?}`. Windowing propio sobre filas de alto fijo (`ROW_H = 22`); con `wrap` activo las filas dejan de medir igual, así que se apaga y se rendea la cola del buffer **avisando cuántas líneas quedaron arriba**.
+`{items, wrap, follow, onFollowChange?, columns, isLoading, emptyLabel, onSelectLine?, selectedId?, hoveredSource?, onHoverSource?}`. Windowing propio sobre filas de alto fijo (`ROW_H = 22`); con `wrap` activo las filas dejan de medir igual, así que se apaga y se rendea la cola del buffer **avisando cuántas líneas quedaron arriba**.
 
+- **El `follow` se suelta y se re-engancha con el gesto, no sólo con el botón.** Scrollear hacia arriba apaga el follow (`onFollowChange(false)`) y volver al fondo lo prende: leer un tramo viejo no lo puede interrumpir el flush de las líneas que siguen entrando. El scroll programático del auto-follow aterriza siempre en el fondo, así que nunca se auto-desengancha. El umbral es `STICK_EPS = 24`, **no** los 100px del chat (`SCROLL_BOTTOM_THRESHOLD_PX`): con filas de 22px, 100px significa que subir cuatro líneas todavía cuenta como "estoy en el fondo" y el flush siguiente te devuelve al final — el bug exacto que se estaba arreglando.
+- **Desenganchado aparece el FAB de bajar al final**, calcado del `ScrollToBottomFab` del chat (misma posición, mismo badge de pendientes). Se rendea **afuera** del scroller: por orden de árbol le gana al `sticky z-10` del separador de día sin tener que subirle el z-index — la trampa de §12 del CLAUDE.md.
+- **El contador de pendientes se reencuadra cuando la lista se achica** (limpiar, refetch, cambio de filtros); si no, el ancla vieja lo dejaría inflado.
+- **Las columnas se muestran/ocultan con `TableColumnsMenu`** (`tableId = "logs-feed"`), como el resto de las tablas del panel. `msg` es `alwaysVisible` — sin el mensaje la fila no dice nada — y `logger` viene apagada por default: es un dotted path largo y repetido que sirve para rastrear una línea puntual, no para leer el feed corrido. Los anchos viven en `utils/logColumns.ts` porque el header queda **fuera** del scroller (no scrollea con el contenido) y es un nodo distinto de las filas: leer el ancho de una sola fuente es lo único que los mantiene alineados. El header lleva además un `border-l-2` transparente que compensa el de las filas.
+- **La hora es lo más fuerte de la fila.** Era `text-default-400` — el dato con el que se cruza un log contra un deploy o un incidente estaba en el color más tenue de la fila. Ahora `HH:mm:ss` va en `text-default-700 font-semibold` y los milisegundos quedan atenuados aparte (`formatLogTimeParts` devuelve las tres piezas), más una columna `Fecha` propia (`dd/mm`) prendida por default: el separador de día sigue estando, pero exige mirar hacia arriba para saber de qué día es la línea que tenés adelante.
 - **`wrap` viene activado por defecto**: un mensaje cortado esconde justo la parte que importa (el traceback, el payload) y obliga a abrir el detalle.
 - **El offset del window se aplica con `padding`, no con `transform`.** Un ancestro transformado crea un containing block y rompe el `position: sticky` del separador de día.
 - **Toda fila de alto fijo lleva `overflow-hidden`.** Sin eso, el contenido que no entra en los 22px se derrama sobre la fila siguiente y se lee superpuesto — pasaba con las marcas de `lag`, cuyo texto wrapea en una columna angosta.
-- **Las columnas de ancho fijo llevan `whitespace-nowrap` y hay que medirlas, no estimarlas.** La celda de hora era `w-[86px]`, pero `HH:mm:ss.SSS` son 12 caracteres que a `text-xs` de `ui-monospace` miden ~86.4px: el último dígito wrapeaba a una segunda línea, dejaba un dígito huérfano bajo cada timestamp y estiraba la fila a 32px, rompiendo el `ROW_H = 22` del windowing. Quedó en `w-[92px]` + `whitespace-nowrap`. Se ve igual en el histórico, pero sólo se hizo evidente con el volumen de líneas del vivo.
+- **Las columnas de ancho fijo llevan `whitespace-nowrap` y hay que medirlas, no estimarlas.** La celda de hora era `w-[86px]`, pero `HH:mm:ss.SSS` son 12 caracteres que a `text-xs` de `ui-monospace` miden ~86.4px: el último dígito wrapeaba a una segunda línea, dejaba un dígito huérfano bajo cada timestamp y estiraba la fila a 32px, rompiendo el `ROW_H = 22` del windowing. Quedó en `w-[96px]` + `whitespace-nowrap` (los 4px extra sobre los 92 originales son el aire del `font-semibold`). Se ve igual en el histórico, pero sólo se hizo evidente con el volumen de líneas del vivo.
 - **El separador de día es `sticky top-0` con superficie opaca** (`bg-content1`): queda anclado mientras se recorren logs de esa fecha y el siguiente lo empuja. Con windowing el divider real puede haber quedado fuera de la ventana montada, así que se inyecta uno **sintético** al principio (`dayAtIndex` busca la línea más cercana hacia arriba) y se descuenta su alto del `paddingTop` para no correr la cuenta del scroll. El divider de "en vivo" **no** es sticky: marca un punto del stream, no un tramo.
 
 ### `LogsFilters` · `LogsEnvTabs` · `LogsToolbar` · `LogsConnectionChip` · `LogLineModal`
@@ -173,7 +181,7 @@ No hay mutations: la consola es de sólo lectura.
 
 ## Componentes shared usados
 
-`ApiErrorMessage` (único canal de error), `AppTooltip` (`components/ChartTooltipCard`), `CopyButton`, `formatDateTime` (`pages/Plans/utils`), `InfraDetailDrawer` (reusado por el embed, no duplicado), HeroUI `Card`/`Chip`/`Button`/`Input`/`Select`/`Skeleton`/`Modal`/`DatePicker`.
+`ApiErrorMessage` (único canal de error), `AppTooltip` (`components/ChartTooltipCard`), `CopyButton`, `TableColumnsMenu` + `lib/tableColumns` (mostrar/ocultar columnas del feed), `formatDateTime` (`pages/Plans/utils`), `InfraDetailDrawer` (reusado por el embed, no duplicado), HeroUI `Card`/`Chip`/`Button`/`Input`/`Select`/`Skeleton`/`Modal`/`DatePicker`.
 
 ## Decisiones de diseño
 
@@ -189,6 +197,8 @@ No hay mutations: la consola es de sólo lectura.
 10. **"Limpiar" es un corte por timestamp, no un borrado**: lo que llega después sigue entrando y el backfill queda intacto en la cache.
 11. **Conexión scoped a la vista** (connect on mount / disconnect on unmount), a diferencia del chat que sobrevive al cambio de ruta: el volumen de logs no justifica mantenerla viva.
 12. **Hora en ART, comparaciones y export en UTC.** `formatLogTime` usa `Intl` con `America/Argentina/Buenos_Aires` y agrega los milisegundos a mano; `compareLogTs` compara por valor (`Date.parse`) porque el histórico devuelve `+00:00` y el WS `Z`.
+13. **Las columnas persisten en localStorage, no en la URL** — a diferencia del preset, el live y la línea abierta. Es preferencia de quien mira, no parte de la vista que se comparte: un link a una línea de ERROR tiene que abrirse igual para todos. Sigue el canon del panel (`TableColumnsMenu` + `tableId`), y `/logs` y el drawer de Infraestructura comparten el mismo `tableId` a propósito: es la misma consola.
+14. **El follow es estado del panel, escrito por dos manos.** El botón de la toolbar y el gesto de scroll patchean el mismo `state.follow` en vez de tener cada uno el suyo, así que el icono de la toolbar refleja siempre lo que está pasando de verdad.
 
 ## Edge cases
 
@@ -198,6 +208,8 @@ No hay mutations: la consola es de sólo lectura.
 - `logsWsClient.ts` — `intentionalClose`: el handler de `close` corre asincrónico; sin el flag, el reset del `disconnect()` haría que un unmount programe una reconexión.
 - `logsWsClient.ts` — 4400/4401/4403 son terminales y no reintentan; 4408 lo cubre el timeout de auth del propio cliente.
 - `LogsFeed.tsx` — con `wrap` activo el windowing se apaga y se muestra la cola del buffer con aviso explícito de cuántas líneas quedaron arriba.
+- `LogsFeed.tsx` — agregar contenido abajo **no** dispara `scroll`, así que el estado de "estoy en el fondo" también se recalcula cuando cambia `items.length`; si no, el FAB no aparecería nunca con el feed desenganchado y quieto.
+- `LogsFeed.tsx` — el catálogo de columnas puede crecer: `getStoredVisibility` mergea el storage sobre los defaults, así que una columna nueva aparece con su default aunque el usuario ya tenga preferencia guardada.
 - `serializeFilters.ts` — `parseLogKey` devuelve `null` para cualquier key que no tenga la forma de 4 segmentos; los consumidores filtran con `filter(Boolean)`.
 - `liveFilter.ts` — un `regex` inválido no filtra nada (el POSIX del server y el de JS no son el mismo dialecto): se muestra de más antes que esconder, y el error real del server ya aparece con `ApiErrorMessage`.
 - `InfraLogsDrawerBody.tsx` — slug ausente del catálogo: explica por qué (un FE recién deployado no aparece hasta que alguien le pegue) y ofrece abrir la consola completa igual.
@@ -206,33 +218,24 @@ No hay mutations: la consola es de sólo lectura.
 
 El histórico funciona hoy sin tocar nada. El **tail en vivo** depende de que `/ws` sea alcanzable, y ahí falta una pieza de infra.
 
-### Estado verificado (2026-07-23, sobre `mcp-admin.indetec.com.ar`)
+### Estado verificado (re-verificado 2026-07-23, segunda pasada)
 
-| Path | Código | Quién atiende |
-|---|---|---|
-| `/api/management/*` | 401 `application/json` | MCP `:8765` |
-| `/mcp/mcp` | 401 `application/json` | MCP `:8765` |
-| `/ws/chat` | **101 Switching Protocols** | supervisor `:8770` |
-| **`/ws`** | **200 `text/html`** | **fallback del SPA** |
-| `/ws/` · `/ws/logs` · `/mcp/ws` · `/events` | 200 `text/html` | fallback del SPA |
-| `/api/management/ws` | 401 `application/json` | MCP, ruta inexistente bajo ese prefijo |
-| `/brief` | 200 `text/html` | fallback del SPA |
+Sobre `mcp-admin.indetec.com.ar`, con un cliente WS real (`websockets`) en vez de curl:
 
-El 401 es la prueba de que esos paths **sí** llegan al MCP (contesta el `BearerAuthMiddleware`). **No hay atajo**: `proxy_pass` preserva el path, así que ningún prefijo ya publicado alcanza el `/ws` del MCP — hace falta el location propio, no hay workaround desde el FE.
+| Path | Sin token | Con `Authorization: Bearer <access>` | Lectura |
+|---|---|---|---|
+| `/ws/chat` | **101** + frame `ready` | 101 | supervisor `:8770`, sano |
+| **`/ws`** | **401** `application/json`, `www-authenticate: Bearer realm="mcp"` | **404 `Not Found`** `text/plain` | llega al MCP `:8765`, **la ruta no existe ahí** |
 
-Hay que probarlo **con `--http1.1`**: sobre HTTP/2 (Cloudflare negocia h2 por default) el mecanismo `Upgrade:` no existe y `/ws/chat` devuelve un 404 engañoso.
+**Cambió el diagnóstico respecto de la primera pasada.** Antes `/ws` devolvía 200 `text/html` — el fallback del SPA, prueba de que nginx nunca lo ruteaba. Ahora contesta el `BearerAuthMiddleware` del MCP (401 sin token, por el mismo criterio que ya usábamos para `/api/management/*`) y, una vez autenticado, la app responde 404. O sea: **el `location` ya está; lo que falta es que el proceso del `:8765` exponga la ruta `/ws`** (o que el location apunte al upstream donde sí vive el bus). Desde el FE sigue sin haber workaround.
 
-```bash
-curl -sI --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" \
-  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-  https://mcp-admin.indetec.com.ar/ws
-```
+El `/ws/chat` sigue dando 101 + `ready`, así que el upgrade a través de nginx + Cloudflare funciona: no es un problema de proxy de WebSockets.
 
-El 200 con `text/html` dice que nginx nunca ruteó `/ws` al MCP: si hubiera llegado y el server no soportara WS, el `EndpointDoc` avisa que el síntoma sería un **401** (el handshake cae en el `BearerAuthMiddleware`), no un HTML.
+**Cómo probarlo sin falsos negativos** — curl no sirve: Cloudflare lo corta con **403 `error code: 1010`** por User-Agent, y sobre HTTP/2 (que CF negocia por default) el mecanismo `Upgrade:` ni existe, así que `/ws/chat` devuelve un 404 engañoso. Usar un cliente WS real; la sonda está en el scratchpad de la sesión (`ws_probe.py`, ~40 líneas sobre `websockets`), o cualquier equivalente que mande el frame `{"type":"auth","token":…}` después del 101.
 
-### Lo que falta en el nginx público
+### Referencia: el location del nginx público
 
-`/ws` lo sirve **el mismo proceso** que `/api/management/*` (`mcp_server.management_http.ws`), que escucha en el **puerto 8765** del host — no es el supervisor del chat (`:8770`, otro upstream). Alcanza con un location propio:
+`/ws` lo sirve **el mismo proceso** que `/api/management/*` (`mcp_server.management_http.ws`), que escucha en el **puerto 8765** del host — no es el supervisor del chat (`:8770`, otro upstream). El bloque, si hubiera que rehacerlo:
 
 ```nginx
 # Bus de eventos del MCP (live tail de logs). Mismo upstream que
@@ -254,10 +257,10 @@ location = /ws {
 }
 ```
 
-- **`location = /ws` (match exacto), no `location /ws`.** El prefijo capturaría también `/ws/chat` y lo mandaría al 8765 en vez del supervisor. Con el match exacto no hay forma de pisar el chat.
-- **No hace falta tocar `Authorization`**: el bearer viaja en el primer frame del protocolo, no en headers.
+- **`location = /ws` (match exacto), no `location /ws`.** El prefijo capturaría también `/ws/chat` y lo mandaría al 8765 en vez del supervisor. Con el match exacto no hay forma de pisar el chat. (El chat sigue dando 101 hoy, así que quien haya tocado el nginx no cayó en esa trampa.)
+- **No hace falta tocar `Authorization`**: el bearer viaja en el primer frame del protocolo, no en headers. De hecho el 401 sin token indica que hay un middleware que lo mira **antes** del router — si el bus queda detrás de ese middleware, el browser no puede satisfacerlo (no puede mandar headers en el handshake) y habría que exceptuar `/ws` como ya está exceptuado `/ws/chat`.
 
-Cuando ese bloque exista, la consola se enciende sola: no hay flag ni código que borrar.
+Cuando el `:8765` conteste 101 en `/ws`, la consola se enciende sola: no hay flag ni código que borrar.
 
 ### Live tail en localhost
 
@@ -291,7 +294,7 @@ Los dos scripts (`mock_bus.py` y una sonda headless que replica la secuencia del
 ## Pendientes / TODOs
 
 - **Nota #681**: alias `@` para `src/` e infra de tests (`vitest`). Candidatos naturales a primer test, todos handlers puros: `sourceSelection`, `serializeFilters`, `topicsForSelection`, `mergeLogLines`, `liveFilter`.
-- **`location = /ws` en el nginx público** — sigue faltando (verificado 2026-07-23; ver "Cómo habilitar el live tail"). Es el único bloqueante del live tail; **el cliente ya está verificado 11/11 contra el bus falso**, así que cuando el bloque exista se enciende solo. Sin bug ni FR abiertos por decisión del user (registrado en la nota #685).
+- **`/ws` en el host público** — sigue siendo el único bloqueante del live tail, pero **el pendiente se movió de infra al backend** (re-verificado 2026-07-23, segunda pasada; ver "Cómo habilitar el live tail"). El `location` ya rutea al MCP: falta (a) que el `:8765` exponga la ruta `/ws` — hoy 404 con token válido — y (b) que el middleware de bearer la exceptúe como ya exceptúa `/ws/chat`, porque el browser no puede mandar el header en el handshake. **El cliente ya está verificado 11/11 contra el bus falso**, así que cuando el `:8765` conteste 101 se enciende solo. Sin bug ni FR abiertos por decisión del user (registrado en la nota #685).
 - **Túnel SSH end-to-end contra el bus real** — único tramo del circuito sin verificar: la máquina de desarrollo no tiene el `<user>@<host-del-mcp>` ni acceso SSH configurado.
 - **Histograma de volumen por nivel** — chart hand-rolled sobre la ventana consultada. Se dejó afuera para no agregar superficie especulativa antes de usar la consola en serio.
 - **Producción sin ingesta** — el selector de entorno ya la contempla; cuando se habilite, no hay cambio de código: aparecen fuentes en `by_env.prod`.

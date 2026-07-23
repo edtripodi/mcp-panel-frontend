@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { ArrowDown } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { TableColumnVisibility } from "../../../lib/tableColumns";
 import type { LogFeedItem, LogLineVM } from "../types/logLine";
-import { formatLogDay, formatLogTime } from "../utils/formatLogTime";
+import { formatLogDay, formatLogTimeParts } from "../utils/formatLogTime";
 import { levelMeta } from "../utils/levelMeta";
+import {
+  LOG_COLUMNS,
+  LOG_COLUMN_WIDTH,
+  type LogColumnKey,
+} from "../utils/logColumns";
 
 export interface LogsFeedProps {
   items: LogFeedItem[];
@@ -9,6 +16,11 @@ export interface LogsFeedProps {
   wrap: boolean;
   /** Pegar el scroll al final cuando entran líneas nuevas. */
   follow: boolean;
+  /** El feed se engancha y desengancha solo según dónde esté el scroll: el
+   *  toggle de la toolbar y el gesto del usuario escriben el mismo estado. */
+  onFollowChange?: (follow: boolean) => void;
+  /** Qué columnas pinta la fila. `msg` siempre entra. */
+  columns: TableColumnVisibility<LogColumnKey>;
   isLoading: boolean;
   emptyLabel: string;
   /** Ausente ⇒ las líneas no son clickeables (no hay dónde abrirlas). */
@@ -27,6 +39,12 @@ const OVERSCAN = 24;
 /** Con `wrap` las filas miden distinto y el windowing no aplica; se rendea
  *  la cola del buffer, que es lo que se está mirando. */
 const WRAP_TAIL = 600;
+/** Distancia al fondo que todavía cuenta como "estoy en el final". El chat
+ *  usa 100px (`SCROLL_BOTTOM_THRESHOLD_PX`), pero acá las filas miden 22px:
+ *  con ese umbral, subir cuatro líneas seguiría contando como pegado al
+ *  fondo y el flush siguiente te devolvería al final — justo lo que hay que
+ *  evitar. Una fila de margen alcanza para absorber el scroll fraccionario. */
+const STICK_EPS = 24;
 
 /** Viewport del feed con windowing propio (sin `react-window`: el panel no
  *  suma dependencias). Sólo se montan las filas visibles + overscan.
@@ -35,11 +53,18 @@ const WRAP_TAIL = 600;
  *  ancestro transformado crea un containing block y rompe el `position:
  *  sticky` del separador de día. */
 export function LogsFeed({
-  items, wrap, follow, isLoading, emptyLabel, onSelectLine, selectedId,
-  hoveredSource = null, onHoverSource,
+  items, wrap, follow, onFollowChange, columns, isLoading, emptyLabel,
+  onSelectLine, selectedId, hoveredSource = null, onHoverSource,
 }: LogsFeedProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ top: 0, height: 480 });
+  const [atBottom, setAtBottom] = useState(true);
+  /** Ítems que entraron desde que el feed se desenganchó: es lo que el
+   *  usuario se está perdiendo mientras lee un tramo viejo. */
+  const [pending, setPending] = useState(0);
+  const detachedAtRef = useRef<number | null>(null);
+
+  const isCol = (key: LogColumnKey) => columns[key] !== false;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -51,8 +76,19 @@ export function LogsFeed({
     return () => ro.disconnect();
   }, []);
 
+  const syncAtBottom = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return true;
+    const bottom =
+      el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_EPS;
+    setAtBottom(bottom);
+    return bottom;
+  }, []);
+
   // Auto-scroll al final. Efecto sobre el DOM, no sincronización de estado:
-  // depende del largo de la lista y del flag, nada más.
+  // depende del largo de la lista y del flag, nada más. Con `follow` apagado
+  // no toca el scroll — leer hacia arriba no lo puede interrumpir el flush
+  // de las líneas que siguen entrando.
   useEffect(() => {
     if (!follow) return;
     const el = scrollRef.current;
@@ -60,10 +96,41 @@ export function LogsFeed({
     el.scrollTop = el.scrollHeight;
   }, [follow, items.length]);
 
+  // Contador de líneas nuevas mientras el feed está desenganchado. Va por
+  // efecto y no por ref mutado en render para que el render siga siendo puro.
+  useEffect(() => {
+    if (follow) {
+      detachedAtRef.current = null;
+      setPending(0);
+      return;
+    }
+    // Un "limpiar", un refetch o un cambio de filtros achica la lista: sin
+    // reencuadrar el ancla, el contador quedaría inflado.
+    if (detachedAtRef.current === null || items.length < detachedAtRef.current) {
+      detachedAtRef.current = items.length;
+    }
+    setPending(Math.max(0, items.length - detachedAtRef.current));
+    // Agregar contenido abajo no dispara `scroll`: sin esto, el estado de
+    // "estoy en el fondo" quedaría viejo y el FAB no aparecería.
+    syncAtBottom();
+  }, [follow, items.length, syncAtBottom]);
+
+  // El desenganche es un gesto, no un botón: scrollear hacia arriba apaga el
+  // follow y volver al fondo lo vuelve a prender. El scroll programático del
+  // efecto de arriba aterriza en el fondo, así que nunca se auto-desengancha.
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     setViewport({ top: el.scrollTop, height: el.clientHeight });
+    const bottom = syncAtBottom();
+    if (follow && !bottom) onFollowChange?.(false);
+    else if (!follow && bottom) onFollowChange?.(true);
+  };
+
+  const jumpToBottom = () => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    onFollowChange?.(true);
   };
 
   const tail = wrap ? items.slice(-WRAP_TAIL) : items;
@@ -98,54 +165,87 @@ export function LogsFeed({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="flex-shrink-0 flex items-center gap-2 px-2 py-1 bg-default-100 border-b border-divider text-[10px] uppercase tracking-wide text-default-500 font-mono">
-        <span className="w-[92px] shrink-0">Hora</span>
-        <span className="w-[68px] shrink-0">Nivel</span>
-        <span className="w-[150px] shrink-0">Fuente</span>
-        <span className="flex-1 min-w-0">Mensaje</span>
+      {/* El `border-l-2` transparente compensa el que llevan las filas para
+          marcar el vivo: sin él, los rótulos quedan 2px corridos. */}
+      <div className="flex-shrink-0 flex items-center gap-2 px-2 py-1 border-l-2 border-l-transparent bg-default-100 border-b border-b-divider text-[10px] uppercase tracking-wide text-default-500 font-mono">
+        {LOG_COLUMNS.filter((c) => isCol(c.key)).map((c) => (
+          <span
+            key={c.key}
+            className={
+              c.key === "msg"
+                ? "flex-1 min-w-0"
+                : `${LOG_COLUMN_WIDTH[c.key as Exclude<LogColumnKey, "msg">]} shrink-0`
+            }
+          >
+            {c.label}
+          </span>
+        ))}
       </div>
 
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        onMouseLeave={() => onHoverSource?.(null)}
-        className="flex-1 min-h-0 overflow-auto bg-content1"
-        role="log"
-        aria-live="off"
-        aria-label="Feed de logs"
-      >
-        {isLoading && items.length === 0 && (
-          <p className="p-4 text-sm text-default-500">Buscando logs…</p>
-        )}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          onMouseLeave={() => onHoverSource?.(null)}
+          className="flex-1 min-h-0 overflow-auto bg-content1"
+          role="log"
+          aria-live="off"
+          aria-label="Feed de logs"
+        >
+          {isLoading && items.length === 0 && (
+            <p className="p-4 text-sm text-default-500">Buscando logs…</p>
+          )}
 
-        {!isLoading && items.length === 0 && (
-          <p className="p-4 text-sm text-default-500">{emptyLabel}</p>
-        )}
+          {!isLoading && items.length === 0 && (
+            <p className="p-4 text-sm text-default-500">{emptyLabel}</p>
+          )}
 
-        {hiddenByTail > 0 && (
-          <p className="px-2 py-1 text-[10px] text-default-500">
-            {hiddenByTail} líneas más arriba del buffer no se muestran con el
-            wrap activado — desactivalo para recorrerlas todas.
-          </p>
-        )}
+          {hiddenByTail > 0 && (
+            <p className="px-2 py-1 text-[10px] text-default-500">
+              {hiddenByTail} líneas más arriba del buffer no se muestran con el
+              wrap activado — desactivalo para recorrerlas todas.
+            </p>
+          )}
 
-        {items.length > 0 && (
-          <div style={{ paddingTop: padTop, paddingBottom: padBottom }}>
-            {syntheticDay && (
-              <DayDivider label={syntheticDay} wrap={wrap} />
+          {items.length > 0 && (
+            <div style={{ paddingTop: padTop, paddingBottom: padBottom }}>
+              {syntheticDay && (
+                <DayDivider label={syntheticDay} wrap={wrap} />
+              )}
+              {windowed.map((item) => (
+                <FeedRow
+                  key={item.id}
+                  item={item}
+                  wrap={wrap}
+                  columns={columns}
+                  isSelected={item.kind === "line" && item.id === selectedId}
+                  hoveredSource={hoveredSource}
+                  onSelectLine={onSelectLine}
+                  onHoverSource={onHoverSource}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Calcado del `ScrollToBottomFab` del chat: mismo gesto, misma
+            posición, mismo badge de pendientes. Va afuera del scroller, así
+            que gana por orden de árbol contra el `sticky z-10` del divider
+            de día sin tener que subirle el z-index. */}
+        {!follow && !atBottom && items.length > 0 && (
+          <button
+            type="button"
+            aria-label="Bajar al final del feed"
+            onClick={jumpToBottom}
+            className="absolute bottom-4 right-4 z-10 flex items-center justify-center w-10 h-10 rounded-full bg-content1 hover:bg-default-100 text-default-700 shadow-md border border-divider transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <ArrowDown className="w-5 h-5" />
+            {pending > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 flex items-center justify-center rounded-full text-[11px] font-semibold bg-primary text-primary-foreground">
+                {pending > 99 ? "99+" : pending}
+              </span>
             )}
-            {windowed.map((item) => (
-              <FeedRow
-                key={item.id}
-                item={item}
-                wrap={wrap}
-                isSelected={item.kind === "line" && item.id === selectedId}
-                hoveredSource={hoveredSource}
-                onSelectLine={onSelectLine}
-                onHoverSource={onHoverSource}
-              />
-            ))}
-          </div>
+          </button>
         )}
       </div>
     </div>
@@ -173,10 +273,10 @@ function DayDivider({ label, wrap }: DayDividerProps) {
   return (
     <div
       style={wrap ? undefined : { height: ROW_H }}
-      className="sticky top-0 z-10 flex items-center gap-2 px-2 overflow-hidden bg-content1 text-[10px] uppercase tracking-wide text-default-500"
+      className="sticky top-0 z-10 flex items-center gap-2 px-2 overflow-hidden bg-content1 text-[10px] uppercase tracking-wide text-default-600"
     >
       <span className="flex-1 border-t border-divider" />
-      <span className="shrink-0 font-medium">{label}</span>
+      <span className="shrink-0 font-semibold tabular-nums">{label}</span>
       <span className="flex-1 border-t border-divider" />
     </div>
   );
@@ -185,6 +285,7 @@ function DayDivider({ label, wrap }: DayDividerProps) {
 interface FeedRowProps {
   item: LogFeedItem;
   wrap: boolean;
+  columns: TableColumnVisibility<LogColumnKey>;
   isSelected: boolean;
   hoveredSource: string | null;
   onSelectLine?: (line: LogLineVM) => void;
@@ -192,7 +293,7 @@ interface FeedRowProps {
 }
 
 function FeedRow({
-  item, wrap, isSelected, hoveredSource, onSelectLine, onHoverSource,
+  item, wrap, columns, isSelected, hoveredSource, onSelectLine, onHoverSource,
 }: FeedRowProps) {
   if (item.kind === "divider") {
     if (item.tone === "day") return <DayDivider label={item.label} wrap={wrap} />;
@@ -228,6 +329,8 @@ function FeedRow({
   const clickable = Boolean(onSelectLine);
   const sourceKey = `${line.service}/${line.component}`;
   const isHoveredSource = hoveredSource === sourceKey;
+  const ts = formatLogTimeParts(line.ts);
+  const isCol = (key: LogColumnKey) => columns[key] !== false;
 
   return (
     <div
@@ -255,20 +358,46 @@ function FeedRow({
         isSelected ? "bg-primary-50" : ""
       } ${clickable ? "cursor-pointer hover:bg-default-100 focus-visible:ring-2 focus-visible:ring-primary" : ""}`}
     >
-      {/* `HH:mm:ss.SSS` son 12 chars que a 12px de ui-monospace miden ~86.4px:
-          con 86px el último dígito wrapeaba a una segunda línea y la fila
-          pasaba de 22px a 32px, rompiendo el ROW_H del windowing. */}
-      <span className="w-[92px] shrink-0 whitespace-nowrap text-default-400 tabular-nums">
-        {formatLogTime(line.ts)}
-      </span>
-      <span className={`w-[68px] shrink-0 ${meta.text}`}>{meta.label}</span>
-      <span
-        className={`w-[150px] shrink-0 truncate ${
-          isHoveredSource ? "text-primary font-medium" : "text-default-500"
-        }`}
-      >
-        {sourceKey}
-      </span>
+      {isCol("date") && (
+        <span
+          className={`${LOG_COLUMN_WIDTH.date} shrink-0 whitespace-nowrap tabular-nums text-default-600`}
+        >
+          {ts.day}
+        </span>
+      )}
+      {/* Fecha y hora son el dato con el que se cruza un log contra un deploy
+          o un incidente: van en el peso más fuerte de la fila. Los
+          milisegundos quedan atenuados — sólo importan cuando ya estás
+          mirando la línea. */}
+      {isCol("time") && (
+        <span
+          className={`${LOG_COLUMN_WIDTH.time} shrink-0 whitespace-nowrap tabular-nums font-semibold text-default-700`}
+        >
+          {ts.time}
+          {ts.ms && <span className="font-normal text-default-400">.{ts.ms}</span>}
+        </span>
+      )}
+      {isCol("level") && (
+        <span className={`${LOG_COLUMN_WIDTH.level} shrink-0 ${meta.text}`}>
+          {meta.label}
+        </span>
+      )}
+      {isCol("source") && (
+        <span
+          className={`${LOG_COLUMN_WIDTH.source} shrink-0 truncate ${
+            isHoveredSource ? "text-primary font-medium" : "text-default-500"
+          }`}
+        >
+          {sourceKey}
+        </span>
+      )}
+      {isCol("logger") && (
+        <span
+          className={`${LOG_COLUMN_WIDTH.logger} shrink-0 truncate text-default-500`}
+        >
+          {line.logger || "—"}
+        </span>
+      )}
       <span
         className={`flex-1 min-w-0 ${meta.text} ${
           wrap ? "whitespace-pre-wrap break-words" : "truncate"

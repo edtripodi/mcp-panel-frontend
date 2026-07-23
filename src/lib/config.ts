@@ -19,10 +19,11 @@
 // - MCP_WS_URL: bus de eventos general del MCP (hoy: live tail de logs, con
 //   Vector como único productor). Mismo criterio que CHAT_WS_URL: vacío =
 //   derivar del origin (`wss://<panel-host>/ws`), override con
-//   `VITE_MCP_WS_URL`. A diferencia de `/ws/chat`, el nginx público todavía
-//   NO tiene `location /ws` — el handshake cae al fallback del SPA y el
-//   cliente degrada a `unavailable` (sólo histórico). Cuando el proxy exista
-//   se enciende solo, sin cambio de código.
+//   `VITE_MCP_WS_URL`. A diferencia de `/ws/chat`, el bus todavía NO está
+//   publicado en el host público: el upgrade a `wss://<panel-host>/ws` muere
+//   con 404 `Not Found` de la app (re-verificado 2026-07-23; ya no es el
+//   fallback del SPA) y el cliente degrada a `unavailable` (sólo histórico).
+//   Cuando el upstream exponga `/ws` se enciende solo, sin cambio de código.
 export const MCP_API_BASE = "";
 
 export const CHAT_WS_URL: string = (() => {
