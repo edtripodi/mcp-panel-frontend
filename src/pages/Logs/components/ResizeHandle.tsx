@@ -11,6 +11,12 @@ export interface ResizeHandleProps {
   max?: number;
   /** Qué separa, en palabras. Va al `aria-label`. */
   label: string;
+  /** Pista que ocupa dentro del grid del contenedor. Sólo hace falta cuando
+   *  el grid tiene los dos ejes (la vista grilla): en una sola dimensión el
+   *  orden del flujo ya lo ubica. Va como estilo propio y **no** en un div
+   *  que lo envuelva, porque el handle mide el contenedor con
+   *  `parentElement`. */
+  cell?: { column: string; row: string };
 }
 
 /** Paso del teclado. 2% es lo bastante fino para encuadrar y lo bastante
@@ -33,7 +39,7 @@ function clamp(v: number, min: number, max: number): number {
  *  llegando a este mismo nodo aunque el puntero se vaya afuera — no hay
  *  listener global que limpiar ni riesgo de fuga. */
 export function ResizeHandle({
-  orientation, value, onChange, min = 0.1, max = 0.9, label,
+  orientation, value, onChange, min = 0.1, max = 0.9, label, cell,
 }: ResizeHandleProps) {
   const isHorizontal = orientation === "horizontal";
   /** Origen y tamaño del contenedor, congelados al empezar el arrastre: el
@@ -87,6 +93,7 @@ export function ResizeHandle({
       aria-valuemin={Math.round(min * 100)}
       aria-valuemax={Math.round(max * 100)}
       tabIndex={0}
+      style={cell ? { gridColumn: cell.column, gridRow: cell.row } : undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}

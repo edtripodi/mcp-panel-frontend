@@ -395,7 +395,11 @@ export function LogsConsolePanel({
     // que ganarle al `click` de la fila, que también selecciona, y a los
     // botones de la toolbar, que no deberían tener que avisar cada uno.
     <div
-      className={`flex flex-col h-full min-h-0 gap-2 border-l-2 ${
+      // `min-w-0` además de `min-h-0`: en la vista grilla el terminal vive en
+      // una celda angosta, y sin esto el ancho mínimo automático del flex
+      // (su `min-content`: la fila de columnas fijas del feed) lo derramaba
+      // sobre el terminal de al lado en vez de dejar que el feed scrollee.
+      className={`flex flex-col h-full min-h-0 min-w-0 gap-2 border-l-2 ${
         isFocused ? "border-primary" : "border-transparent"
       }`}
       onKeyDown={handleKeyDown}

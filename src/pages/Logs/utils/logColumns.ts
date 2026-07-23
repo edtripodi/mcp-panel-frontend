@@ -1,4 +1,6 @@
-import type { TableColumnSpec } from "../../../lib/tableColumns";
+import type {
+  TableColumnSpec, TableColumnVisibility,
+} from "../../../lib/tableColumns";
 
 /** Columnas del feed. Las keys son estables: cambiarlas invalida la
  *  preferencia guardada en localStorage. */
@@ -82,3 +84,43 @@ export const LOG_COLUMN_WIDTH: Record<Exclude<LogColumnKey, "msg">, string> = {
   stream: "w-[44px]",
   lineno: "w-[36px]",
 };
+
+/** Ancho de terminal a partir del cual cada columna entra. Las que no están
+ *  acá (`time`, `level`, `msg`) entran siempre: sin hora, nivel y mensaje no
+ *  hay feed.
+ *
+ *  Los cortes salen de la cuenta de la fila: con `time` (84) + `level` (14) +
+ *  padding y gaps (~24) un terminal de 520px todavía le deja ~250px al
+ *  mensaje después de sumar la fuente; abajo de eso el mensaje queda en la
+ *  mitad de una línea de log y la columna deja de pagar lo que ocupa. */
+const LOG_COLUMN_MIN_PANE_WIDTH: Partial<Record<LogColumnKey, number>> = {
+  source: 520,
+  date: 860,
+  logger: 860,
+  container: 860,
+  stream: 860,
+  lineno: 860,
+};
+
+/** Recorta las columnas que no entran en el ancho disponible.
+ *
+ *  **El menú define el máximo, el ancho del terminal define qué entra de ese
+ *  máximo**: una columna apagada en el menú no aparece nunca; una prendida se
+ *  oculta mientras no haya lugar y vuelve sola al ensanchar. Es derivación en
+ *  render — no se escribe nada en la preferencia guardada, porque angostar un
+ *  terminal no es pedir que la columna deje de interesar.
+ *
+ *  Devuelve el mismo objeto cuando no recorta nada: es el caso común y así no
+ *  invalida los `useMemo` que lo consumen. */
+export function columnsForWidth(
+  columns: TableColumnVisibility<LogColumnKey>,
+  width: number,
+): TableColumnVisibility<LogColumnKey> {
+  const hidden = (
+    Object.entries(LOG_COLUMN_MIN_PANE_WIDTH) as [LogColumnKey, number][]
+  ).filter(([key, min]) => columns[key] && width < min);
+  if (hidden.length === 0) return columns;
+  const out = { ...columns };
+  for (const [key] of hidden) out[key] = false;
+  return out;
+}

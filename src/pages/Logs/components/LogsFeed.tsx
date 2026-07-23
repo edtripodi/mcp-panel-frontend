@@ -1,10 +1,11 @@
 import { ArrowDown } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TableColumnVisibility } from "../../../lib/tableColumns";
 import type { LogFeedItem, LogLineVM } from "../types/logLine";
 import { formatLogDay, formatLogTimeParts } from "../utils/formatLogTime";
 import { levelMeta } from "../utils/levelMeta";
 import {
+  columnsForWidth,
   LOG_COLUMNS,
   LOG_COLUMN_HEADER,
   LOG_COLUMN_WIDTH,
@@ -67,17 +68,38 @@ export function LogsFeed({
   emptyLabel, onSelectLine, selectedIds, hoveredSource = null, onHoverSource,
 }: LogsFeedProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [viewport, setViewport] = useState({ top: 0, height: 480 });
+  // El ancho arranca en un valor amplio a propósito: hasta que el
+  // `ResizeObserver` mide, es preferible mostrar de más que dibujar el primer
+  // frame con las columnas apagadas y que aparezcan de golpe.
+  const [viewport, setViewport] = useState({ top: 0, height: 480, width: 1024 });
   const [atBottom, setAtBottom] = useState(true);
 
-  const isCol = (key: LogColumnKey) => columns[key] !== false;
+  // Qué columnas entran en ESTE terminal. Derivado en render del ancho
+  // medido: con la grilla de cuatro, una celda de 660px no puede pagar la
+  // fecha y el logger. Ver `columnsForWidth`.
+  const visibleColumns = useMemo(
+    () => columnsForWidth(columns, viewport.width),
+    [columns, viewport.width],
+  );
+  const isCol = (key: LogColumnKey) => visibleColumns[key] !== false;
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      setViewport((prev) => ({ ...prev, height: el.clientHeight }));
-    });
+    if (!el) return;
+    const measure = () =>
+      setViewport((prev) => ({
+        ...prev,
+        height: el.clientHeight,
+        width: el.clientWidth,
+      }));
+    // Medición imperativa ANTES de observar: en una pestaña oculta (`/logs`
+    // abierta en segundo plano con Ctrl+click) el navegador no entrega
+    // notificaciones del `ResizeObserver`, ni siquiera la inicial, y el feed
+    // se quedaba con las medidas por defecto — windowing de un viewport que
+    // no existe y columnas que no entran. Mismo patrón que `LogsSplitFeed`.
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -115,7 +137,11 @@ export function LogsFeed({
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    setViewport({ top: el.scrollTop, height: el.clientHeight });
+    setViewport({
+      top: el.scrollTop,
+      height: el.clientHeight,
+      width: el.clientWidth,
+    });
     const bottom = syncAtBottom();
     if (follow && !bottom) onFollowChange?.(false);
     else if (!follow && bottom) onFollowChange?.(true);
@@ -158,7 +184,7 @@ export function LogsFeed({
   const padBottom = wrap ? undefined : Math.max(0, (items.length - end) * ROW_H);
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
+    <div className="flex-1 min-h-0 min-w-0 flex flex-col">
       {/* El `border-l-2` transparente compensa el que llevan las filas para
           marcar el vivo: sin él, los rótulos quedan 2px corridos. */}
       <div className="flex-shrink-0 flex items-center gap-2 px-2 py-1 border-l-2 border-l-transparent bg-default-100 border-b border-b-divider text-[10px] uppercase tracking-wide text-default-500 font-mono">
@@ -176,7 +202,7 @@ export function LogsFeed({
         ))}
       </div>
 
-      <div className="relative flex-1 min-h-0 flex flex-col">
+      <div className="relative flex-1 min-h-0 min-w-0 flex flex-col">
         <div
           ref={scrollRef}
           onScroll={handleScroll}
@@ -211,7 +237,7 @@ export function LogsFeed({
                   key={item.id}
                   item={item}
                   wrap={wrap}
-                  columns={columns}
+                  columns={visibleColumns}
                   isSelected={
                     item.kind === "line" && (selectedIds?.has(item.id) ?? false)
                   }

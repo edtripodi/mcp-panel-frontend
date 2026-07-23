@@ -42,7 +42,9 @@ export function LogsPaneHeader({
   const rest = labels.length - shown.length;
 
   return (
-    <div className="flex-shrink-0 flex items-center gap-1.5 min-w-0">
+    // `overflow-hidden`: en una celda angosta de la grilla las acciones no
+    // encogen, y sin esto se derramarían sobre el terminal de al lado.
+    <div className="flex-shrink-0 flex items-center gap-1.5 min-w-0 overflow-hidden">
       <span
         aria-label={`Terminal ${index}${isFocused ? " (enfocado)" : ""}`}
         className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${

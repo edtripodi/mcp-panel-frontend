@@ -12,6 +12,12 @@ export interface LogsPaneGridProps {
    *  de localStorage con otra cantidad de terminales. */
   stackRows: number[];
   onStackRowsChange: (next: number[]) => void;
+  /** Fracción del ancho de la columna izquierda en `grid`. */
+  gridCol: number;
+  onGridColChange: (next: number) => void;
+  /** Fracción del alto de la fila de arriba en `grid`. */
+  gridRow: number;
+  onGridRowChange: (next: number) => void;
 }
 
 /** Alto mínimo de un terminal, en fracción del contenedor. Un terminal por
@@ -19,6 +25,11 @@ export interface LogsPaneGridProps {
  *  es una ranura. Como fracción depende del alto real, así que se clampea
  *  contra el mínimo relativo más chico que tiene sentido con 4 terminales. */
 const MIN_ROW_FRACTION = 0.08;
+
+/** Mínimos de la grilla. Con dos pistas por eje no hace falta el margen fino
+ *  del apilado: por debajo de un 15% no queda ni el encabezado del terminal
+ *  (~320px de ancho / ~88px de alto en una pantalla típica). */
+const MIN_GRID_FRACTION = 0.15;
 
 /** Alto del rail al que se colapsa un terminal cuando otro está maximizado. */
 const RAIL_PX = 24;
@@ -33,6 +44,7 @@ const RAIL_PX = 24;
  *  (trampa K del CLAUDE.md §12). */
 export function LogsPaneGrid({
   layout, panes, zoom, stackRows, onStackRowsChange,
+  gridCol, onGridColChange, gridRow, onGridRowChange,
 }: LogsPaneGridProps) {
   const count = panes.length;
 
@@ -62,14 +74,23 @@ export function LogsPaneGrid({
     );
   }
 
-  // `layout` todavía no bifurca: la vista en grilla llega en la fase 5c del
-  // plan #2249 y hasta entonces el switch no se ofrece. Se apila.
-  void layout;
+  if (layout === "grid") {
+    return (
+      <GridLayout
+        panes={panes}
+        col={gridCol}
+        onColChange={onGridColChange}
+        row={gridRow}
+        onRowChange={onGridRowChange}
+      />
+    );
+  }
+
   return (
     <div
       className="flex-1 min-h-0 grid"
       style={{
-        gridTemplateRows: rows.map((r) => `${r}fr`).join(" 6px "),
+        gridTemplateRows: rows.map((r) => `minmax(0, ${r}fr)`).join(" 6px "),
       }}
     >
       {panes.map((pane, index) => (
@@ -134,6 +155,119 @@ function PaneCell({
         />
       )}
     </>
+  );
+}
+
+interface GridLayoutProps {
+  panes: ReactNode[];
+  col: number;
+  onColChange: (next: number) => void;
+  row: number;
+  onRowChange: (next: number) => void;
+}
+
+/** Ubicación de cada terminal en las pistas del grid. Las pistas impares son
+ *  los terminales y las pares los separadores, así que un terminal que ocupa
+ *  las dos columnas hace `span 3` — se lleva también la pista del handle.
+ *
+ *  2 → lado a lado · 3 → dos arriba y uno ancho abajo · 4 → 2x2. */
+const GRID_CELLS: Record<number, ReadonlyArray<{ column: string; row: string }>> = {
+  2: [
+    { column: "1", row: "1" },
+    { column: "3", row: "1" },
+  ],
+  3: [
+    { column: "1", row: "1" },
+    { column: "3", row: "1" },
+    { column: "1 / span 3", row: "3" },
+  ],
+  4: [
+    { column: "1", row: "1" },
+    { column: "3", row: "1" },
+    { column: "1", row: "3" },
+    { column: "3", row: "3" },
+  ],
+};
+
+/** Vista en grilla: los terminales se reparten ancho **y** alto.
+ *
+ *  Con 4 hay **dos** separadores verticales (uno por fila) en vez de uno solo
+ *  que cruce la grilla entera: cruzarse con el horizontal los dejaría
+ *  superpuestos en el centro, peleándose el hit-testing y el foco. Los dos
+ *  escriben la misma fracción, así que las columnas siguen alineadas. */
+function GridLayout({
+  panes, col, onColChange, row, onRowChange,
+}: GridLayoutProps) {
+  const count = panes.length;
+  const cells = GRID_CELLS[count] ?? GRID_CELLS[4];
+  const twoRows = count >= 3;
+
+  return (
+    <div
+      className="flex-1 min-h-0 grid"
+      // `minmax(0, …)` y no `Xfr` a secas: el mínimo automático de una pista
+      // es su `min-content`, así que la fila de columnas de ancho fijo del
+      // feed y la barra de acciones del encabezado ensanchaban la celda por
+      // encima de su fracción y el segundo terminal se derramaba fuera de la
+      // Card.
+      style={{
+        gridTemplateColumns: `minmax(0, ${col}fr) 6px minmax(0, ${1 - col}fr)`,
+        gridTemplateRows: twoRows
+          ? `minmax(0, ${row}fr) 6px minmax(0, ${1 - row}fr)`
+          : "minmax(0, 1fr)",
+      }}
+    >
+      {panes.map((pane, index) => (
+        <div
+          key={index}
+          className="min-w-0 min-h-0 flex flex-col"
+          style={{
+            gridColumn: cells[index].column,
+            gridRow: cells[index].row,
+          }}
+        >
+          {pane}
+        </div>
+      ))}
+
+      {/* Los handles van como hijos DIRECTOS del grid — cada uno con su
+          pista — porque miden el contenedor con `parentElement`: envolverlos
+          en un div les daría por referencia el wrapper y el arrastre saldría
+          descalibrado. */}
+      <ResizeHandle
+        orientation="vertical"
+        cell={{ column: "2", row: "1" }}
+        value={col}
+        onChange={onColChange}
+        min={MIN_GRID_FRACTION}
+        max={1 - MIN_GRID_FRACTION}
+        label="Repartir el ancho entre el terminal 1 y el 2"
+      />
+
+      {twoRows && (
+        <ResizeHandle
+          orientation="horizontal"
+          cell={{ column: "1 / span 3", row: "2" }}
+          value={row}
+          onChange={onRowChange}
+          min={MIN_GRID_FRACTION}
+          max={1 - MIN_GRID_FRACTION}
+          label="Repartir el alto entre la fila de arriba y la de abajo"
+        />
+      )}
+
+      {count === 4 && (
+        <ResizeHandle
+          orientation="vertical"
+          cell={{ column: "2", row: "3" }}
+          value={col}
+          onChange={onColChange}
+          min={MIN_GRID_FRACTION}
+          max={1 - MIN_GRID_FRACTION}
+          label="Repartir el ancho entre el terminal 3 y el 4"
+        />
+      )}
+    </div>
   );
 }
 

@@ -174,6 +174,10 @@ export function LogsWorkspace({
         onStackRowsChange={(stackRows) =>
           setLayout((prev) => ({ ...prev, stackRows }))
         }
+        gridCol={layout.gridCol}
+        onGridColChange={(gridCol) => setLayout((prev) => ({ ...prev, gridCol }))}
+        gridRow={layout.gridRow}
+        onGridRowChange={(gridRow) => setLayout((prev) => ({ ...prev, gridRow }))}
         panes={panes.map((pane) => (
           <LogsConsolePanel
             key={pane.id}

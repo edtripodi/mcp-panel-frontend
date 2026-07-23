@@ -1,21 +1,30 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { useQuery } from "@tanstack/react-query";
-import { PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { Grid2x2, PanelLeftClose, PanelLeftOpen, Plus, Rows3 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getListarFuentesLogs } from "../../api/logsClient";
 import { AppTooltip } from "../../components/ChartTooltipCard";
+import {
+  ViewModeSwitch,
+  readStoredViewMode,
+  writeStoredViewMode,
+  type ViewModeOption,
+} from "../../components/ViewModeSwitch";
 import { LogsFilters } from "./components/LogsFilters";
 import { LogsLevelSummary } from "./components/LogsLevelSummary";
 import { LogSourceTree } from "./components/LogSourceTree";
 import { LogsWorkspace, type LogsPaneState } from "./components/LogsWorkspace";
 import {
+  DEFAULT_LOGS_VIEW,
   EMPTY_LOGS_FILTERS,
+  LOGS_LAYOUT_MODES,
   MAX_LOGS_PANES,
   effectiveFilters,
   envsForFilter,
   type LogsFiltersState,
+  type LogsLayoutMode,
   type LogsViewState,
 } from "./types/filters";
 import {
@@ -26,6 +35,18 @@ import {
   removePane,
   type LogsUrlState,
 } from "./utils/paneState";
+
+/** Sección para persistir el layout de los terminales, con la convención de
+ *  storage compartida del panel (`mcp-panel:view-mode:<section>`). */
+const LAYOUT_SECTION = "logs-panes";
+
+/** Las dos vistas del multiplexor. Se rendean **siempre**, incluso con un
+ *  solo terminal: con uno las dos se ven igual, y así no hay un control que
+ *  aparezca y desaparezca ni un botón deshabilitado que explicar. */
+const LAYOUT_OPTIONS: readonly ViewModeOption<LogsLayoutMode>[] = [
+  { key: "stack", label: "Terminales apilados", icon: <Rows3 size={16} /> },
+  { key: "grid", label: "Terminales en grilla", icon: <Grid2x2 size={16} /> },
+];
 
 /** Consola de logs de runtime — un **multiplexor de terminales**. Backfill
  *  histórico (`GET /api/management/logs`) + live tail por el bus WS
@@ -72,6 +93,28 @@ export function LogsPage() {
     },
     [writeState],
   );
+
+  const handleLayoutChange = useCallback(
+    (layout: LogsLayoutMode) => {
+      writeStoredViewMode(LAYOUT_SECTION, layout, DEFAULT_LOGS_VIEW.layout);
+      handlePatchView({ layout });
+    },
+    [handlePatchView],
+  );
+
+  // Seed inicial del layout desde localStorage — mismo patrón que el resto
+  // del panel. Sólo en mount: después manda la URL, que es la que se comparte.
+  useEffect(() => {
+    if (sp.has("ui")) return;
+    const stored = readStoredViewMode<LogsLayoutMode>(
+      LAYOUT_SECTION,
+      LOGS_LAYOUT_MODES,
+    );
+    if (stored && stored !== DEFAULT_LOGS_VIEW.layout) {
+      handlePatchView({ layout: stored });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleResetFilters = useCallback(() => {
     // Limpia el terminal enfocado y lo global; el view-mode queda intacto.
@@ -126,6 +169,14 @@ export function LogsPage() {
           Runtime de los backends y frontends · histórico de 14 días + tail en
           vivo
         </p>
+        <span className="ml-auto shrink-0">
+          <ViewModeSwitch<LogsLayoutMode>
+            value={view.layout}
+            onChange={handleLayoutChange}
+            options={LAYOUT_OPTIONS}
+            ariaLabel="Cómo se reparten la pantalla los terminales"
+          />
+        </span>
         <AppTooltip
           variant="action"
           title={
@@ -134,7 +185,7 @@ export function LogsPage() {
               : `El techo son ${MAX_LOGS_PANES} terminales: más abajo de eso ninguno se lee`
           }
         >
-          <span className="ml-auto shrink-0 inline-flex">
+          <span className="shrink-0 inline-flex">
             <Button
               size="sm"
               variant="flat"

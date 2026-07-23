@@ -94,7 +94,7 @@ export function LogsSplitFeed({
   return (
     <div
       ref={boxRef}
-      className="flex-1 min-h-0 grid"
+      className="flex-1 min-h-0 min-w-0 grid"
       // El handle es una PISTA del grid, no un `absolute` con voladizo: no
       // hay nada que un ancestro con `overflow` pueda recortar (trampa K).
       style={{
@@ -103,7 +103,7 @@ export function LogsSplitFeed({
           : "1fr",
       }}
     >
-      <div className="min-h-0 flex flex-col">
+      <div className="min-h-0 min-w-0 flex flex-col">
         {/* Sin partir, el rótulo de congelado va acá arriba: el FAB de bajar
             al final ya está, pero no dice desde cuándo ni cuánto falta. */}
         {!isSplit && banner}
@@ -135,7 +135,7 @@ export function LogsSplitFeed({
       ) : null}
 
       {isSplit ? (
-        <div className="min-h-0 flex flex-col">
+        <div className="min-h-0 min-w-0 flex flex-col">
           {banner}
           <LogsFeed
             items={liveItems}

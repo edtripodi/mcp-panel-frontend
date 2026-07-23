@@ -16,11 +16,21 @@ export interface LogsLayout {
    *  otra cantidad de entradas que terminales abiertos: `normalizeRows` la
    *  completa o la recorta al leerla. */
   stackRows: number[];
+  /** Fracción del ancho que se queda la columna izquierda en la vista grilla.
+   *  Es **una sola para las dos filas**: en un 2x2 las columnas quedan
+   *  alineadas, que es lo que hace legible la grilla — dos divisiones
+   *  verticales distintas se leen como cuatro paneles sueltos. */
+  gridCol: number;
+  /** Fracción del alto que se queda la fila de arriba en la vista grilla.
+   *  Sólo se usa con 3 o 4 terminales: con 2 van lado a lado. */
+  gridRow: number;
 }
 
 export const DEFAULT_LOGS_LAYOUT: LogsLayout = {
   split: 0.7,
   stackRows: [],
+  gridCol: 0.5,
+  gridRow: 0.5,
 };
 
 function isFraction(v: unknown): v is number {
@@ -42,6 +52,8 @@ export function readLogsLayout(): LogsLayout {
         Array.isArray(rec.stackRows) && rec.stackRows.every(isFraction)
           ? (rec.stackRows as number[])
           : DEFAULT_LOGS_LAYOUT.stackRows,
+      gridCol: isFraction(rec.gridCol) ? rec.gridCol : DEFAULT_LOGS_LAYOUT.gridCol,
+      gridRow: isFraction(rec.gridRow) ? rec.gridRow : DEFAULT_LOGS_LAYOUT.gridRow,
     };
   } catch {
     return DEFAULT_LOGS_LAYOUT;
