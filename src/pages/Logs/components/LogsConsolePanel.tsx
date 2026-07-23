@@ -95,7 +95,9 @@ export function LogsConsolePanel({
 }: LogsConsolePanelProps) {
   const [state, setState] = useState<ConsoleState>({
     follow: true,
-    wrap: false,
+    // Envolver por defecto: un mensaje cortado esconde justo la parte que
+    // importa (el traceback, el payload) y obliga a abrir el detalle.
+    wrap: true,
     paused: false,
     hoveredSource: null,
     clearedAt: null,

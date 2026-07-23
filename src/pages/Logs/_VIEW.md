@@ -161,6 +161,11 @@ No hay mutations: la consola es de sólo lectura.
 
 `{items, wrap, follow, isLoading, emptyLabel, onSelectLine?, selectedId?, hoveredSource?, onHoverSource?}`. Windowing propio sobre filas de alto fijo (`ROW_H = 22`); con `wrap` activo las filas dejan de medir igual, así que se apaga y se rendea la cola del buffer **avisando cuántas líneas quedaron arriba**.
 
+- **`wrap` viene activado por defecto**: un mensaje cortado esconde justo la parte que importa (el traceback, el payload) y obliga a abrir el detalle.
+- **El offset del window se aplica con `padding`, no con `transform`.** Un ancestro transformado crea un containing block y rompe el `position: sticky` del separador de día.
+- **Toda fila de alto fijo lleva `overflow-hidden`.** Sin eso, el contenido que no entra en los 22px se derrama sobre la fila siguiente y se lee superpuesto — pasaba con las marcas de `lag`, cuyo texto wrapea en una columna angosta.
+- **El separador de día es `sticky top-0` con superficie opaca** (`bg-content1`): queda anclado mientras se recorren logs de esa fecha y el siguiente lo empuja. Con windowing el divider real puede haber quedado fuera de la ventana montada, así que se inyecta uno **sintético** al principio (`dayAtIndex` busca la línea más cercana hacia arriba) y se descuenta su alto del `paddingTop` para no correr la cuenta del scroll. El divider de "en vivo" **no** es sticky: marca un punto del stream, no un tramo.
+
 ### `LogsFilters` · `LogsEnvTabs` · `LogsToolbar` · `LogsConnectionChip` · `LogLineModal`
 
 `LogsFilters` es el bloque único de filtros (entorno, ventana, nivel, logger, búsqueda) y lo montan las dos variantes: en `/logs` arriba de la columna izquierda, en el embed adentro del panel — ver "Layout de la columna de filtros". Toolbar icon-only con `aria-label` + `AppTooltip variant="action"`; chip de conexión calcado de `ChatConnectionChip`; modal centrado `size="lg"` con header/body/footer y `onClose`.

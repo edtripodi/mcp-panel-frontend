@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { LogFeedItem, LogLineVM } from "../types/logLine";
-import { formatLogTime } from "../utils/formatLogTime";
+import { formatLogDay, formatLogTime } from "../utils/formatLogTime";
 import { levelMeta } from "../utils/levelMeta";
 
 export interface LogsFeedProps {
@@ -29,7 +29,11 @@ const OVERSCAN = 24;
 const WRAP_TAIL = 600;
 
 /** Viewport del feed con windowing propio (sin `react-window`: el panel no
- *  suma dependencias). Sólo se montan las filas visibles + overscan. */
+ *  suma dependencias). Sólo se montan las filas visibles + overscan.
+ *
+ *  El offset del window se aplica con `padding`, **no** con `transform`: un
+ *  ancestro transformado crea un containing block y rompe el `position:
+ *  sticky` del separador de día. */
 export function LogsFeed({
   items, wrap, follow, isLoading, emptyLabel, onSelectLine, selectedId,
   hoveredSource = null, onHoverSource,
@@ -76,6 +80,22 @@ export function LogsFeed({
       );
   const windowed = tail.slice(start, end);
 
+  // El separador de día se pega al top mientras se miran logs de esa fecha.
+  // Con windowing el divider real puede haber quedado fuera de la ventana
+  // montada, así que se inyecta uno sintético al principio y se descuenta su
+  // alto del padding para no correr la cuenta del scroll.
+  const firstWindowed = windowed[0];
+  const needsSyntheticDay =
+    !wrap &&
+    start > 0 &&
+    !(firstWindowed?.kind === "divider" && firstWindowed.tone === "day");
+  const syntheticDay = needsSyntheticDay ? dayAtIndex(items, start) : null;
+
+  const padTop = wrap
+    ? undefined
+    : Math.max(0, (start - (syntheticDay ? 1 : 0)) * ROW_H);
+  const padBottom = wrap ? undefined : Math.max(0, (items.length - end) * ROW_H);
+
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-shrink-0 flex items-center gap-2 px-2 py-1 bg-default-100 border-b border-divider text-[10px] uppercase tracking-wide text-default-500 font-mono">
@@ -110,30 +130,54 @@ export function LogsFeed({
         )}
 
         {items.length > 0 && (
-          <div
-            style={wrap ? undefined : { height: items.length * ROW_H }}
-            className="relative"
-          >
-            <div
-              style={
-                wrap ? undefined : { transform: `translateY(${start * ROW_H}px)` }
-              }
-            >
-              {windowed.map((item) => (
-                <FeedRow
-                  key={item.id}
-                  item={item}
-                  wrap={wrap}
-                  isSelected={item.kind === "line" && item.id === selectedId}
-                  hoveredSource={hoveredSource}
-                  onSelectLine={onSelectLine}
-                  onHoverSource={onHoverSource}
-                />
-              ))}
-            </div>
+          <div style={{ paddingTop: padTop, paddingBottom: padBottom }}>
+            {syntheticDay && (
+              <DayDivider label={syntheticDay} wrap={wrap} />
+            )}
+            {windowed.map((item) => (
+              <FeedRow
+                key={item.id}
+                item={item}
+                wrap={wrap}
+                isSelected={item.kind === "line" && item.id === selectedId}
+                hoveredSource={hoveredSource}
+                onSelectLine={onSelectLine}
+                onHoverSource={onHoverSource}
+              />
+            ))}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Fecha (en ART) de la línea más cercana hacia arriba desde `idx`. */
+function dayAtIndex(items: LogFeedItem[], idx: number): string | null {
+  for (let i = Math.min(idx, items.length - 1); i >= 0; i -= 1) {
+    const item = items[i];
+    if (item.kind === "line") return formatLogDay(item.line.ts);
+    if (item.kind === "divider" && item.tone === "day") return item.label;
+  }
+  return null;
+}
+
+interface DayDividerProps {
+  label: string;
+  wrap: boolean;
+}
+
+/** Separador de día. `sticky top-0` con superficie opaca: queda anclado
+ *  mientras se recorren logs de esa fecha y la siguiente lo empuja. */
+function DayDivider({ label, wrap }: DayDividerProps) {
+  return (
+    <div
+      style={wrap ? undefined : { height: ROW_H }}
+      className="sticky top-0 z-10 flex items-center gap-2 px-2 overflow-hidden bg-content1 text-[10px] uppercase tracking-wide text-default-500"
+    >
+      <span className="flex-1 border-t border-divider" />
+      <span className="shrink-0 font-medium">{label}</span>
+      <span className="flex-1 border-t border-divider" />
     </div>
   );
 }
@@ -151,24 +195,15 @@ function FeedRow({
   item, wrap, isSelected, hoveredSource, onSelectLine, onHoverSource,
 }: FeedRowProps) {
   if (item.kind === "divider") {
+    if (item.tone === "day") return <DayDivider label={item.label} wrap={wrap} />;
     return (
       <div
         style={wrap ? undefined : { height: ROW_H }}
-        className={`flex items-center gap-2 px-2 text-[10px] uppercase tracking-wide ${
-          item.tone === "live" ? "text-primary" : "text-default-400"
-        }`}
+        className="flex items-center gap-2 px-2 overflow-hidden text-[10px] uppercase tracking-wide text-primary"
       >
-        <span
-          className={`flex-1 border-t ${
-            item.tone === "live" ? "border-primary" : "border-divider"
-          }`}
-        />
-        <span className="shrink-0">{item.label}</span>
-        <span
-          className={`flex-1 border-t ${
-            item.tone === "live" ? "border-primary" : "border-divider"
-          }`}
-        />
+        <span className="flex-1 border-t border-primary" />
+        <span className="shrink-0 truncate">{item.label}</span>
+        <span className="flex-1 border-t border-primary" />
       </div>
     );
   }
@@ -177,7 +212,7 @@ function FeedRow({
     return (
       <div
         style={wrap ? undefined : { height: ROW_H }}
-        className="flex items-center gap-2 px-2 bg-warning-50 text-warning text-[11px]"
+        className="flex items-center gap-2 px-2 overflow-hidden bg-warning-50 text-warning text-[11px]"
       >
         <span className="truncate">
           Se descartaron eventos de {item.topic} por backpressure — faltan
@@ -213,7 +248,9 @@ function FeedRow({
           : undefined
       }
       className={`flex gap-2 px-2 font-mono text-xs outline-none ${
-        wrap ? "items-start py-0.5" : "items-center"
+        // Sin `overflow-hidden` el contenido de una fila de alto fijo se
+        // derrama sobre la siguiente y se lee superpuesto.
+        wrap ? "items-start py-0.5" : "items-center overflow-hidden"
       } ${isLive ? "border-l-2 border-primary bg-default-50" : "border-l-2 border-transparent"} ${
         isSelected ? "bg-primary-50" : ""
       } ${clickable ? "cursor-pointer hover:bg-default-100 focus-visible:ring-2 focus-visible:ring-primary" : ""}`}
