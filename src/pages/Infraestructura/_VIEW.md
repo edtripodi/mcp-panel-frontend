@@ -45,7 +45,7 @@ Plan #2180 unifica Sbx+Prod dentro de cada stack:
 | `logs:<slug>`         | BE y FE     | Consola de logs del proyecto en **sandbox** (#2231)   |
 | `logs:<slug>:<comp>`  | BE unificado| Idem, acotada a un componente (`gunicorn`, `celery_worker`, …) |
 
-**`logs:` (plan #2231)** — `InfraLogsDrawerBody` resuelve el `log_key` contra `GET /api/management/logs/sources` (misma query key que `/logs` ⇒ dedup) y embebe `LogsConsolePanel variant="embedded"` con `preset=15m` y `live=1`. Es la única key del namespace que **no depende del mount**: los logs existen aunque no haya worktree aplicado, así que el drawer abre con el mount todavía en vuelo. El CTA "Abrir consola completa" navega a `/logs` con el contexto serializado por `filtersToUrl`. Botón de entrada: header del `BeUnifiedDetailPanel` (BE) y `SbxFeSnapshotSubheader` (FE, icon-only).
+**`logs:` (plan #2231)** — `InfraLogsDrawerBody` resuelve el `log_key` contra `GET /api/management/logs/sources` (misma query key que `/logs` ⇒ dedup) y embebe `LogsConsolePanel variant="embedded"` con `preset=15m` y `live=1`. Es la única key del namespace que **no depende del mount**: los logs existen aunque no haya worktree aplicado, así que el drawer abre con el mount todavía en vuelo. El CTA "Abrir consola completa" navega a `/logs` con el contexto serializado por `filtersToUrl`. Botón de entrada: banner Sandbox (`SbxSnapshotSubheader`) del `BeUnifiedDetailPanel` (BE) y `SbxFeSnapshotSubheader` (FE, icon-only).
 
 ## Vistas por stack (post-#2180)
 
@@ -56,16 +56,17 @@ Plan #2180 unifica Sbx+Prod dentro de cada stack:
 
 Cada panel embebe/coordina los sub-paneles Sbx y Prod internamente sin exponer el eje env al user.
 
-**BE Fase 9 layout** (`xl:grid-cols-8` = 5/8 Sbx + 3/8 Prod):
+**BE Fase 9 layout** (`xl:grid-cols-8` = 5/8 Sbx + 3/8 Prod). Header único fijo arriba (los banners **son** el encabezado, espeja al FE — sin `<header>` aparte que duplicaba altura):
 
 ```
-┌── Sandbox (col-span-5, 62.5%) ────────────────┬── Producción (col-span-3, 37.5%) ──┐
-│ SbxSnapshotSubheader                          │ ProdSnapshotSubheader + BeDriftChip│
-│ BeUnifiedCanonicalCard                        │ Deploy activo banner (opt)         │
-│ N × BeUnifiedBranchCard (Sbx + Registry only) │ Historial deploys accordion        │
-│ BeUnifiedRegistrySection (Estado en Sbx/Prod) │  ↳ Rollback per row                │
-│                                               │  ↳ Chevron: steps compose          │
-└───────────────────────────────────────────────┴────────────────────────────────────┘
+┌── SbxSnapshotSubheader (col-span-5) ──────────┬── ProdSnapshotSubheader + BeDriftChip ─┐  ← header fijo
+│ Sandbox · slug · FJ · [Logs][ActionStrip][X]  │ Producción · slug · git info           │
+├───────────────────────────────────────────────┼────────────────────────────────────────┤
+│ N × BeUnifiedBranchCard (Sbx + Registry only) │ Deploy activo banner (opt)             │  ← body (scroll)
+│ BeUnifiedRegistrySection (Estado en Sbx/Prod) │ Historial deploys accordion            │
+│ BeUnifiedCanonicalCard (al pie)               │  ↳ Rollback per row                    │
+│                                               │  ↳ Chevron: steps compose              │
+└───────────────────────────────────────────────┴────────────────────────────────────────┘
 ```
 
 **FE layout** también `xl:grid-cols-8` (5+3): SbxFeDetailPanel `col-span-5`, ProdFeDetailPanel `col-span-3`. Ratio 5/8-3/8 uniforme para FE y BE.
@@ -96,12 +97,12 @@ InfraestructuraPage
       └─ BeUnifiedDetailPanel (col 2 - 4/5)
          ├─ slug=null → SandboxAuditView (empty state con 3 sub-tabs)
          └─ slug=X →
-            header: slug + applied_label + chip FJ activo + SandboxActionStrip
-            ├─ BeUnifiedCanonicalCard        (siempre visible arriba)
+            header fijo (banners = encabezado): SbxSnapshotSubheader (slug + chip FJ + Logs + SandboxActionStrip) | ProdSnapshotSubheader (slug + BeDriftChip)
             ├─ N × BeUnifiedBranchCard       (una por rama activa)
             │   └─ CommitDetailAccordion (expandible por card)
-            ├─ BeUnifiedRegistrySection      (tabla footer con toggle "Incluir huérfanas")
+            ├─ BeUnifiedRegistrySection      (tabla con toggle "Incluir huérfanas")
             │   └─ CommitDetailAccordion (expandible por row)
+            ├─ BeUnifiedCanonicalCard        (al pie de la columna Sandbox)
             ├─ InfraDetailDrawer (wt:<label> | build:<id> | branch:<name> | history)
             ├─ BuildConfirmModal (Sandbox/components/builds, reusado)
             ├─ shared/BeDeployConfirmModal + shared/BeDeployProgressModal
@@ -164,8 +165,8 @@ Post-Fase 9 el ex-`BeCurrentSnapshotStrip` se splitea en 2 sub-headers reusables
   - `no-prod` (default) — sin deploy prod registrado.
   - `no-sbx` (default) — sin worktree aplicado en Sbx.
   - Tooltip contextual por estado con los refs y shorts.
-- **`SbxSnapshotSubheader`**: 1 row con icono Server (secondary) + ref + short SHA (tooltip full) + contexto (autor/commit-timestamp/label). Fondo `bg-secondary-50/30`. Placeholder cuando `sandbox sin worktree aplicado`.
-- **`ProdSnapshotSubheader`**: 1 row con icono Rocket (success) + ref + short SHA + contexto (version/deployedBy/timestamp) + `BeDriftChip` en el corner del top. Fondo `bg-success-50/30`. Placeholder cuando `sin deploy de producción registrado`. Recibe `sbxForDrift` para computar el drift respecto de Sandbox.
+- **`SbxSnapshotSubheader`**: header único del lado Sandbox (espeja al FE). Row 1 = icono Server (secondary) + label + `actions` (Logs + `SandboxActionStrip`). Row 2 = `slug` (h2 prominente) + `badge` (link FJ) + git info (ref + short SHA tooltip full + contexto autor/commit-timestamp/label). Fondo `bg-secondary-50/30`, `h-full` para llenar la celda del grid. Placeholder cuando `sandbox sin worktree aplicado`.
+- **`ProdSnapshotSubheader`**: header único del lado Producción. Row 1 = icono Rocket (success) + label + `BeDriftChip`. Row 2 = `slug` + git info (ref + short SHA + contexto version/deployedBy/timestamp). Fondo `bg-success-50/30`, `h-full`. Placeholder cuando `sin deploy de producción registrado`. Recibe `sbxForDrift` para computar el drift respecto de Sandbox.
 
 ### `views/fe-unified/FeUnifiedDetailPanel.tsx`
 Split 2 cols embebiendo `SbxFeDetailPanel` (izq, mismo shape) + `ProdFeDetailPanel` (der, mismo shape). Divider vertical en xl, apila en < xl. Cuando el FP no tiene deploy prod → placeholder "Promové una versión desde la sandbox para arrancar el ciclo" en la col der.
@@ -196,11 +197,10 @@ Footer con tabla completa de builds registry. Toggle `Incluir huérfanas` (persi
 **Botón Deploy con énfasis** cuando el build está `en Sbx` pero no `en Prod` y hay `canPromoteProd`: `variant="solid" color="success"` con texto "Deploy" (en vez del icono Rocket suelto). Es el candidato natural para el siguiente deploy.
 
 ### `views/be-unified/BeUnifiedProdColumn.tsx` (Fase 9)
-Columna Producción `col-span-1` del layout 4-col. Vertical compacto (~1/4 del ancho del panel):
+Columna Producción `col-span-1` del layout 4-col. Vertical compacto (~1/4 del ancho del panel). El `ProdSnapshotSubheader` (con drift chip) ya **no** vive acá: subió al header fijo del panel para no duplicar encabezado.
 
-1. **`ProdSnapshotSubheader`** (con drift chip).
-2. **Banner "Deploy activo"** cuando `lastDeploy.status ∈ {running, requested}`. Copy: version + requestor + iniciado hace X + link "Ver steps" (abre drawer `deploy:<id>`).
-3. **Historial de deploys** con `<ul>` compacto:
+1. **Banner "Deploy activo"** cuando `lastDeploy.status ∈ {running, requested}`. Copy: version + requestor + iniciado hace X + link "Ver steps" (abre drawer `deploy:<id>`).
+2. **Historial de deploys** con `<ul>` compacto:
    - Row: version + status chip + dev + when + `ConfirmationChip` (webhook confirmed).
    - Chevron por row abre sub-row con **steps del compose** (`getBeDeploy` fetch on-demand, cache key `["infra","prod","be","deploy-detail", slug, remoteDeployId]`). Cada step muestra name + status + exit_code + output (pre-formateado con `max-h-32` scroll).
    - **Rollback per row** (icono `RotateCcw`): mismo endpoint `postBeDeploy` con la version del row. Gated por `canPromoteProd && !isCurrent && d.status === "success"`. Tooltip explica qué habilita/deshabilita.

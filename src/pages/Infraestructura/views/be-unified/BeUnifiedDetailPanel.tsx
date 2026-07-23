@@ -36,7 +36,10 @@ import { InfraDetailDrawer } from "../../components/InfraDetailDrawer";
 import {
   InfraLogsDrawerBody, parseLogsDrawerKey,
 } from "../../components/InfraLogsDrawerBody";
-import type { ProdSnapshot } from "../../components/ProdSnapshotSubheader";
+import {
+  ProdSnapshotSubheader,
+  type ProdSnapshot,
+} from "../../components/ProdSnapshotSubheader";
 import {
   SbxSnapshotSubheader,
   type SbxSnapshot,
@@ -256,46 +259,65 @@ export function BeUnifiedDetailPanel(props: Props) {
 
   return (
     <div className="flex flex-col h-full max-h-full min-h-0 overflow-hidden">
-      <header className="p-4 border-b border-divider flex-shrink-0 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-foreground truncate">
-            {props.selectedSlug}
-          </h2>
-          {props.linkedFeatureJob && (
-            <AppTooltip
-              variant="action"
-              title={`Feature job #${props.linkedFeatureJob.id} · plan #${props.linkedFeatureJob.plan_id ?? "?"}`}
-            >
-              <p className="text-[11px] text-primary mt-0.5 cursor-help">
-                FJ #{props.linkedFeatureJob.id} —{" "}
-                {props.linkedFeatureJob.status}
-              </p>
-            </AppTooltip>
-          )}
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <AppTooltip
-            variant="action"
-            title="Ver los logs de runtime de este backend en sandbox"
-          >
-            <Button
-              size="sm"
-              variant="flat"
-              startContent={<ScrollText size={14} />}
-              onPress={() => props.onOpenDrawer(`logs:${props.selectedSlug}`)}
-            >
-              Logs
-            </Button>
-          </AppTooltip>
-          <SandboxActionStrip
-            serviceSlug={props.selectedSlug}
-            mount={mount}
-            onRequestMount={props.onRequestMount}
-            onCreateWorktree={props.onCreateWorktree}
-            onClose={props.onCloseDetail}
+      {/* Header único (espeja al FE): los banners Sandbox/Producción SON el
+          encabezado — el slug, el link al FJ y las acciones viven dentro del
+          banner Sandbox, sin un `<header>` aparte que duplicaba altura.
+          Fijo arriba (`flex-shrink-0`); renderiza aunque el mount esté en
+          vuelo para que el cierre y las acciones sigan accesibles. */}
+      <div className="grid grid-cols-1 xl:grid-cols-8 border-b border-divider flex-shrink-0">
+        <div className="xl:col-span-5">
+          <SbxSnapshotSubheader
+            sbx={sbxSnapshot}
+            slug={props.selectedSlug}
+            badge={
+              props.linkedFeatureJob && (
+                <AppTooltip
+                  variant="action"
+                  title={`Feature job #${props.linkedFeatureJob.id} · plan #${props.linkedFeatureJob.plan_id ?? "?"}`}
+                >
+                  <span className="text-[11px] text-primary cursor-help whitespace-nowrap">
+                    FJ #{props.linkedFeatureJob.id} —{" "}
+                    {props.linkedFeatureJob.status}
+                  </span>
+                </AppTooltip>
+              )
+            }
+            actions={
+              <>
+                <AppTooltip
+                  variant="action"
+                  title="Ver los logs de runtime de este backend en sandbox"
+                >
+                  <Button
+                    size="sm"
+                    variant="flat"
+                    startContent={<ScrollText size={14} />}
+                    onPress={() =>
+                      props.onOpenDrawer(`logs:${props.selectedSlug}`)
+                    }
+                  >
+                    Logs
+                  </Button>
+                </AppTooltip>
+                <SandboxActionStrip
+                  serviceSlug={props.selectedSlug}
+                  mount={mount}
+                  onRequestMount={props.onRequestMount}
+                  onCreateWorktree={props.onCreateWorktree}
+                  onClose={props.onCloseDetail}
+                />
+              </>
+            }
           />
         </div>
-      </header>
+        <div className="border-t xl:border-t-0 xl:border-l border-divider xl:col-span-3">
+          <ProdSnapshotSubheader
+            prod={prodSnapshot}
+            sbxForDrift={sbxSnapshot}
+            slug={props.selectedSlug}
+          />
+        </div>
+      </div>
 
       {/* En `xl` el body NO scrollea: cada columna del split 5+3 es su propio
           scroller, así Producción queda anclada mientras se recorre Sandbox.
@@ -330,15 +352,6 @@ export function BeUnifiedDetailPanel(props: Props) {
                 su padding box y se come los `RowStatusBadges` de las filas,
                 que cuelgan 8px hacia afuera del borde. */}
             <section className="xl:col-span-5 flex flex-col gap-4 min-w-0 xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1 xl:-ml-3 xl:pl-3">
-              <SbxSnapshotSubheader sbx={sbxSnapshot} />
-
-              <BeUnifiedCanonicalCard
-                serviceSlug={props.selectedSlug}
-                canonical={model.canonical}
-                onOpenDrawer={props.onOpenDrawer}
-                onOpenPlan={handleOpenPlan}
-              />
-
               <section
                 aria-labelledby="be-branches-heading"
                 className="space-y-2"
@@ -386,13 +399,19 @@ export function BeUnifiedDetailPanel(props: Props) {
                 onOpenPlan={handleOpenPlan}
                 onOpenCommitDrawer={handleOpenCommitDrawer}
               />
+
+              <BeUnifiedCanonicalCard
+                serviceSlug={props.selectedSlug}
+                canonical={model.canonical}
+                onOpenDrawer={props.onOpenDrawer}
+                onOpenPlan={handleOpenPlan}
+              />
             </section>
 
             {/* Mismo gutter que la columna Sandbox — ver comentario arriba. */}
             <div className="xl:col-span-3 min-w-0 xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1 xl:-ml-3 xl:pl-3">
               <BeUnifiedProdColumn
                 serviceSlug={props.selectedSlug}
-                sbxSnapshot={sbxSnapshot}
                 prodSnapshot={prodSnapshot}
                 history={deployHistory}
                 lastDeploy={lastDeploy}

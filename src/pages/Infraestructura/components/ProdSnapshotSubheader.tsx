@@ -20,13 +20,16 @@ interface Props {
    *  porque conceptualmente pertenece al "así está prod": Sbx es la
    *  referencia, Prod es el estado observado. */
   sbxForDrift: SbxSnapshot;
+  /** Slug del service — espeja al banner Sandbox y al FE (identidad dentro
+   *  del banner, sin `<header>` aparte). */
+  slug: string;
 }
 
-/** Banner Producción del BE Tab. Estructura fija de 2 rows (label+drift +
- *  git info) con `h-8` explícito en la primera para garantizar paridad
- *  de altura con `SbxSnapshotSubheader` y — cross-tab — con los banners
- *  FE (`SbxFeSnapshotSubheader` / `ProdFeSnapshotSubheader`). */
-export function ProdSnapshotSubheader({ prod, sbxForDrift }: Props) {
+/** Banner Producción del BE Tab. Header único del lado Producción (espeja al
+ *  FE): row 1 = label + drift chip, row 2 = slug + git info. `min-h-8` en la
+ *  primera garantiza paridad de altura con `SbxSnapshotSubheader` y —
+ *  cross-tab — con los banners FE. */
+export function ProdSnapshotSubheader({ prod, sbxForDrift, slug }: Props) {
   const driftState = computeBeDriftState({
     sbxSha: sbxForDrift.fullSha,
     prodSha: prod.fullSha,
@@ -35,8 +38,8 @@ export function ProdSnapshotSubheader({ prod, sbxForDrift }: Props) {
   });
 
   return (
-    <div className="p-3 bg-success-50/30 flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2 h-8">
+    <div className="h-full p-3 bg-success-50/30 flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2 min-h-8">
         <span className="inline-flex items-center gap-1 font-semibold text-success-700 text-xs">
           <Rocket size={12} className="text-success" />
           Producción
@@ -51,37 +54,41 @@ export function ProdSnapshotSubheader({ prod, sbxForDrift }: Props) {
           />
         </div>
       </div>
-      <div className="min-w-0 flex items-center gap-2 text-xs flex-wrap">
-        {prod.fullSha ? (
-          <>
-            <GitBranch size={11} className="text-default-400 shrink-0" />
-            <code className="text-default-700 font-mono">
-              {prod.ref ?? "—"}
-            </code>
-            {prod.shortSha && (
-              <AppTooltip
-                variant="action"
-                title={prod.fullSha}
-                placement="top"
-              >
-                <code className="text-[11px] text-default-500 cursor-help font-mono">
-                  {prod.shortSha}
-                </code>
-              </AppTooltip>
-            )}
-            {buildContextParts(prod).length > 0 && (
-              <span className="text-[11px] text-default-500 truncate">
-                {buildContextParts(prod).join(" · ")}
-              </span>
-            )}
-          </>
-        ) : (
-          <span className="text-[11px] text-default-400 italic">
-            Sin deploy de producción registrado.
-          </span>
-        )}
+      <div className="min-w-0 flex items-center gap-2 flex-wrap">
+        <h2 className="text-sm font-semibold text-foreground truncate">
+          {slug}
+        </h2>
+        <ProdGitInfo prod={prod} />
       </div>
     </div>
+  );
+}
+
+function ProdGitInfo({ prod }: { prod: ProdSnapshot }) {
+  if (!prod.fullSha) {
+    return (
+      <span className="text-[11px] text-default-400 italic">
+        Sin deploy de producción registrado.
+      </span>
+    );
+  }
+  return (
+    <span className="min-w-0 inline-flex items-center gap-1.5 text-xs flex-wrap">
+      <GitBranch size={11} className="text-default-400 shrink-0" />
+      <code className="text-default-700 font-mono">{prod.ref ?? "—"}</code>
+      {prod.shortSha && (
+        <AppTooltip variant="action" title={prod.fullSha} placement="top">
+          <code className="text-[11px] text-default-500 cursor-help font-mono">
+            {prod.shortSha}
+          </code>
+        </AppTooltip>
+      )}
+      {buildContextParts(prod).length > 0 && (
+        <span className="text-[11px] text-default-500 truncate">
+          {buildContextParts(prod).join(" · ")}
+        </span>
+      )}
+    </span>
   );
 }
 

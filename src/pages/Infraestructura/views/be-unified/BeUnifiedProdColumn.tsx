@@ -11,17 +11,12 @@ import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { ConfirmationChip } from "../../../Deployments/components/ProdFpTable";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
-import {
-  ProdSnapshotSubheader,
-  type ProdSnapshot,
-} from "../../components/ProdSnapshotSubheader";
+import type { ProdSnapshot } from "../../components/ProdSnapshotSubheader";
 import { RowStatusBadges } from "../../components/RowStatusBadge";
-import type { SbxSnapshot } from "../../components/SbxSnapshotSubheader";
 import { DEPLOY_STATUS_COLOR } from "../../types/beStatusColors";
 
 interface Props {
   serviceSlug: string;
-  sbxSnapshot: SbxSnapshot;
   prodSnapshot: ProdSnapshot;
   history: BeDeployRequest[];
   lastDeploy: BeDeployRequest | null;
@@ -34,12 +29,13 @@ interface Props {
 const VISIBLE_HISTORY_CAP = 10;
 
 /** Columna Producción del layout BE-2 4-col (Fase 9). Vive en
- *  `col-span-1` (~1/4 del panel). Layout vertical compacto:
+ *  `col-span-1` (~1/4 del panel). El `ProdSnapshotSubheader` (con drift chip)
+ *  ya no vive acá: subió al header fijo del panel para no duplicar encabezado.
+ *  Layout vertical compacto:
  *
- *  1. `ProdSnapshotSubheader` (con drift chip).
- *  2. Banner "Deploy activo" cuando `lastDeploy.status ∈ {running,
+ *  1. Banner "Deploy activo" cuando `lastDeploy.status ∈ {running,
  *     requested}` — link Ver steps abre drawer `deploy:<id>`.
- *  3. Historial de deploys en tabla con chevron por row:
+ *  2. Historial de deploys en tabla con chevron por row:
  *     - Row: version + status chip + dev + when + ConfirmationChip.
  *     - Sub-row (expandido): steps del compose via `getBeDeploy`
  *       (name + status + exit_code + output).
@@ -50,7 +46,6 @@ const VISIBLE_HISTORY_CAP = 10;
  */
 export function BeUnifiedProdColumn({
   serviceSlug,
-  sbxSnapshot,
   prodSnapshot,
   history,
   lastDeploy,
@@ -66,8 +61,6 @@ export function BeUnifiedProdColumn({
 
   return (
     <aside className="flex flex-col gap-3 min-h-0">
-      <ProdSnapshotSubheader prod={prodSnapshot} sbxForDrift={sbxSnapshot} />
-
       <BeRemoteSnapshotSection
         prod={prodSnapshot}
         lastDeploy={lastDeploy}

@@ -16,10 +16,10 @@ interface Props {
   onOpenPlan?: (planId: number, kind: PlanKind) => void;
 }
 
-/** Card destacada del canonical branch en el layout BE-2. Vive **siempre**
- *  arriba de las cards de rama, aunque un worktree la pise — cuando eso
- *  pasa, sumamos chip "pisado por wt:<label>" (además de mantener chip
- *  "aplicado ahora" oculto).
+/** Card destacada del canonical branch en el layout BE-2. Vive al pie de la
+ *  columna Sandbox (debajo de ramas + registry). Cuando un worktree la pisa
+ *  sumamos chip "pisado por wt:<label>" (además de mantener chip "aplicado
+ *  ahora" oculto).
  *
  *  Reusa `CommitDetailAccordion` (plan #2164) — el accordion apunta al
  *  worktree `canonical` para traer los últimos 10 commits del HEAD. */
