@@ -3,20 +3,18 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getListarFuentesLogs } from "../../api/logsClient";
-import type { LogEnv } from "../../api/types";
-import { LogsConsolePanel } from "./components/LogsConsolePanel";
 import { LogsFilters } from "./components/LogsFilters";
 import { LogSourceTree } from "./components/LogSourceTree";
+import { LogsWorkspace, type LogsPaneState } from "./components/LogsWorkspace";
 import {
   EMPTY_LOGS_FILTERS,
+  envsForFilter,
   type LogsFiltersState,
   type LogsViewState,
 } from "./types/filters";
 import {
   filtersFromUrl, filtersToUrl, viewFromUrl,
 } from "./utils/serializeFilters";
-
-const BOTH_ENVS: readonly LogEnv[] = ["sandbox", "prod"];
 
 /** Consola de logs de runtime. Backfill histórico (`GET
  *  /api/management/logs`) + live tail por el bus WS (`GET /ws`), con el
@@ -67,9 +65,11 @@ export function LogsPage() {
     );
   }, [setSp]);
 
-  const envs = useMemo<readonly LogEnv[]>(
-    () => (filters.env === "all" ? BOTH_ENVS : [filters.env]),
-    [filters.env],
+  const envs = envsForFilter(filters.env);
+
+  const panes = useMemo<LogsPaneState[]>(
+    () => [{ id: 1, selection: filters.sources, filters }],
+    [filters],
   );
 
   // Misma key que usa `LogsConsolePanel` — TanStack dedupea, así que el
@@ -132,10 +132,9 @@ export function LogsPage() {
           className="col-span-4 md:col-span-5 xl:col-span-9 min-h-0"
         >
           <CardBody className="flex flex-col gap-3 h-full overflow-hidden">
-            <LogsConsolePanel
-              selection={filters.sources}
-              filters={filters}
-              onPatchFilters={handlePatchFilters}
+            <LogsWorkspace
+              panes={panes}
+              onPatchPaneFilters={(_paneId, patch) => handlePatchFilters(patch)}
               view={view}
               onPatchView={handlePatchView}
               variant="full"

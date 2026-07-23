@@ -1,4 +1,4 @@
-import type { LogEnvFilter } from "../../../api/types";
+import type { LogEnv, LogEnvFilter } from "../../../api/types";
 import {
   OPCIONES_RANGO_HORAS,
   RANGO_HORAS_LABELS,
@@ -49,6 +49,18 @@ export function hasActiveLogsFilters(f: LogsFiltersState): boolean {
     f.since !== "" ||
     f.until !== ""
   );
+}
+
+const BOTH_ENVS: readonly LogEnv[] = ["sandbox", "prod"];
+const SANDBOX_ONLY: readonly LogEnv[] = ["sandbox"];
+const PROD_ONLY: readonly LogEnv[] = ["prod"];
+
+/** Entornos concretos que abarca el filtro. Las tres respuestas son
+ *  constantes de módulo a propósito: el resultado entra en deps de `useMemo`
+ *  y en query keys, y un array nuevo por llamada invalidaría las dos. */
+export function envsForFilter(env: LogEnvFilter): readonly LogEnv[] {
+  if (env === "all") return BOTH_ENVS;
+  return env === "prod" ? PROD_ONLY : SANDBOX_ONLY;
 }
 
 /** Presets del rango temporal. Los define `SelectorRangoHoras` (el selector

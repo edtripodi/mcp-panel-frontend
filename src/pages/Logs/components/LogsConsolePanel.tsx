@@ -2,13 +2,8 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
-import {
-  useEffect, useMemo, useRef, useState, useSyncExternalStore,
-} from "react";
+import { useMemo, useState } from "react";
 import { getBuscarLogs } from "../../../api/logsClient";
-import { logsWs, type LogsWsPayload } from "../../../api/logsWsClient";
-import type { LogEnv } from "../../../api/types";
-import { getAccessToken } from "../../../auth/token";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
@@ -24,12 +19,13 @@ import {
 import {
   EMPTY_LOGS_FILTERS,
   LOGS_RANGE_LABELS,
+  envsForFilter,
   type LogsFiltersState,
   type LogsViewState,
   type SourceSelection,
 } from "../types/filters";
 import type { LogFeedItem, LogLineVM } from "../types/logLine";
-import type { LogsLagMark } from "../types/logsWs";
+import type { LogsLagMark, LogsWsState } from "../types/logsWs";
 import { formatLogDay, formatLogTime } from "../utils/formatLogTime";
 import { matchesLiveFilters, matchesSelection } from "../utils/liveFilter";
 import {
@@ -41,7 +37,6 @@ import {
   selectionToQueryPlan,
 } from "../utils/serializeFilters";
 import { downloadLogs } from "../utils/downloadLogs";
-import { topicsForSelection } from "../utils/topicsForSelection";
 import { LogLineModal } from "./LogLineModal";
 import { LogsConnectionChip } from "./LogsConnectionChip";
 import { LogsFeed } from "./LogsFeed";
@@ -55,6 +50,12 @@ export interface LogsConsolePanelProps {
   onPatchFilters: (patch: Partial<LogsFiltersState>) => void;
   view: LogsViewState;
   onPatchView: (patch: Partial<LogsViewState>) => void;
+  /** Ring buffer compartido del vivo, provisto por `LogsWorkspace`. El pane
+   *  deriva de acá lo suyo — no se queda con una copia. */
+  liveLines: readonly LogLineVM[];
+  lags: readonly LogsLagMark[];
+  wsState: LogsWsState;
+  onReconnect: () => void;
   /** `full`: toolbar completa + modal de detalle. `embedded`: filtros
    *  adentro (no hay columna lateral) y alto acotado. */
   variant?: "full" | "embedded";
@@ -66,18 +67,17 @@ export interface LogsConsolePanelProps {
  *  endpoint (2000). */
 const PAGE_SIZE = 200;
 const MAX_LIMIT = 2000;
-/** Cada cuánto se vuelca el buffer del WS al estado. Un `setState` por
- *  línea repintaría la consola ~27 veces por segundo. */
-const FLUSH_MS = 250;
-/** Techo del ring del vivo + de la lista final. */
+/** Techo de la lista final. Mismo valor que el ring del workspace. */
 const LIVE_CAP = 5000;
-const LAG_CAP = 50;
-const BOTH_ENVS: readonly LogEnv[] = ["sandbox", "prod"];
 
 interface ConsoleState {
   follow: boolean;
   wrap: boolean;
-  paused: boolean;
+  /** Instante en que se congeló el volcado, o `null` si corre. El buffer del
+   *  workspace sigue llenándose igual — lo que se congela es la vista de ESTE
+   *  terminal, así que `paused` es derivado y no hay dos estados que puedan
+   *  discrepar. */
+  pausedAt: string | null;
   /** `service/component` resaltado al pasar el mouse. Local: ni el árbol ni
    *  los contadores reaccionan. */
   hoveredSource: string | null;
@@ -90,18 +90,18 @@ interface ConsoleState {
   anchorMs: number;
 }
 
-interface LiveBuffer {
-  lines: LogLineVM[];
-  lags: LogsLagMark[];
-}
-
-/** Consola de logs: backfill histórico + tail en vivo.
+/** UN terminal de la consola: backfill histórico propio + su vista derivada
+ *  del ring buffer compartido.
  *
- *  Agnóstica al contenedor — no rendea `Card`, `Modal`, `Drawer`, `<h1>` ni
+ *  **No toca el WS**: la conexión, el flush y los topics son de
+ *  `LogsWorkspace` (ver el comentario de cabecera de ese archivo).
+ *
+ *  Agnóstico al contenedor — no rendea `Card`, `Modal`, `Drawer`, `<h1>` ni
  *  botón de cierre. En `/logs` el padre es una `Card`; en `/infraestructura`
  *  es el `InfraDetailDrawer`, que ya trae header y X. */
 export function LogsConsolePanel({
   selection, filters, onPatchFilters, view, onPatchView,
+  liveLines, lags, wsState, onReconnect,
   variant = "full", onOpenFullConsole,
 }: LogsConsolePanelProps) {
   const [state, setState] = useState<ConsoleState>({
@@ -109,12 +109,13 @@ export function LogsConsolePanel({
     // Envolver por defecto: un mensaje cortado esconde justo la parte que
     // importa (el traceback, el payload) y obliga a abrir el detalle.
     wrap: true,
-    paused: false,
+    pausedAt: null,
     hoveredSource: null,
     clearedAt: null,
     limit: PAGE_SIZE,
     anchorMs: Date.now(),
   });
+  const paused = state.pausedAt !== null;
   const patch = (p: Partial<ConsoleState>) =>
     setState((prev) => ({ ...prev, ...p }));
 
@@ -129,13 +130,7 @@ export function LogsConsolePanel({
     setStoredVisibility(LOGS_FEED_TABLE_ID, next);
   };
 
-  const [live, setLive] = useState<LiveBuffer>({ lines: [], lags: [] });
-  const wsState = useSyncExternalStore(logsWs.subscribe, logsWs.getState);
-
-  const envs = useMemo<readonly LogEnv[]>(
-    () => (filters.env === "all" ? BOTH_ENVS : [filters.env]),
-    [filters.env],
-  );
+  const envs = envsForFilter(filters.env);
 
   // ---- Histórico (server-side) -------------------------------------------
 
@@ -178,68 +173,31 @@ export function LogsConsolePanel({
     [historyQuery.data, state.limit],
   );
 
-  // ---- Tail en vivo (WS) --------------------------------------------------
-
-  const topicsPlan = useMemo(
-    () => topicsForSelection(selection, envs),
-    [selection, envs],
-  );
-
-  // El flush corre en un `setInterval` de larga vida: no puede depender de
-  // `state.paused` por closure sin recrear la conexión en cada toggle.
-  const pausedRef = useRef(state.paused);
-  useEffect(() => {
-    pausedRef.current = state.paused;
-  }, [state.paused]);
-
-  const pendingRef = useRef<LogsWsPayload[]>([]);
-
-  useEffect(() => {
-    if (!view.live) {
-      logsWs.disconnect();
-      return;
-    }
-    logsWs.connect(getAccessToken);
-    const off = logsWs.onEvent((payload) => {
-      pendingRef.current.push(payload);
-      // Sin límite, una pausa larga con tráfico alto crece sin techo.
-      if (pendingRef.current.length > LIVE_CAP) {
-        pendingRef.current = pendingRef.current.slice(-LIVE_CAP);
-      }
-    });
-    const timer = window.setInterval(() => {
-      if (pausedRef.current) return;
-      if (pendingRef.current.length === 0) return;
-      const batch = pendingRef.current;
-      pendingRef.current = [];
-      setLive((prev) => appendBatch(prev, batch));
-    }, FLUSH_MS);
-
-    // Sin StrictMode no hay doble montaje que enmascare una fuga: este
-    // cleanup es el único que corre.
-    return () => {
-      off();
-      window.clearInterval(timer);
-      logsWs.disconnect();
-    };
-  }, [view.live]);
-
-  useEffect(() => {
-    if (!view.live) return;
-    logsWs.setTopics(topicsPlan.topics);
-  }, [view.live, topicsPlan.topics]);
+  // ---- Vista del vivo (derivada del buffer compartido) --------------------
 
   // Filtro client-side autorizado: el WS sólo filtra por topic; nivel/q/regex
   // se aplican al buffer live. El histórico sigue 100% server-side.
-  const liveVisible = useMemo(
-    () =>
-      live.lines.filter(
-        (l) =>
-          matchesSelection(l, selection, envs) &&
-          matchesLiveFilters(l, filters),
-      ),
-    [live.lines, selection, envs, filters],
-  );
+  //
+  // La pausa entra acá y no en el flush: el volcado es compartido por los
+  // cuatro terminales, así que congelarlo dejaría a los otros tres sin
+  // líneas. Cortar por `pausedAt` da el mismo resultado visible — lo que
+  // llegó durante la pausa aparece de golpe al reanudar — y es derivación,
+  // no un segundo estado.
+  const liveVisible = useMemo(() => {
+    const cut = state.pausedAt;
+    return liveLines.filter(
+      (l) =>
+        matchesSelection(l, selection, envs) &&
+        matchesLiveFilters(l, filters) &&
+        (cut === null || compareLogTs(l.ts, cut) <= 0),
+    );
+  }, [liveLines, selection, envs, filters, state.pausedAt]);
+
+  const visibleLags = useMemo(() => {
+    const cut = state.pausedAt;
+    if (cut === null) return lags;
+    return lags.filter((m) => compareLogTs(m.at, cut) <= 0);
+  }, [lags, state.pausedAt]);
 
   const merged = useMemo(
     () => mergeBackfillAndLive(backfill, liveVisible, LIVE_CAP),
@@ -257,8 +215,8 @@ export function LogsConsolePanel({
   );
 
   const items = useMemo(
-    () => buildFeedItems(lines, live.lags),
-    [lines, live.lags],
+    () => buildFeedItems(lines, visibleLags),
+    [lines, visibleLags],
   );
 
   const openLine = useMemo(
@@ -282,16 +240,21 @@ export function LogsConsolePanel({
         wrap={state.wrap}
         follow={state.follow}
         live={view.live}
-        paused={state.paused}
+        paused={paused}
         isFetching={historyQuery.isFetching}
         onToggleWrap={() => patch({ wrap: !state.wrap })}
         onToggleFollow={() => patch({ follow: !state.follow })}
         onToggleLive={() => onPatchView({ live: !view.live })}
-        onTogglePause={() => patch({ paused: !state.paused })}
-        onReload={() => {
-          setLive({ lines: [], lags: [] });
-          patch({ anchorMs: Date.now(), limit: PAGE_SIZE, clearedAt: null });
-        }}
+        onTogglePause={() =>
+          patch({ pausedAt: paused ? null : new Date().toISOString() })
+        }
+        // El buffer del vivo es compartido y no se vacía desde acá: recargar
+        // vuelve a anclar la ventana y suelta el corte de "limpiar". Lo que
+        // el histórico vuelva a traer se dedupea contra el vivo por
+        // identidad de línea, así que no se duplica nada.
+        onReload={() =>
+          patch({ anchorMs: Date.now(), limit: PAGE_SIZE, clearedAt: null })
+        }
         onClear={() => patch({ clearedAt: new Date().toISOString() })}
         onDownload={() => downloadLogs(lines, downloadContext(filters, selection))}
         canDownload={lines.length > 0}
@@ -301,10 +264,7 @@ export function LogsConsolePanel({
               {lines.length} líneas
             </Chip>
             {view.live && (
-              <LogsConnectionChip
-                state={wsState}
-                onReconnect={() => logsWs.connect(getAccessToken)}
-              />
+              <LogsConnectionChip state={wsState} onReconnect={onReconnect} />
             )}
             {variant === "full" && (
               <span className="text-xs text-default-500 truncate min-w-0">
@@ -354,14 +314,7 @@ export function LogsConsolePanel({
         </div>
       )}
 
-      {topicsPlan.dropped > 0 && view.live && (
-        <div className="bg-warning-50 border border-warning-200 rounded-md p-2 text-xs text-warning">
-          El bus acepta hasta 50 canales por conexión: {topicsPlan.dropped}{" "}
-          quedaron sin suscribir. Acotá la selección para verlos en vivo.
-        </div>
-      )}
-
-      {state.paused && (
+      {paused && (
         <div className="bg-warning-50 border border-warning-200 rounded-md p-2 text-xs text-warning">
           Feed congelado — las líneas nuevas se siguen acumulando y aparecen
           al reanudar.
@@ -431,27 +384,6 @@ function downloadContext(
   if (filters.q) parts.push(`texto=${filters.q}`);
   if (filters.regex) parts.push(`regex=${filters.regex}`);
   return parts.join(" · ");
-}
-
-/** Vuelca un lote del WS al buffer. El orden se garantiza DENTRO de cada
- *  topic, no entre topics: se ordena el lote por `ts` y se anexa — la
- *  ventana de reordenamiento es la del flush (250ms), que es exactamente lo
- *  que el contrato permite prometer. */
-function appendBatch(prev: LiveBuffer, batch: LogsWsPayload[]): LiveBuffer {
-  const newLines: LogLineVM[] = [];
-  const newLags: LogsLagMark[] = [];
-  for (const p of batch) {
-    if (p.kind === "line") newLines.push(p.line);
-    else newLags.push(p.mark);
-  }
-  newLines.sort((a, b) => compareLogTs(a.ts, b.ts));
-
-  const lines = [...prev.lines, ...newLines];
-  const lags = [...prev.lags, ...newLags];
-  return {
-    lines: lines.length > LIVE_CAP ? lines.slice(lines.length - LIVE_CAP) : lines,
-    lags: lags.length > LAG_CAP ? lags.slice(lags.length - LAG_CAP) : lags,
-  };
 }
 
 /** Líneas + marcas de lag → ítems del feed, con los cortes que el usuario

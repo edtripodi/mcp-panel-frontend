@@ -5,7 +5,9 @@ import { useNavigate } from "react-router-dom";
 import { getListarFuentesLogs } from "../../../api/logsClient";
 import type { LogSourceTreeSlug } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
-import { LogsConsolePanel } from "../../Logs/components/LogsConsolePanel";
+import {
+  LogsWorkspace, type LogsPaneState,
+} from "../../Logs/components/LogsWorkspace";
 import {
   DEFAULT_LOGS_VIEW,
   EMPTY_LOGS_FILTERS,
@@ -79,6 +81,11 @@ export function InfraLogsDrawerBody({
     return comp ? [comp.log_key] : [node.log_key_pattern];
   }, [node, component]);
 
+  const panes = useMemo<LogsPaneState[]>(
+    () => [{ id: 1, selection, filters }],
+    [selection, filters],
+  );
+
   const handleOpenFull = () => {
     const sp = filtersToUrl({ ...filters, sources: selection }, view);
     navigate(`/logs?${sp.toString()}`);
@@ -133,10 +140,11 @@ export function InfraLogsDrawerBody({
       )}
 
       <div className="flex-1 min-h-0">
-        <LogsConsolePanel
-          selection={selection}
-          filters={filters}
-          onPatchFilters={(p) => setFilters((prev) => ({ ...prev, ...p }))}
+        <LogsWorkspace
+          panes={panes}
+          onPatchPaneFilters={(_paneId, p) =>
+            setFilters((prev) => ({ ...prev, ...p }))
+          }
           view={view}
           onPatchView={(p) => setView((prev) => ({ ...prev, ...p }))}
           variant="embedded"
