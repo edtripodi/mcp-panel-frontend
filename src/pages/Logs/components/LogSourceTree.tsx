@@ -1,0 +1,414 @@
+import { Chip } from "@heroui/chip";
+import { Skeleton } from "@heroui/skeleton";
+import {
+  Check, ChevronDown, ChevronRight, CircleHelp, Globe, Minus, Server,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import type {
+  LogEnv, LogSource, ResponseFuentesLogs,
+} from "../../../api/types";
+import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
+import { formatDateTime } from "../../Plans/utils/formatDateTime";
+import type { SourceSelection } from "../types/filters";
+import {
+  buildSourceIndex,
+  envState,
+  isComponentSelected,
+  kindState,
+  slugState,
+  staleLabel,
+  toggleComponent,
+  toggleEnv,
+  toggleSlug,
+  type NodeState,
+  type SourceEnvNode,
+  type SourceKindNode,
+  type SourceSlugNode,
+} from "../utils/sourceSelection";
+
+export interface LogSourceTreeProps {
+  data: ResponseFuentesLogs | undefined;
+  isLoading: boolean;
+  error: unknown;
+  /** Entornos a mostrar, en orden. Lo fija el filtro `env` de la página. */
+  envs: readonly LogEnv[];
+  selection: SourceSelection;
+  onChange: (next: string[]) => void;
+}
+
+interface TreeUiState {
+  /** Entornos plegados. Por defecto todos abiertos. */
+  collapsedEnvs: string[];
+  /** Slugs desplegados a nivel componente. Por defecto todos plegados. */
+  expandedSlugs: string[];
+}
+
+const ENV_LABEL: Record<LogEnv, string> = {
+  sandbox: "Sandbox",
+  prod: "Producción",
+};
+
+const KIND_LABEL: Record<string, string> = {
+  be: "Backends",
+  fe: "Frontends",
+  unknown: "Sin catalogar",
+};
+
+/** Árbol `entorno > kind > proyecto > componente` dibujado directo desde el
+ *  `tree` de `GET /logs/sources`. La selección se guarda con los `log_key` /
+ *  `log_key_pattern` del catálogo tal cual — el cliente nunca arma un topic
+ *  a mano. */
+export function LogSourceTree({
+  data, isLoading, error, envs, selection, onChange,
+}: LogSourceTreeProps) {
+  const [ui, setUi] = useState<TreeUiState>({
+    collapsedEnvs: [],
+    expandedSlugs: [],
+  });
+
+  const envNodes = useMemo(
+    () => buildSourceIndex(data?.tree, envs),
+    [data?.tree, envs],
+  );
+
+  // `tree` trae `stale` pero no `last_seen_at`: el detalle de "hace cuánto"
+  // sale de `by_env`, que es la misma respuesta.
+  const byKey = useMemo(() => {
+    const map = new Map<string, LogSource>();
+    for (const env of envs) {
+      for (const src of data?.by_env?.[env] ?? []) {
+        if (src?.log_key) map.set(src.log_key, src);
+      }
+    }
+    return map;
+  }, [data?.by_env, envs]);
+
+  if (error) return <ApiErrorMessage error={error} />;
+
+  if (isLoading) {
+    return (
+      <div className="space-y-2" aria-label="Cargando fuentes de logs">
+        <Skeleton className="h-8 w-full rounded-md" />
+        <Skeleton className="h-8 w-5/6 rounded-md" />
+        <Skeleton className="h-8 w-4/6 rounded-md" />
+      </div>
+    );
+  }
+
+  const totalSources = data?.count ?? 0;
+  if (totalSources === 0) {
+    return (
+      <p className="text-sm text-default-500">
+        Todavía no llegó ningún log. El catálogo se llena solo a medida que
+        los containers reportan — un proyecto recién deployado aparece
+        cuando alguien le pegue.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {envNodes.map((envNode) => {
+        const collapsed = ui.collapsedEnvs.includes(envNode.env);
+        const state = envState(selection, envNode);
+        return (
+          <section key={envNode.env} className="space-y-1">
+            <div className="flex items-center gap-1.5">
+              <TriCheck
+                state={state}
+                label={`Seleccionar todo ${ENV_LABEL[envNode.env]}`}
+                isDisabled={envNode.slugs.length === 0}
+                onToggle={() => onChange(toggleEnv(selection, envNode))}
+              />
+              <DisclosureButton
+                isOpen={!collapsed}
+                label={`${collapsed ? "Desplegar" : "Plegar"} ${ENV_LABEL[envNode.env]}`}
+                onToggle={() =>
+                  setUi((prev) => ({
+                    ...prev,
+                    collapsedEnvs: collapsed
+                      ? prev.collapsedEnvs.filter((e) => e !== envNode.env)
+                      : [...prev.collapsedEnvs, envNode.env],
+                  }))
+                }
+              />
+              <span className="text-sm font-semibold text-foreground">
+                {ENV_LABEL[envNode.env]}
+              </span>
+              <Chip size="sm" variant="flat" color="default">
+                {envNode.slugs.length}
+              </Chip>
+            </div>
+
+            {envNode.slugs.length === 0 && (
+              <p className="pl-8 text-xs text-default-500">
+                {envNode.env === "prod"
+                  ? "Producción todavía no ingesta logs — el selector queda listo para cuando arranque."
+                  : "Sin fuentes reportando en este entorno."}
+              </p>
+            )}
+
+            {!collapsed &&
+              envNode.kinds.map((kind) => (
+                <KindBlock
+                  key={kind.kind}
+                  envNode={envNode}
+                  kind={kind}
+                  selection={selection}
+                  byKey={byKey}
+                  expandedSlugs={ui.expandedSlugs}
+                  onToggleExpand={(slug) =>
+                    setUi((prev) => ({
+                      ...prev,
+                      expandedSlugs: prev.expandedSlugs.includes(slug)
+                        ? prev.expandedSlugs.filter((s) => s !== slug)
+                        : [...prev.expandedSlugs, slug],
+                    }))
+                  }
+                  onChange={onChange}
+                />
+              ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+interface KindBlockProps {
+  envNode: SourceEnvNode;
+  kind: SourceKindNode;
+  selection: SourceSelection;
+  byKey: Map<string, LogSource>;
+  expandedSlugs: string[];
+  onToggleExpand: (slugId: string) => void;
+  onChange: (next: string[]) => void;
+}
+
+function KindBlock({
+  envNode, kind, selection, byKey, expandedSlugs, onToggleExpand, onChange,
+}: KindBlockProps) {
+  const Icon = kind.kind === "fe" ? Globe : kind.kind === "be" ? Server : CircleHelp;
+  const state = kindState(selection, envNode, kind);
+
+  return (
+    <div className="pl-6 space-y-0.5">
+      <div className="flex items-center gap-1.5 py-0.5">
+        <Icon size={13} className="text-default-400 shrink-0" />
+        <span className="text-xs font-medium text-default-500 uppercase tracking-wide">
+          {KIND_LABEL[kind.kind] ?? kind.kind}
+        </span>
+        {state === "some" && (
+          <Chip size="sm" variant="flat" color="primary">
+            parcial
+          </Chip>
+        )}
+        {kind.kind === "unknown" && (
+          <AppTooltip
+            variant="dense"
+            title="Container fuera del catálogo"
+            subtitle="Vector mira un container que no matchea ningún service ni frontend_project. Vale avisarle al dueño de la ingesta."
+          >
+            <span
+              tabIndex={0}
+              className="text-warning text-xs cursor-help rounded focus-visible:ring-2 focus-visible:ring-primary outline-none"
+            >
+              ⚠
+            </span>
+          </AppTooltip>
+        )}
+      </div>
+
+      {kind.slugs.map((slug) => (
+        <SlugRow
+          key={`${envNode.env}:${slug.slug}`}
+          envNode={envNode}
+          slug={slug}
+          selection={selection}
+          byKey={byKey}
+          isExpanded={expandedSlugs.includes(`${envNode.env}:${slug.slug}`)}
+          onToggleExpand={() => onToggleExpand(`${envNode.env}:${slug.slug}`)}
+          onChange={onChange}
+        />
+      ))}
+    </div>
+  );
+}
+
+interface SlugRowProps {
+  envNode: SourceEnvNode;
+  slug: SourceSlugNode;
+  selection: SourceSelection;
+  byKey: Map<string, LogSource>;
+  isExpanded: boolean;
+  onToggleExpand: () => void;
+  onChange: (next: string[]) => void;
+}
+
+function SlugRow({
+  envNode, slug, selection, byKey, isExpanded, onToggleExpand, onChange,
+}: SlugRowProps) {
+  const state = slugState(selection, envNode, slug);
+  const allStale =
+    slug.components.length > 0 && slug.components.every((c) => c.stale);
+  const lastSeen = slug.components
+    .map((c) => byKey.get(c.log_key)?.last_seen_at)
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .at(-1);
+
+  return (
+    <div className="pl-4">
+      <div className="flex items-center gap-1.5 min-h-11 md:min-h-0 md:py-0.5">
+        <TriCheck
+          state={state}
+          label={`Seleccionar ${slug.slug}`}
+          onToggle={() => onChange(toggleSlug(selection, envNode, slug))}
+        />
+        <DisclosureButton
+          isOpen={isExpanded}
+          label={`${isExpanded ? "Plegar" : "Desplegar"} componentes de ${slug.slug}`}
+          isDisabled={slug.components.length === 0}
+          onToggle={onToggleExpand}
+        />
+        <span className="text-sm text-foreground truncate min-w-0">
+          {slug.slug}
+        </span>
+        <span className="text-xs text-default-400 shrink-0">
+          {slug.components.length}
+        </span>
+        {allStale && (
+          <AppTooltip
+            variant="dense"
+            title={staleLabel(lastSeen)}
+            subtitle="El histórico sigue consultable aunque el container esté apagado."
+          >
+            <Chip size="sm" variant="flat" color="warning">
+              stale
+            </Chip>
+          </AppTooltip>
+        )}
+      </div>
+
+      {isExpanded && (
+        <ul className="pl-8 space-y-0.5">
+          {slug.components.map((c) => {
+            const checked = isComponentSelected(
+              selection, envNode.env, slug.pattern, c.log_key,
+            );
+            const src = byKey.get(c.log_key);
+            return (
+              <li
+                key={c.log_key}
+                className="flex items-center gap-1.5 min-h-11 md:min-h-0 md:py-0.5"
+              >
+                <TriCheck
+                  state={checked ? "all" : "none"}
+                  label={`Seleccionar componente ${c.component} de ${slug.slug}`}
+                  onToggle={() =>
+                    onChange(
+                      toggleComponent(selection, envNode, slug, c.log_key),
+                    )
+                  }
+                />
+                <AppTooltip
+                  variant="dense"
+                  title={c.log_key}
+                  subtitle={
+                    c.stale
+                      ? staleLabel(src?.last_seen_at)
+                      : "Reportando dentro de la ventana de frescura."
+                  }
+                  rows={
+                    src
+                      ? [
+                          { label: "Container", value: src.container_name },
+                          {
+                            label: "Primer log",
+                            value: formatDateTime(src.first_seen_at),
+                          },
+                        ]
+                      : undefined
+                  }
+                >
+                  <span
+                    className={`text-xs truncate min-w-0 rounded focus-visible:ring-2 focus-visible:ring-primary outline-none ${
+                      c.stale ? "text-default-400" : "text-default-600"
+                    }`}
+                    tabIndex={0}
+                  >
+                    {c.component}
+                  </span>
+                </AppTooltip>
+                {c.stale && (
+                  <span className="text-[10px] text-warning shrink-0">
+                    stale
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+interface TriCheckProps {
+  state: NodeState;
+  label: string;
+  isDisabled?: boolean;
+  onToggle: () => void;
+}
+
+/** Checkbox tri-estado. No hay `@heroui/checkbox` en el proyecto, así que es
+ *  un `<button role="checkbox">` con `aria-checked="mixed"` para el estado
+ *  parcial. */
+function TriCheck({ state, label, isDisabled = false, onToggle }: TriCheckProps) {
+  const checkedAttr = state === "all" ? true : state === "some" ? "mixed" : false;
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checkedAttr}
+      aria-label={label}
+      disabled={isDisabled}
+      onClick={onToggle}
+      className={`shrink-0 h-4 w-4 rounded border flex items-center justify-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        isDisabled
+          ? "border-default-200 opacity-50 cursor-not-allowed"
+          : state === "none"
+            ? "border-default-300 hover:border-default-400"
+            : "border-primary bg-primary text-primary-foreground"
+      }`}
+    >
+      {state === "all" && <Check size={11} strokeWidth={3} />}
+      {state === "some" && <Minus size={11} strokeWidth={3} />}
+    </button>
+  );
+}
+
+interface DisclosureButtonProps {
+  isOpen: boolean;
+  label: string;
+  isDisabled?: boolean;
+  onToggle: () => void;
+}
+
+function DisclosureButton({
+  isOpen, label, isDisabled = false, onToggle,
+}: DisclosureButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-expanded={isOpen}
+      disabled={isDisabled}
+      onClick={onToggle}
+      className="shrink-0 text-default-400 hover:text-foreground disabled:opacity-30 rounded outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+    </button>
+  );
+}

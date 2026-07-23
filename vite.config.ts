@@ -87,6 +87,17 @@ export default defineConfig(async ({ mode }) => {
           changeOrigin: true,
           secure: true,
         },
+        // Bus WS del MCP (live tail de logs + `/ws/chat` por prefijo). `ws:
+        // true` hace el upgrade; con target https el proxy negocia wss.
+        // Mientras el nginx público no tenga `location /ws`, el handshake
+        // vuelve como 200 text/html y el cliente degrada a `unavailable` —
+        // para probar contra el MCP directo, `VITE_MCP_WS_URL`.
+        "/ws": {
+          target: mgmtTarget,
+          changeOrigin: true,
+          secure: true,
+          ws: true,
+        },
       },
     },
     build: {

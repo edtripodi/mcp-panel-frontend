@@ -2508,3 +2508,129 @@ export interface PostRegistryMountResponse {
   status: RegistryMountStatus;
   trigger: "manual" | "push";
 }
+
+// ---- Logs de runtime (consola `/logs`, plan #2231) ------------------
+//
+// Pipeline: Vector lee los logs de Docker de los stacks Django + los FE, los
+// publica en Redis pub/sub (live tail, `GET /ws`) y los persiste en Postgres
+// (histórico, `GET /api/management/logs`, retención 14 días). Contratos
+// canónicos en los EndpointDocs de `service:mcp`.
+
+/** Entorno de una fuente de logs. Excluyente: una fuente es de sandbox o de
+ *  prod, nunca de las dos. El env viaja en el TOPIC del WS, no sólo en el
+ *  payload. */
+export type LogEnv = "sandbox" | "prod";
+
+/** Valor del filtro `env` del histórico. `all` es el opt-in explícito a
+ *  mezclar entornos — sin él el server asume `sandbox`. */
+export type LogEnvFilter = LogEnv | "all";
+
+/** Niveles conocidos, en orden de severidad creciente. DEBUG llega sólo por
+ *  el WS: se filtra en Vector antes de persistir (~1.2 GB/día de ruido). */
+export const LOG_LEVEL_VALUES = [
+  "DEBUG",
+  "INFO",
+  "WARNING",
+  "ERROR",
+  "CRITICAL",
+] as const;
+
+export type LogLevel = (typeof LOG_LEVEL_VALUES)[number];
+
+/** `kind` derivado del catálogo cruzando el slug contra `service` y
+ *  `frontend_project`. `unknown` = Vector mira un container que no
+ *  corresponde a ningún proyecto (vale avisarle al dueño de la ingesta). */
+export type LogSourceKind = "be" | "fe" | "unknown";
+
+/** Una línea de log, tanto del histórico REST como del `event` del WS. El
+ *  `level` NO se tipa como `LogLevel`: Vector reenvía lo que la app haya
+ *  logueado y aparecen valores fuera de la enumeración (`WARN`, `NOTSET`,
+ *  niveles custom). Los consumidores normalizan con `levelMeta`. */
+export interface LogLine {
+  ts: string;
+  env: LogEnv;
+  service: string;
+  component: string;
+  level: string;
+  logger: string | null;
+  lineno: number | null;
+  msg: string;
+  /** Sólo en los frames del WS — el histórico no los persiste. */
+  container_name?: string | null;
+  stream?: string | null;
+}
+
+/** Fila de `by_env` en `GET /api/management/logs/sources`. */
+export interface LogSource {
+  env: LogEnv;
+  kind: LogSourceKind;
+  slug: string;
+  component: string;
+  container_name: string;
+  /** Topic del WS ya armado — usarlo TAL CUAL en el `subscribe`. Prohibido
+   *  concatenarlo en el cliente: si el formato cambia, el FE no se entera. */
+  log_key: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  /** No reporta hace más de `stale_minutes` (default 15). */
+  stale: boolean;
+}
+
+export interface LogSourceTreeComponent {
+  component: string;
+  log_key: string;
+  stale: boolean;
+}
+
+export interface LogSourceTreeSlug {
+  /** Glob de todos los componentes del slug (`logs.sandbox.gotita.*`). */
+  log_key_pattern: string;
+  components: LogSourceTreeComponent[];
+}
+
+/** `tree[env][kind][slug]`. Las claves de kind y slug son abiertas — un kind
+ *  nuevo del catálogo aparece sin cambio de FE. */
+export type LogSourceTree = Partial<
+  Record<LogEnv, Record<string, Record<string, LogSourceTreeSlug>>>
+>;
+
+/** Response de `GET /api/management/logs/sources`. `by_env` trae las dos
+ *  claves siempre, aunque una esté vacía — no aplanar. */
+export interface ResponseFuentesLogs {
+  count: number;
+  by_env: Partial<Record<LogEnv, LogSource[]>>;
+  tree: LogSourceTree;
+}
+
+/** Response de `GET /api/management/logs`. Orden `ts DESC` (más reciente
+ *  primero) — invertir en el cliente para una consola. */
+export interface ResponseBuscarLogs {
+  count: number;
+  logs: LogLine[];
+}
+
+export interface ParamsGetListarFuentesLogs {
+  env?: LogEnv;
+  /** Minutos sin reportar para marcar una fuente `stale`. Default 15. */
+  stale_minutes?: number;
+}
+
+/** Filtros del histórico. Todos opcionales y combinables. Sin `since` la
+ *  ventana default del server es 24h (evita escanear las 14 particiones). */
+export interface ParamsGetBuscarLogs {
+  env?: LogEnvFilter;
+  service?: string;
+  component?: string;
+  logger?: string;
+  /** Lista separada por coma: `ERROR,WARNING`. */
+  level?: string;
+  since?: string;
+  until?: string;
+  /** Substring ILIKE, case-insensitive. */
+  q?: string;
+  /** POSIX (`~*` de Postgres). Se compila en Python antes de la query: uno
+   *  inválido devuelve 400 `invalid_regex`. Techo 512 chars. */
+  regex?: string;
+  /** Default 200, techo 2000. */
+  limit?: number;
+}

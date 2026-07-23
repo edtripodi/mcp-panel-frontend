@@ -16,6 +16,13 @@
 //   en nginx público. En desarrollo se puede overridear con
 //   `VITE_CHAT_WS_URL=ws://localhost:8770/ws/chat` para hitear el supervisor
 //   directo sin proxy.
+// - MCP_WS_URL: bus de eventos general del MCP (hoy: live tail de logs, con
+//   Vector como único productor). Mismo criterio que CHAT_WS_URL: vacío =
+//   derivar del origin (`wss://<panel-host>/ws`), override con
+//   `VITE_MCP_WS_URL`. A diferencia de `/ws/chat`, el nginx público todavía
+//   NO tiene `location /ws` — el handshake cae al fallback del SPA y el
+//   cliente degrada a `unavailable` (sólo histórico). Cuando el proxy exista
+//   se enciende solo, sin cambio de código.
 export const MCP_API_BASE = "";
 
 export const CHAT_WS_URL: string = (() => {
@@ -24,4 +31,12 @@ export const CHAT_WS_URL: string = (() => {
   if (typeof window === "undefined") return "";
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
   return `${proto}://${window.location.host}/ws/chat`;
+})();
+
+export const MCP_WS_URL: string = (() => {
+  const override = import.meta.env.VITE_MCP_WS_URL as string | undefined;
+  if (override && override.length > 0) return override;
+  if (typeof window === "undefined") return "";
+  const proto = window.location.protocol === "https:" ? "wss" : "ws";
+  return `${proto}://${window.location.host}/ws`;
 })();

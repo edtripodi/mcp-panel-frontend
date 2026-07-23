@@ -25,6 +25,7 @@ import { GrantsPage } from "./pages/Grants/GrantsPage";
 import { HomePage } from "./pages/Home/HomePage";
 import { IdeasPage } from "./pages/Ideas/IdeasPage";
 import { InfraestructuraPage } from "./pages/Infraestructura/InfraestructuraPage";
+import { LogsPage } from "./pages/Logs/LogsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
 import { PipelinePage } from "./pages/Pipeline/PipelinePage";
@@ -88,6 +89,7 @@ function AppInner() {
                       <Navigate to="/infraestructura?stack=fe" replace />
                     }
                   />
+                  <Route path="/logs" element={<LogsPage />} />
                   <Route path="/chat" element={<ChatPage />} />
                   <Route path="/audit" element={<AuditPage />} />
                   <Route path="/metrics" element={<MetricsPage />} />
