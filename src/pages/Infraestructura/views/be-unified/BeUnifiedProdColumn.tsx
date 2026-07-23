@@ -2,13 +2,7 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ChevronDown,
-  ChevronRight,
-  Info,
-  Rocket,
-  RotateCcw,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, Info, RotateCcw } from "lucide-react";
 import { Fragment, useState } from "react";
 import { getBeDeploy } from "../../../../api/managementClient";
 import type { BeDeployRequest, BeDeployStep } from "../../../../api/types";
@@ -21,6 +15,7 @@ import {
   ProdSnapshotSubheader,
   type ProdSnapshot,
 } from "../../components/ProdSnapshotSubheader";
+import { RowStatusBadges } from "../../components/RowStatusBadge";
 import type { SbxSnapshot } from "../../components/SbxSnapshotSubheader";
 import { DEPLOY_STATUS_COLOR } from "../../types/beStatusColors";
 
@@ -406,19 +401,18 @@ function DeployRow({
             : "hover:bg-default-50",
         ].join(" ")}
       >
-        {isCurrent && (
-          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
-            <AppTooltip
-              variant="action"
-              title="Deploy actualmente corriendo en Producción"
-              placement="right"
-            >
-              <span className="inline-flex items-center justify-center rounded-full bg-warning-100 text-warning-700 w-4 h-4 cursor-help">
-                <Rocket size={10} />
-              </span>
-            </AppTooltip>
-          </span>
-        )}
+        <RowStatusBadges
+          badges={
+            isCurrent
+              ? [
+                  {
+                    icon: "prod",
+                    title: "Deploy actualmente corriendo en Producción",
+                  },
+                ]
+              : []
+          }
+        />
         <Button
           size="sm"
           isIconOnly

@@ -325,7 +325,11 @@ export function BeUnifiedDetailPanel(props: Props) {
 
         {mount && (
           <div className="grid grid-cols-1 xl:grid-cols-8 xl:grid-rows-[minmax(0,1fr)] gap-4 xl:flex-1 xl:min-h-0">
-            <section className="xl:col-span-5 flex flex-col gap-4 min-w-0 xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1">
+            {/* `-ml-3 pl-3`: extiende el clip box 12px a la izquierda sin
+                mover el contenido. Sin eso, `overflow-x-hidden` recorta en
+                su padding box y se come los `RowStatusBadges` de las filas,
+                que cuelgan 8px hacia afuera del borde. */}
+            <section className="xl:col-span-5 flex flex-col gap-4 min-w-0 xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1 xl:-ml-3 xl:pl-3">
               <SbxSnapshotSubheader sbx={sbxSnapshot} />
 
               <BeUnifiedCanonicalCard
@@ -384,7 +388,8 @@ export function BeUnifiedDetailPanel(props: Props) {
               />
             </section>
 
-            <div className="xl:col-span-3 min-w-0 xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1">
+            {/* Mismo gutter que la columna Sandbox — ver comentario arriba. */}
+            <div className="xl:col-span-3 min-w-0 xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1 xl:-ml-3 xl:pl-3">
               <BeUnifiedProdColumn
                 serviceSlug={props.selectedSlug}
                 sbxSnapshot={sbxSnapshot}

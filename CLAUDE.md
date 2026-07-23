@@ -1,7 +1,7 @@
 # mcp-panel-frontend — Frontend Agent (delegado)
 
 > Este archivo es un **adapter delgado**: la source of truth de las reglas vive en los
-> agents cross-proyecto en `~/.claude/agents/`. Consultalos antes de tocar código no trivial.
+> agents cross-proyecto en `~/.claude/claude-agents/`. Consultalos antes de tocar código no trivial.
 >
 > Última edición: 2026-07-08 · Formato: delegado (experimento)
 
@@ -21,7 +21,7 @@
 
 ## Peculiaridades vs el canon Boxito (fe_boxito)
 
-Este proyecto **se aparta** del CLAUDE.md canónico en estos 10 puntos. Cuando tocás algo relacionado, **estas reglas ganan** sobre lo que digan los agents genéricos:
+Este proyecto **se aparta** del CLAUDE.md canónico en estos 12 puntos. Cuando tocás algo relacionado, **estas reglas ganan** sobre lo que digan los agents genéricos:
 
 ### 1. Alertas — inline, NO `useAlert`
 
@@ -102,16 +102,29 @@ Al crear una tabla nueva, copiá el `TABLE_CLASS_NAMES` de la tabla homóloga (`
 
 → Detalle: `estructura-ui-ux` §10 (tablas — header sticky).
 
+### 12. Marcadores de fila que cuelgan del borde — `RowStatusBadges`
+
+Las pastillas icon-only que señalizan "corre en Prod" / "corre en Sandbox" al costado de una fila (Infraestructura: registry FE/BE, historial de deploys) van **siempre** por `Infraestructura/components/RowStatusBadge.tsx`. Nunca copiar el `<span className="absolute … -translate-x-1/2">` a mano: el pill sobresale 8px del borde de la fila y ese voladizo lo recorta cualquier ancestro con `overflow` ≠ `visible` que no tenga padding-left suficiente — el clipping ocurre en el **padding box**, no en el borde.
+
+Dos consecuencias que ya nos mordieron:
+
+- Columnas con `xl:overflow-y-auto xl:overflow-x-hidden` y solo `pr-*` se comen el badge **entero** (bug xl-only: debajo de `xl` el scroller pasa a ser el body, que sí tiene `p-4`). Fix aplicado en `BeUnifiedDetailPanel.tsx`: `xl:-ml-3 xl:pl-3` en las dos columnas del split 5+3 — extiende el clip box sin mover el contenido.
+- El badge **no lleva `z-*`**: con `z-10` empata con el `th sticky` de §11 y, por tree order, se le monta encima al scrollear.
+
+El tooltip nunca es el culpable — HeroUI lo portaliza a `document.body`. Si algo se corta, es el trigger.
+
+→ Detalle: `estructura-ui-ux` §8 trampa K.
+
 ---
 
 ## Agents — source of truth
 
-Reglas completas en `~/.claude/agents/`:
+Reglas completas en `~/.claude/claude-agents/`:
 
 | Consulta | Agent | Highlights relevantes |
 |---|---|---|
 | Ubicación de archivo, naming, aliases, submódulos, `_VIEW.md`, path roots, template del plan MCP | `estructura-directorios` | §2 componentes global/shared/local · §4 aliases · §5 naming (prefijos HTTP) · §6 estructura de página · §7 `_VIEW.md` · §13 plan auto-suficiente |
-| HeroUI FULL, tokens (3 niveles), grid responsivo, layouts (Shell 3-paneles, cabecera 2 cols), charts hand-rolled, prevención doble render en modales, 10 reglas preventivas de layout/a11y | `estructura-ui-ux` | §3 HeroUI rules · §4 tokens jerárquicos · §7 responsive mobile-first · §8 patrones por componente · §9 layouts · §10 cabecera 2 cols · §13 charts · §14 vistas densas · "Prevención doble render" · "Prevención bugs sutiles layout/a11y" |
+| HeroUI FULL, tokens (3 niveles), grid responsivo, layouts (Shell 3-paneles, cabecera 2 cols), charts hand-rolled, prevención doble render en modales, 11 reglas preventivas de layout/a11y | `estructura-ui-ux` | §3 HeroUI rules · §4 tokens jerárquicos · §7 responsive mobile-first · §8 patrones por componente · §9 layouts · §10 cabecera 2 cols · §13 charts · §14 vistas densas · "Prevención doble render" · "Prevención bugs sutiles layout/a11y" |
 | State manual, TanStack Query, mutations, `ApiErrorMessage` inline, defensivo, URL search params, `setSp` funcional, auth Boxito (`LoginProvider`, `getAccessToken`, `utilsAuth.logout`), 11 reglas preventivas de state/async | `estructura-logica` | §2-4 state manual · §5 TanStack Query · §7-8 alertas (proyecto usa `ApiErrorMessage`) · §9 agnóstico + matriz anti-doble-chrome · §13-14 URL params + `setSp` · §15 grouping · §18 auth · §20 prevención bugs sutiles |
 | Feature nueva, workflow MCP, SOLID + Clean Architecture, rediseño puro, 10 modos operativos, protocolo de sesión | `patron-consistente` | §5 protocolo inicio · §6 10 modos · §7 rediseño puro (0% cambios lógicos) · §8 comandos user → MCP · §9 cuándo loguear · §10 reglas de oro MCP · §11 workflow canónico · §12 DoD consolidada |
 
@@ -133,7 +146,7 @@ Reglas completas en `~/.claude/agents/`:
 ## Cascada de reglas
 
 1. **Este archivo (CLAUDE.md del proyecto)** — peculiaridades del proyecto (§Peculiaridades arriba).
-2. **`~/.claude/agents/`** — reglas canónicas cross-proyecto (source of truth de la mayor parte).
+2. **`~/.claude/claude-agents/`** — reglas canónicas cross-proyecto (source of truth de la mayor parte).
 3. **`~/.claude/CLAUDE.md`** — metodología del equipo Boxito (MCP, planes, `log_progress`, sprints, notes, idioma).
 
 Si algo de §Peculiaridades contradice a un agent, **gana este CLAUDE.md**. Si un agent contradice al CLAUDE.md global del equipo Boxito en algo del workflow MCP, **gana el CLAUDE.md global** (métodos + tools + slugs).

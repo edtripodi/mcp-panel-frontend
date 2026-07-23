@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Info, Rocket } from "lucide-react";
+import { Info } from "lucide-react";
 import { useEffect, useState } from "react";
 import type {
   ProdStatusItem,
@@ -18,6 +18,7 @@ import {
   type TableColumnVisibility,
 } from "../../../../lib/tableColumns";
 import { ConfirmationChip } from "../../../Deployments/components/ProdFpTable";
+import { RowStatusBadges } from "../../components/RowStatusBadge";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
 
@@ -397,19 +398,19 @@ function AvailableImagesSection({
                   >
                     {cols.tag && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
-                        {isCurrent && (
-                          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
-                            <AppTooltip
-                              variant="action"
-                              title="Corre en Producción (tag actual)"
-                              placement="right"
-                            >
-                              <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
-                                <Rocket size={10} />
-                              </span>
-                            </AppTooltip>
-                          </span>
-                        )}
+                        <RowStatusBadges
+                          badges={
+                            isCurrent
+                              ? [
+                                  {
+                                    icon: "prod",
+                                    tone: "primary",
+                                    title: "Corre en Producción (tag actual)",
+                                  },
+                                ]
+                              : []
+                          }
+                        />
                         <div className="flex items-center gap-1.5">
                           <code className="font-mono text-default-700">
                             {img.tag}
@@ -590,19 +591,19 @@ function HistorySection({
                   >
                     {cols.tag && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
-                        {isCurrent && (
-                          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
-                            <AppTooltip
-                              variant="action"
-                              title="Corre en Producción (tag actual)"
-                              placement="right"
-                            >
-                              <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
-                                <Rocket size={10} />
-                              </span>
-                            </AppTooltip>
-                          </span>
-                        )}
+                        <RowStatusBadges
+                          badges={
+                            isCurrent
+                              ? [
+                                  {
+                                    icon: "prod",
+                                    tone: "primary",
+                                    title: "Corre en Producción (tag actual)",
+                                  },
+                                ]
+                              : []
+                          }
+                        />
                         <div className="flex items-center gap-1.5">
                           <code className="font-mono text-default-700">
                             {p.tag}

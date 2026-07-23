@@ -1,7 +1,7 @@
 import { Button } from "@heroui/button";
 import { Checkbox } from "@heroui/checkbox";
 import { Chip } from "@heroui/chip";
-import { ChevronDown, ChevronRight, Rocket, Server } from "lucide-react";
+import { ChevronDown, ChevronRight, Rocket } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type {
   BuildRequest,
@@ -16,6 +16,7 @@ import { BuildStatusChip } from "../../../Sandbox/components/builds/BuildStatusC
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
 import { CommitDetailAccordion } from "../../components/CommitDetailAccordion";
+import { RowStatusBadges } from "../../components/RowStatusBadge";
 import type { BeBranchModel } from "../../types/beBranchModel";
 
 interface Props {
@@ -223,32 +224,27 @@ export function BeUnifiedRegistrySection({
                         className="px-2 py-1.5 align-middle"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {(isInSbx || isInProd) && (
-                          <span className="absolute top-1/2 -translate-y-1/2 left-0 -translate-x-1/2 z-10 inline-flex flex-col gap-0.5">
-                            {isInProd && (
-                              <AppTooltip
-                                variant="action"
-                                title="Este build corre en Producción"
-                                placement="right"
-                              >
-                                <span className="inline-flex items-center justify-center rounded-full bg-warning-100 text-warning-700 w-4 h-4 cursor-help">
-                                  <Rocket size={10} />
-                                </span>
-                              </AppTooltip>
-                            )}
-                            {isInSbx && (
-                              <AppTooltip
-                                variant="action"
-                                title="Este build corre en el Sandbox aplicado"
-                                placement="right"
-                              >
-                                <span className="inline-flex items-center justify-center rounded-full bg-primary-100 text-primary-700 w-4 h-4 cursor-help">
-                                  <Server size={10} />
-                                </span>
-                              </AppTooltip>
-                            )}
-                          </span>
-                        )}
+                        <RowStatusBadges
+                          badges={[
+                            ...(isInProd
+                              ? ([
+                                  {
+                                    icon: "prod",
+                                    title: "Este build corre en Producción",
+                                  },
+                                ] as const)
+                              : []),
+                            ...(isInSbx
+                              ? ([
+                                  {
+                                    icon: "sbx",
+                                    title:
+                                      "Este build corre en el Sandbox aplicado",
+                                  },
+                                ] as const)
+                              : []),
+                          ]}
+                        />
                         <Button
                           size="sm"
                           isIconOnly
