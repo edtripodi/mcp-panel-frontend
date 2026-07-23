@@ -217,7 +217,13 @@ El CTA "deploy candidato" quedó absorbido por (a) el botón énfasis solid warn
 ### `views/be-unified/BeUnifiedDetailPanel.tsx`
 Orquesta el layout BE-2 completo. Fetch de mount + builds + deploys (dedup con keys existentes). Modales hoisteados: `BuildConfirmModal`, `BeDeployConfirmModal`, `BeDeployProgressModal`, `PlansModal`. Drawer dispatcher para `wt:` / `build:` / `branch:` / `history`.
 
-**Altura acotada (sin scroll de página)**: la cadena `Layout main (h-screen) → InfraestructuraPage (h-full min-h-0 overflow-hidden) → BeUnifiedView (flex-1 min-h-0) → grid (grid-rows-[auto_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]) → col detalle (min-h-0 overflow-hidden) → panel (h-full max-h-full overflow-hidden)` termina en un único scroller interno: el body del panel (`flex-1 min-h-0 overflow-y-auto`). El `minmax(0,…)` en las filas del grid es obligatorio — las filas de un grid **no encogen** ante déficit, así que con `auto` el panel crecía por contenido y desbordaba el viewport. En stack (<xl) la columna de minicards se capa con `max-h-[40vh]` para que la fila del panel conserve altura.
+**Altura acotada — sin scroll general del panel**: la cadena `Layout main (h-screen) → InfraestructuraPage (h-full min-h-0 overflow-hidden) → BeUnifiedView (flex-1 min-h-0) → grid (grid-rows-[auto_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]) → col detalle (min-h-0 overflow-hidden) → panel (h-full max-h-full overflow-hidden)` deja al panel exactamente con el alto del viewport.
+
+El `minmax(0,…)` en las filas de ambos grids es obligatorio: las filas de un grid **no encogen** ante déficit, así que con `auto` el contenido empujaba el alto hacia arriba en la cadena.
+
+En `xl` el body del panel **no scrollea** (`xl:overflow-hidden`) — scrollean las dos columnas del split 5+3 por separado (`xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden`). Así recorrer un canonical con muchos commits o un registry largo no arrastra la columna Producción fuera de vista. El `xl:overflow-x-hidden` es necesario: fijar sólo `overflow-y` fuerza el eje X a `auto` y aparece una barra horizontal espuria.
+
+Debajo de `xl` las columnas apilan y el scroll vuelve al body del panel; la columna de minicards de `BeUnifiedView` se capa con `max-h-[40vh]` para que la fila del panel conserve altura.
 
 ### `views/be-unified/BeUnifiedView.tsx`
 Shell del BE unificado. Reusa queries del ex-`SbxBeView` (services + devs + mounts bulk + feature jobs) + minicards + filters. Empty state (slug=null) = `SandboxAuditView`.

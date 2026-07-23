@@ -74,7 +74,9 @@ Los filtros van **arriba** de la columna izquierda y el árbol abajo, con el scr
 
 Hermano de `SelectorRangoFechas`: misma forma (header con label + "Reiniciar", `Select` `size="sm" variant="bordered"` con `renderValue` que muestra el rango literal en modo personalizado, y popover con el picker + "Aceptar") en la unidad que necesita una consola de runtime — minutos y horas en vez de días, semanas y meses. Presets `15m/1h/6h/24h/7d` + `custom` con `DateRangePicker granularity="minute"`.
 
-Tiene además un modo **`iconOnly`** — el que usa `/logs`: un botón con reloj cuyo tooltip muestra la ventana vigente, y un popover que lista los presets y despliega el rango personalizado adentro del mismo panel. El tooltip sobre el trigger usa el patrón del repo (`AppTooltip > <span className="inline-flex"> > PopoverTrigger`), igual que `SwitchWorktreePopover`: sin el `<span>` intermedio, tooltip y popover se pisan los refs.
+Tiene además un modo **`iconOnly`** — el que usa `/logs`: un botón con reloj cuyo tooltip muestra la ventana vigente y un popover con los presets.
+
+Las **dos capas son superficies separadas**, igual que en el hermano: el popover del rango personalizado envuelve al de los presets y `abrirCustom` cierra uno antes de abrir el otro con los mismos 150ms de delay. Dibujar el picker adentro del menú de presets hacía crecer el popover y le rompía el layout. El tooltip sobre el trigger usa el patrón del repo (`AppTooltip > <span className="inline-flex"> > PopoverTrigger`), igual que `SwitchWorktreePopover`: sin el `<span>` intermedio, tooltip y popover se pisan los refs.
 
 Dos diferencias con el hermano, ambas deliberadas:
 

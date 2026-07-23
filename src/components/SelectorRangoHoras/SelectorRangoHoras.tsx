@@ -76,14 +76,17 @@ const SelectorRangoHoras: React.FC<Props> = ({
   const [isSelectOpen, setIsSelectOpen] = useState(false);
   const [isCustomPopoverOpen, setIsCustomPopoverOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [showCustomInMenu, setShowCustomInMenu] = useState(false);
   const [tempDesde, setTempDesde] = useState(desde);
   const [tempHasta, setTempHasta] = useState(hasta);
 
+  /** Cierra la superficie de selección y abre la del rango personalizado.
+   *  Los 150ms son los de `SelectorRangoFechas`: sin ellos las dos capas se
+   *  solapan un frame y el popover del picker aparece mal posicionado. */
   const abrirCustom = () => {
     setTempDesde(desde);
     setTempHasta(hasta);
     setIsSelectOpen(false);
+    setIsMenuOpen(false);
     setTimeout(() => setIsCustomPopoverOpen(true), 150);
   };
 
@@ -134,85 +137,91 @@ const SelectorRangoHoras: React.FC<Props> = ({
   );
 
   if (iconOnly) {
+    // Misma estructura de dos capas que el modo default (y que
+    // `SelectorRangoFechas`): el popover del rango personalizado ENVUELVE al
+    // de los presets, no se dibuja adentro. Meter el picker dentro del menú
+    // hacía crecer el popover y le rompía el layout.
     return (
       <Popover
-        isOpen={isMenuOpen}
-        onOpenChange={(open) => {
-          setIsMenuOpen(open);
-          if (!open) setShowCustomInMenu(false);
-        }}
+        isOpen={isCustomPopoverOpen}
+        onOpenChange={setIsCustomPopoverOpen}
         placement="bottom-end"
       >
-        {/* El `<span>` intermedio es el patrón del panel para combinar
-            tooltip + trigger de popover sin pisarse los refs. */}
-        <AppTooltip variant="action" title={`${label}: ${resumen}`}>
-          <span className="inline-flex">
-            <PopoverTrigger>
-              <Button
-                isIconOnly
-                size="sm"
-                variant="flat"
-                aria-label={`${label}: ${resumen}`}
-              >
-                <Clock size={16} />
-              </Button>
-            </PopoverTrigger>
-          </span>
-        </AppTooltip>
+        <PopoverTrigger>
+          <div className="inline-flex">
+            <Popover
+              isOpen={isMenuOpen}
+              onOpenChange={setIsMenuOpen}
+              placement="bottom-end"
+            >
+              {/* El `<span>` intermedio es el patrón del panel para combinar
+                  tooltip + trigger de popover sin pisarse los refs. */}
+              <AppTooltip variant="action" title={`${label}: ${resumen}`}>
+                <span className="inline-flex">
+                  <PopoverTrigger>
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="flat"
+                      aria-label={`${label}: ${resumen}`}
+                    >
+                      <Clock size={16} />
+                    </Button>
+                  </PopoverTrigger>
+                </span>
+              </AppTooltip>
 
-        <PopoverContent className="p-1 w-auto bg-content2 border-2 border-default-300 shadow-large rounded-medium">
-          <ul className="flex flex-col whitespace-nowrap" role="listbox">
-            {OPCIONES_RANGO_HORAS.map((p) => {
-              const selected = periodo === p.id;
-              return (
-                <li key={p.id} role="option" aria-selected={selected}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (p.id === "custom") {
-                        setTempDesde(desde);
-                        setTempHasta(hasta);
-                        setShowCustomInMenu(true);
-                        return;
-                      }
-                      setShowCustomInMenu(false);
-                      setIsMenuOpen(false);
-                      onChange(p.id, "", "");
-                    }}
-                    className={
-                      "w-full text-left px-3 py-1.5 text-sm rounded transition " +
-                      (selected
-                        ? "bg-primary-50 text-primary font-medium"
-                        : "hover:bg-default-100 text-foreground")
-                    }
-                  >
-                    {p.label}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+              <PopoverContent className="p-1 w-auto bg-content2 border-2 border-default-300 shadow-large rounded-medium">
+                <ul className="flex flex-col whitespace-nowrap" role="listbox">
+                  {OPCIONES_RANGO_HORAS.map((p) => {
+                    const selected = periodo === p.id;
+                    return (
+                      <li key={p.id} role="option" aria-selected={selected}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (p.id === "custom") {
+                              abrirCustom();
+                              return;
+                            }
+                            setIsMenuOpen(false);
+                            onChange(p.id, "", "");
+                          }}
+                          className={
+                            "w-full text-left px-3 py-1.5 text-sm rounded transition " +
+                            (selected
+                              ? "bg-primary-50 text-primary font-medium"
+                              : "hover:bg-default-100 text-foreground")
+                          }
+                        >
+                          {p.label}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </PopoverContent>
+            </Popover>
+          </div>
+        </PopoverTrigger>
 
-          {showCustomInMenu && (
-            <div className="mt-1 pt-2 border-t border-divider flex flex-col gap-2 p-2 min-w-[300px]">
-              {rangePicker}
-              <p className="text-xs text-default-500">
-                Horario de Argentina. Sin fecha desde, el server usa las
-                últimas 24 horas.
-              </p>
-              <Button
-                color="primary"
-                size="sm"
-                onPress={() => {
-                  onChange("custom", tempDesde, tempHasta);
-                  setShowCustomInMenu(false);
-                  setIsMenuOpen(false);
-                }}
-              >
-                Aceptar
-              </Button>
-            </div>
-          )}
+        <PopoverContent className="p-4 flex flex-col gap-3 min-w-[320px]">
+          <div className="w-full flex justify-between items-center">
+            <span className="text-sm font-bold text-foreground">
+              Rango personalizado
+            </span>
+          </div>
+
+          {rangePicker}
+
+          <p className="text-xs text-default-500">
+            Horario de Argentina. Sin fecha desde, el server usa las últimas
+            24 horas.
+          </p>
+
+          <Button color="primary" size="sm" onPress={handleAceptarCustom}>
+            Aceptar
+          </Button>
         </PopoverContent>
       </Popover>
     );
