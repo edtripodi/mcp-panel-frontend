@@ -274,8 +274,12 @@ export function BeUnifiedView() {
       {services.error && <ApiErrorMessage error={services.error} />}
       {mountsQuery.error && <ApiErrorMessage error={mountsQuery.error} />}
 
-      <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 flex-1 min-h-0 overflow-hidden">
-        <div className="xl:col-span-1 flex flex-col min-h-0 overflow-hidden border border-divider rounded-lg bg-content1">
+      {/* `grid-rows-*` con `minmax(0,…)`: sin esto las filas se dimensionan por
+          contenido y el detail panel puede crecer más alto que el contenedor
+          (las filas de un grid no encogen ante déficit). Stack (<xl): lista
+          auto + panel flexible. Split (xl): una sola fila acotada. */}
+      <div className="grid grid-cols-1 xl:grid-cols-5 grid-rows-[auto_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)] gap-4 flex-1 min-h-0 overflow-hidden">
+        <div className="xl:col-span-1 flex flex-col min-h-0 max-h-[40vh] xl:max-h-none overflow-hidden border border-divider rounded-lg bg-content1">
           <div className="p-3 border-b border-divider flex-shrink-0 flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
               Backends ({rows.length})

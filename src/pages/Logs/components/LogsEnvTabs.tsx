@@ -1,0 +1,60 @@
+import { Layers, Rocket, Server, type LucideIcon } from "lucide-react";
+import type { LogEnvFilter } from "../../../api/types";
+
+interface EnvTabDef {
+  env: LogEnvFilter;
+  label: string;
+  icon: LucideIcon;
+}
+
+const ENV_TABS: EnvTabDef[] = [
+  { env: "sandbox", label: "Sandbox", icon: Server },
+  { env: "prod", label: "Producción", icon: Rocket },
+  { env: "all", label: "Ambos", icon: Layers },
+];
+
+interface Props {
+  value: LogEnvFilter;
+  onChange: (env: LogEnvFilter) => void;
+}
+
+/** Tabs de entorno del filtro de logs. Mismo lenguaje visual que
+ *  `InfraStackSubTabs` (`role="tablist"`, `min-h-11`, underline `border-b-2`).
+ *
+ *  El entorno es el eje excluyente del contrato — las fuentes, los topics del
+ *  bus y las particiones del histórico están separadas por env — así que gana
+ *  un control siempre visible en vez de esconderse en un desplegable. */
+export function LogsEnvTabs({ value, onChange }: Props) {
+  return (
+    <nav
+      role="tablist"
+      aria-label="Entorno"
+      className="flex gap-1 border-b border-divider"
+    >
+      {ENV_TABS.map((t) => {
+        const Icon = t.icon;
+        const isActive = value === t.env;
+        return (
+          <button
+            key={t.env}
+            role="tab"
+            type="button"
+            aria-selected={isActive}
+            onClick={() => onChange(t.env)}
+            className={[
+              "min-h-11 flex-1 min-w-0 px-2 flex items-center justify-center gap-1.5",
+              "border-b-2 text-sm transition-colors outline-none",
+              "focus-visible:ring-2 focus-visible:ring-primary rounded-t",
+              isActive
+                ? "border-primary text-primary"
+                : "border-transparent text-default-500 hover:text-foreground hover:border-default-300",
+            ].join(" ")}
+          >
+            <Icon size={16} className="shrink-0" />
+            <span className="truncate">{t.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

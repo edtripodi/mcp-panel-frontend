@@ -21,7 +21,7 @@ export function InfraestructuraPage() {
   );
 
   return (
-    <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
+    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden p-4 md:p-6 gap-4">
       <header className="flex flex-col gap-3 flex-shrink-0">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-foreground">Infraestructura</h1>

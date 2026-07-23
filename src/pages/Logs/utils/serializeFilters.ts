@@ -2,10 +2,12 @@ import type {
   LogEnvFilter, ParamsGetBuscarLogs,
 } from "../../../api/types";
 import {
+  calcularRangoHoras,
+} from "../../../components/SelectorRangoHoras/utils/rangoHoras";
+import {
   DEFAULT_LOGS_VIEW,
   EMPTY_LOGS_FILTERS,
   LOGS_RANGE_PRESETS,
-  LOGS_RANGE_WINDOW_MS,
   type LogsFiltersState,
   type LogsRangePreset,
   type LogsViewState,
@@ -92,14 +94,14 @@ export function resolveLogsRange(
   view: LogsViewState,
   anchorMs: number,
 ): LogsRange {
-  if (view.preset === "custom") {
+  const relativo = calcularRangoHoras(view.preset, anchorMs);
+  if (!relativo) {
     return {
       since: f.since || undefined,
       until: f.until || undefined,
     };
   }
-  const windowMs = LOGS_RANGE_WINDOW_MS[view.preset];
-  return { since: new Date(anchorMs - windowMs).toISOString() };
+  return { since: relativo.desde, until: relativo.hasta || undefined };
 }
 
 // ---- Selección → params del histórico ------------------------------------
@@ -193,6 +195,28 @@ export function filtersToServerParams(
   if (range.until) params.until = range.until;
   if (f.q) params.q = f.q;
   if (f.regex) params.regex = f.regex;
+  return params;
+}
+
+/** Params para muestrear el catálogo de loggers de las fuentes elegidas.
+ *
+ *  Deliberadamente **no** manda `logger`, `level`, `q` ni `regex`: el
+ *  desplegable tiene que ofrecer todos los loggers de la ventana, no sólo los
+ *  que sobreviven al filtro actual (si no, elegir uno colapsaría la lista a
+ *  ese mismo). El MCP no expone un endpoint de loggers — `/logs/sources` sólo
+ *  llega hasta `(env, kind, slug, component)` — así que la lista se deriva de
+ *  una muestra de líneas. */
+export function filtersToCatalogParams(
+  f: LogsFiltersState,
+  target: LogsQueryTarget,
+  range: LogsRange,
+  limit: number,
+): ParamsGetBuscarLogs {
+  const params: ParamsGetBuscarLogs = { env: f.env, limit };
+  if (target.service) params.service = target.service;
+  if (target.component) params.component = target.component;
+  if (range.since) params.since = range.since;
+  if (range.until) params.until = range.until;
   return params;
 }
 

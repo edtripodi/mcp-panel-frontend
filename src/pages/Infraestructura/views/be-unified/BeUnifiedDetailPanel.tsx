@@ -255,7 +255,7 @@ export function BeUnifiedDetailPanel(props: Props) {
     : null;
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col h-full max-h-full min-h-0 overflow-hidden">
       <header className="p-4 border-b border-divider flex-shrink-0 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-foreground truncate">
@@ -297,7 +297,7 @@ export function BeUnifiedDetailPanel(props: Props) {
         </div>
       </header>
 
-      <div className="flex-1 overflow-auto p-4">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4">
         {mountQuery.isLoading && (
           <div className="flex items-center gap-2 text-default-500 mb-4">
             <Spinner size="sm" />

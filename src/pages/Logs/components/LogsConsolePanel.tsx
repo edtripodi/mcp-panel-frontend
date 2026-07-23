@@ -305,6 +305,9 @@ export function LogsConsolePanel({
           filters={filters}
           onPatch={onPatchFilters}
           onReset={() => onPatchFilters(EMPTY_LOGS_FILTERS)}
+          selection={selection}
+          preset={view.preset}
+          onPresetChange={(preset) => onPatchView({ preset })}
           showEnvFilter={false}
         />
       )}

@@ -35,15 +35,54 @@ src/pages/Logs/
 └── components/
     ├── LogsConsolePanel.tsx    ★ AGNÓSTICO — queries + WS adentro; lo usan ambas páginas
     ├── LogSourceTree.tsx       árbol env > kind > slug > componente, checkboxes tri-estado
-    ├── LogsFilters.tsx         env · nivel · logger · texto · regex (local + commit)
-    ├── LogsTimeRange.tsx       presets 15m/1h/6h/24h/7d + custom (DatePicker minuto)
+    ├── LogsFilters.tsx         bloque único: entorno · ventana · nivel · logger · búsqueda
+    ├── LogsEnvTabs.tsx         3 tabs de entorno (sandbox | producción | ambos)
     ├── LogsToolbar.tsx         vivo · pausa · seguir · wrap · limpiar · descargar · recargar
     ├── LogsFeed.tsx            viewport + windowing propio + filas/dividers/lag
     ├── LogsConnectionChip.tsx  estado del bus + reintento manual
     └── LogLineModal.tsx        detalle de una línea (JSON + CopyButton)
 ```
 
-Fuera de la carpeta: `src/api/logsClient.ts` (REST), `src/api/logsWsClient.ts` (singleton del bus), `src/lib/config.ts` (`MCP_WS_URL`), `src/pages/Infraestructura/components/InfraLogsDrawerBody.tsx` (embed).
+Fuera de la carpeta: `src/api/logsClient.ts` (REST), `src/api/logsWsClient.ts` (singleton del bus), `src/lib/config.ts` (`MCP_WS_URL`), `src/components/SelectorRangoHoras/` (selector de ventana, compartido), `src/pages/Infraestructura/components/InfraLogsDrawerBody.tsx` (embed).
+
+## Layout de la columna de filtros
+
+Los filtros van **arriba** de la columna izquierda y el árbol abajo, con el scroll: los filtros fijan el universo (entorno, ventana, nivel, logger, texto) y el árbol elige dentro de ese universo. Es también el orden en que se lee el estado de la consola sin tener que scrollear hasta el pie.
+
+| Control | Widget | Por qué |
+|---|---|---|
+| Entorno | **3 tabs** (`LogsEnvTabs`) | Es el eje excluyente del contrato — fuentes, topics y particiones están separadas por env. Merece un control siempre visible, no un desplegable. Mismo lenguaje visual que `InfraStackSubTabs`. |
+| Ventana | `SelectorRangoHoras` | Ver abajo. |
+| Nivel | `Select` multi | Es el único filtro que el server acepta como csv; el multi-select mapea 1:1. |
+| Logger | `Autocomplete` con `allowsCustomValue` | Ver abajo. |
+| Búsqueda | `Input` + `SearchModeSelector` (`Texto` / `Regex`) | Ver abajo. |
+
+### `SelectorRangoHoras` (`src/components/SelectorRangoHoras/`)
+
+Hermano de `SelectorRangoFechas`: misma forma (header con label + "Reiniciar", `Select` `size="sm" variant="bordered"` con `renderValue` que muestra el rango literal en modo personalizado, y popover con el picker + "Aceptar") en la unidad que necesita una consola de runtime — minutos y horas en vez de días, semanas y meses. Presets `15m/1h/6h/24h/7d` + `custom` con `DateRangePicker granularity="minute"`.
+
+Dos diferencias con el hermano, ambas deliberadas:
+
+1. **El preset es controlado.** En `SelectorRangoFechas` vive en estado local; acá vive en la URL como view-mode (`?preset=`) y sobrevive a "Limpiar filtros".
+2. **`onChange` emite el preset junto con el rango.** Con un preset relativo los dos timestamps van vacíos: la ventana se resuelve contra el ancla del consumidor (`resolveLogsRange`), no se congela en la URL. Sólo `custom` escribe `since`/`until`.
+
+La tabla de ventanas (`RANGO_HORAS_WINDOW_MS`) es la única fuente: `types/filters.ts` re-exporta el alias `LogsRangePreset = RangoHorasKey` en vez de duplicarla.
+
+### Logger — de dónde sale la lista
+
+**El MCP no expone ningún endpoint de loggers.** Los tres endpoints de logs del catálogo son `/logs`, `/logs/ingest` y `/logs/sources`, y `sources` llega hasta `(env, kind, slug, component)` — el logger es un campo de la línea, no una dimensión del catálogo. Así que la lista se deriva de una **muestra de líneas** (`LOGGER_SAMPLE_LIMIT = 500` por target), con los loggers ordenados por frecuencia y su contador al costado.
+
+- La query del catálogo (`["getBuscarLogs", "loggers", …]`, `staleTime` 60s) **no manda** `logger`, `level`, `q` ni `regex`: el desplegable ofrece todos los de la ventana, no sólo los que sobreviven al filtro actual — si no, elegir uno colapsaría la lista a ese mismo.
+- Su ancla es propia y se fija al montar: el desplegable no necesita seguir al segundo y un `since` móvil sería una query key nueva por render.
+- `allowsCustomValue`: un logger que todavía no apareció en la muestra se puede escribir igual, y el valor activo siempre está en la lista aunque venga de un deep-link a una ventana vieja.
+
+Si en algún momento el backend expone un `/logs/loggers` (distinct por ventana), esto se reemplaza por esa query sin tocar la UI.
+
+### Búsqueda unificada (texto | regex)
+
+Un solo input con el `SearchModeSelector` compartido en el `startContent` (se le agregó el modo `"regex"` al union). El server acepta `q` y `regex` a la vez, pero **el FE manda uno solo**: combinarlos desde un único campo sería mentirle al usuario sobre qué está aplicando. El modo se deriva de cuál de los dos params viene en la URL y se conserva en estado local mientras el input está vacío. Los params de la URL no cambiaron — los links viejos siguen funcionando.
+
+El commit del `Autocomplete` pasa por un `useRef` espejo del texto: dentro de un mismo evento HeroUI dispara `onInputChange` y después `onSelectionChange`, y el segundo handler leería un state todavía sin aplicar. Con el ref, los tres caminos (elegir de la lista, tipear un valor propio, limpiar con la X) commitean el valor correcto.
 
 ## Estado interno
 
@@ -56,7 +95,8 @@ Fuera de la carpeta: `src/api/logsClient.ts` (REST), `src/api/logsWsClient.ts` (
 | `pausedRef` | `LogsConsolePanel` | `useRef<boolean>` | Espejo para el `setInterval` de larga vida. |
 | `viewport` | `LogsFeed` | `{top, height}` | Windowing. |
 | `ui` | `LogSourceTree` | `{collapsedEnvs, expandedSlugs}` | Plegado del árbol. |
-| `text` | `LogsFilters` | `{logger, q, regex}` | Estado local de los inputs antes del commit. |
+| `text` | `LogsFilters` | `{logger, search}` | Estado local de los inputs antes del commit. |
+| `mode` | `LogsFilters` | `SearchMode` | Texto vs. regex del input unificado. |
 
 Estado del WS: fuera de React, en el singleton `logsWs`; se lee con `useSyncExternalStore`.
 
@@ -83,6 +123,7 @@ Estado del WS: fuera de React, en el singleton `logsWs`; se lee con `useSyncExte
 |---|---|---|---|
 | `useQuery` | `GET /api/management/logs/sources` | `["getListarFuentesLogs", env]` | Mount de `LogsPage` y del embed (`staleTime` 60s, misma key ⇒ dedup). |
 | `useQuery` | `GET /api/management/logs` × N targets | `["getBuscarLogs", {env, targets, …}]` | Cambio de filtros/selección/rango/limit. `placeholderData: keepPreviousData`. |
+| `useQuery` | `GET /api/management/logs` × N targets (muestra) | `["getBuscarLogs", "loggers", {env, targets, since, until}]` | Catálogo de loggers del desplegable (`staleTime` 60s, sin filtros de texto/nivel). |
 | `useSyncExternalStore` | `GET /ws` | — | `logsWs` singleton; connect on mount / disconnect on unmount. |
 
 No hay mutations: la consola es de sólo lectura.
@@ -101,9 +142,9 @@ No hay mutations: la consola es de sólo lectura.
 
 `{items, wrap, follow, isLoading, emptyLabel, onSelectLine?, selectedId?, hoveredSource?, onHoverSource?}`. Windowing propio sobre filas de alto fijo (`ROW_H = 22`); con `wrap` activo las filas dejan de medir igual, así que se apaga y se rendea la cola del buffer **avisando cuántas líneas quedaron arriba**.
 
-### `LogsFilters` · `LogsTimeRange` · `LogsToolbar` · `LogsConnectionChip` · `LogLineModal`
+### `LogsFilters` · `LogsEnvTabs` · `LogsToolbar` · `LogsConnectionChip` · `LogLineModal`
 
-Filtros server-side con inputs local+commit; rango con presets + custom a nivel minuto; toolbar icon-only con `aria-label` + `AppTooltip variant="action"`; chip de conexión calcado de `ChatConnectionChip`; modal centrado `size="lg"` con header/body/footer y `onClose`.
+`LogsFilters` es el bloque único de filtros (entorno, ventana, nivel, logger, búsqueda) y lo montan las dos variantes: en `/logs` arriba de la columna izquierda, en el embed adentro del panel — ver "Layout de la columna de filtros". Toolbar icon-only con `aria-label` + `AppTooltip variant="action"`; chip de conexión calcado de `ChatConnectionChip`; modal centrado `size="lg"` con header/body/footer y `onClose`.
 
 ## Componentes shared usados
 

@@ -6,7 +6,6 @@ import { getListarFuentesLogs } from "../../api/logsClient";
 import type { LogEnv } from "../../api/types";
 import { LogsConsolePanel } from "./components/LogsConsolePanel";
 import { LogsFilters } from "./components/LogsFilters";
-import { LogsTimeRange } from "./components/LogsTimeRange";
 import { LogSourceTree } from "./components/LogSourceTree";
 import {
   EMPTY_LOGS_FILTERS,
@@ -100,8 +99,22 @@ export function LogsPage() {
           shadow="sm"
           className="col-span-4 md:col-span-3 xl:col-span-3 min-h-0"
         >
-          <CardBody className="flex flex-col gap-4 h-full overflow-y-auto">
+          <CardBody className="flex flex-col gap-3 h-full overflow-hidden">
+            {/* Filtros arriba: fijan el universo (entorno, ventana, nivel,
+                logger, texto). El árbol de abajo elige dentro de ese
+                universo y es la parte que crece, así que se queda con el
+                scroll. */}
             <div className="flex-shrink-0">
+              <LogsFilters
+                filters={filters}
+                onPatch={handlePatchFilters}
+                onReset={handleResetFilters}
+                selection={filters.sources}
+                preset={view.preset}
+                onPresetChange={(preset) => handlePatchView({ preset })}
+              />
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto border-t border-divider pt-3">
               <LogSourceTree
                 data={sourcesQuery.data}
                 isLoading={sourcesQuery.isLoading}
@@ -109,20 +122,6 @@ export function LogsPage() {
                 envs={envs}
                 selection={filters.sources}
                 onChange={(sources) => handlePatchFilters({ sources })}
-              />
-            </div>
-            <div className="flex-shrink-0 border-t border-divider pt-3 space-y-3">
-              <LogsTimeRange
-                preset={view.preset}
-                since={filters.since}
-                until={filters.until}
-                onPresetChange={(preset) => handlePatchView({ preset })}
-                onRangeChange={(patch) => handlePatchFilters(patch)}
-              />
-              <LogsFilters
-                filters={filters}
-                onPatch={handlePatchFilters}
-                onReset={handleResetFilters}
               />
             </div>
           </CardBody>

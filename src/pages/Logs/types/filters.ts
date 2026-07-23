@@ -1,4 +1,9 @@
 import type { LogEnvFilter } from "../../../api/types";
+import {
+  OPCIONES_RANGO_HORAS,
+  RANGO_HORAS_LABELS,
+  type RangoHorasKey,
+} from "../../../components/SelectorRangoHoras/utils/rangoHoras";
 
 /** Selección del árbol de fuentes: lista de `log_key` (un componente) y/o
  *  `log_key_pattern` (un slug entero) tal cual vienen de `/logs/sources`, más
@@ -46,38 +51,15 @@ export function hasActiveLogsFilters(f: LogsFiltersState): boolean {
   );
 }
 
-/** Presets del rango temporal. `custom` habilita `since`/`until` explícitos. */
-export type LogsRangePreset = "15m" | "1h" | "6h" | "24h" | "7d" | "custom";
+/** Presets del rango temporal. Los define `SelectorRangoHoras` (el selector
+ *  compartido, hermano de `SelectorRangoFechas`) — acá sólo se re-exporta el
+ *  alias para no duplicar la tabla de ventanas. */
+export type LogsRangePreset = RangoHorasKey;
 
-export const LOGS_RANGE_PRESETS: readonly LogsRangePreset[] = [
-  "15m",
-  "1h",
-  "6h",
-  "24h",
-  "7d",
-  "custom",
-];
+export const LOGS_RANGE_LABELS = RANGO_HORAS_LABELS;
 
-export const LOGS_RANGE_LABELS: Record<LogsRangePreset, string> = {
-  "15m": "15 min",
-  "1h": "1 hora",
-  "6h": "6 horas",
-  "24h": "24 horas",
-  "7d": "7 días",
-  custom: "Personalizado",
-};
-
-/** Ventana en ms de cada preset relativo. `custom` no tiene ventana fija. */
-export const LOGS_RANGE_WINDOW_MS: Record<
-  Exclude<LogsRangePreset, "custom">,
-  number
-> = {
-  "15m": 15 * 60_000,
-  "1h": 60 * 60_000,
-  "6h": 6 * 60 * 60_000,
-  "24h": 24 * 60 * 60_000,
-  "7d": 7 * 24 * 60 * 60_000,
-};
+export const LOGS_RANGE_PRESETS: readonly LogsRangePreset[] =
+  OPCIONES_RANGO_HORAS.map((o) => o.id);
 
 /** View-mode de la consola: no son filtros del contrato y por eso viven
  *  fuera de `hasActiveLogsFilters` — sobreviven a "Limpiar filtros", igual

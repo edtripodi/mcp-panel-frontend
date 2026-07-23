@@ -3,7 +3,10 @@ import { ChevronDown } from "lucide-react";
 
 export type SearchMode =
   | "id" | "q" | "slug" | "general"
-  | "created" | "deadline";
+  | "created" | "deadline"
+  /** Búsqueda por expresión regular. La usa `/logs`, donde el server acepta
+   *  substring (`q`) o POSIX (`regex`) sobre el mismo campo. */
+  | "regex";
 
 export interface SearchModeSelectorProps {
   value: SearchMode;
