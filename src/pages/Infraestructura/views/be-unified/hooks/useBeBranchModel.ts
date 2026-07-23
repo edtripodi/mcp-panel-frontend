@@ -40,11 +40,15 @@ export function useBeBranchModel(input: BeBranchModelInput): BeBranchModel {
     input.mount,
     input.builds,
     input.deploys,
+    input.appliedGit,
+    input.canonicalHeadSha,
   ]);
 }
 
 export function buildBeBranchModel(input: BeBranchModelInput): BeBranchModel {
   const { mount, builds, deploys } = input;
+  const appliedGit = input.appliedGit ?? null;
+  const canonicalHeadShaBulk = input.canonicalHeadSha ?? null;
 
   const worktrees = normalizeMountWorktrees(mount);
   const canonicalWt =
@@ -53,21 +57,37 @@ export function buildBeBranchModel(input: BeBranchModelInput): BeBranchModel {
         wt.label === CANONICAL_WORKTREE_LABEL || wt.kind === "canonical",
     ) ?? null;
 
-  const canonicalRef = canonicalWt?.git?.ref ?? canonicalWt?.branch ?? null;
   const appliedLabel = mount?.applied_label ?? null;
+  const canonicalApplied = appliedLabel === CANONICAL_WORKTREE_LABEL;
+  // Cuando canonical está aplicado, el `applied_git` del bulk ES el git de
+  // canonical — es el fallback cuando el detalle `/mount` no trae el worktree
+  // canonical con git (que es lo normal: `worktrees` vacío).
+  const canonicalBulkGit = canonicalApplied ? appliedGit : null;
+
+  const canonicalRef =
+    canonicalWt?.git?.ref ??
+    canonicalWt?.branch ??
+    canonicalBulkGit?.ref ??
+    null;
 
   const canonical: CanonicalCard = {
     ref: canonicalRef,
-    sha: canonicalWt?.git?.head_sha ?? null,
-    shortSha: canonicalWt?.git?.head_short ?? null,
-    subject: canonicalWt?.git?.head_subject ?? null,
-    authorName: canonicalWt?.git?.head_author ?? null,
-    committedAt: canonicalWt?.git?.head_at ?? null,
-    isAppliedNow: appliedLabel === CANONICAL_WORKTREE_LABEL,
-    overriddenByLabel:
-      appliedLabel && appliedLabel !== CANONICAL_WORKTREE_LABEL
-        ? appliedLabel
-        : null,
+    sha:
+      canonicalWt?.git?.head_sha ??
+      canonicalBulkGit?.head_sha ??
+      canonicalHeadShaBulk,
+    shortSha:
+      canonicalWt?.git?.head_short ??
+      canonicalBulkGit?.head_short ??
+      (canonicalHeadShaBulk ? canonicalHeadShaBulk.slice(0, 7) : null),
+    subject:
+      canonicalWt?.git?.head_subject ?? canonicalBulkGit?.head_subject ?? null,
+    authorName:
+      canonicalWt?.git?.head_author ?? canonicalBulkGit?.head_author ?? null,
+    committedAt:
+      canonicalWt?.git?.head_at ?? canonicalBulkGit?.head_at ?? null,
+    isAppliedNow: canonicalApplied,
+    overriddenByLabel: !canonicalApplied ? appliedLabel : null,
   };
 
   // Version → build cross-lookup para localizar el commit del último

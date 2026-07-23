@@ -347,6 +347,7 @@ function AvailableImagesSection({
     AVAILABLE_IMAGES_TABLE_ID,
     AVAILABLE_IMAGES_COLUMNS,
   );
+  const newestTag = newestTagByPushedAt(images);
 
   return (
     <section>
@@ -385,6 +386,7 @@ function AvailableImagesSection({
             <tbody>
               {images.map((img) => {
                 const isCurrent = img.tag === currentTag;
+                const isNewest = img.tag === newestTag;
                 return (
                   <tr
                     key={img.tag}
@@ -392,7 +394,9 @@ function AvailableImagesSection({
                       "relative border-t border-default-200 cursor-pointer",
                       isCurrent
                         ? "bg-success-50/60 hover:bg-success-100/60"
-                        : "hover:bg-default-50",
+                        : isNewest
+                          ? "bg-warning-50/60 hover:bg-warning-100/60"
+                          : "hover:bg-default-50",
                     ].join(" ")}
                     onClick={() => onOpenDrawer(img.tag)}
                   >
@@ -411,7 +415,13 @@ function AvailableImagesSection({
                           }
                         />
                         <div className="flex items-center gap-1.5">
-                          <code className="font-mono text-default-700">
+                          <code
+                            className={`font-mono ${
+                              isCurrent
+                                ? "text-success-700 font-semibold"
+                                : "text-default-700"
+                            }`}
+                          >
                             {img.tag}
                           </code>
                           {!img.tracked && (
@@ -424,6 +434,21 @@ function AvailableImagesSection({
                                 className="text-default-400"
                                 aria-label="pre-atribución"
                               />
+                            </AppTooltip>
+                          )}
+                          {isNewest && !isCurrent && (
+                            <AppTooltip
+                              variant="action"
+                              title="Imagen más reciente del registry — todavía no está en Producción"
+                            >
+                              <Chip
+                                size="sm"
+                                color="warning"
+                                variant="flat"
+                                className="cursor-help"
+                              >
+                                más nueva
+                              </Chip>
                             </AppTooltip>
                           )}
                         </div>
@@ -443,7 +468,13 @@ function AvailableImagesSection({
                     )}
                     {cols.digest && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
-                        <code className="text-default-500 text-[11px]">
+                        <code
+                          className={`text-[11px] ${
+                            isCurrent
+                              ? "text-success-700 font-semibold"
+                              : "text-default-500"
+                          }`}
+                        >
                           {img.digest ? img.digest.slice(7, 19) : "—"}
                         </code>
                       </td>
@@ -677,6 +708,16 @@ function HistorySection({
 }
 
 // ---- Helpers de presentación --------------------------------------
+
+/** Tag de la imagen más reciente por `pushed_at` (ignora las sin fecha). */
+function newestTagByPushedAt(images: RegistryImage[]): string | null {
+  let best: RegistryImage | null = null;
+  for (const img of images) {
+    if (!img.pushed_at) continue;
+    if (!best || (best.pushed_at && img.pushed_at > best.pushed_at)) best = img;
+  }
+  return best?.tag ?? null;
+}
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return (

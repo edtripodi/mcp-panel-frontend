@@ -14,6 +14,7 @@ import type {
   BuildRequest,
   FeatureJob,
   LocalDev,
+  MountBulkAppliedGit,
   MountRecentCommitsResponse,
   MountState,
   PlanKind,
@@ -58,6 +59,13 @@ interface Props {
   selectedSlug: string;
   devsById: Map<number, LocalDev>;
   linkedFeatureJob: FeatureJob | null;
+  /** Git del worktree aplicado + SHA de canonical, del bulk enriquecido
+   *  (`?enrich=git`). El detalle `/mount` no expone git (worktrees vacío para
+   *  canonical), así que el `BeUnifiedView` inyecta esto para: (a) marcar
+   *  "corre en Sandbox" en el registry, y (b) poblar la card canonical + el
+   *  snapshot Sandbox. `null` mientras el bulk no cargó o el git del host ↯. */
+  appliedGit: MountBulkAppliedGit | null;
+  canonicalHeadSha: string | null;
   drawerKey: string | null;
   onCloseDetail: () => void;
   onRequestMount: (mount: MountState) => void;
@@ -158,7 +166,13 @@ export function BeUnifiedDetailPanel(props: Props) {
     mount,
     builds: allBuilds,
     deploys: deploysItem,
+    appliedGit: props.appliedGit,
+    canonicalHeadSha: props.canonicalHeadSha,
   });
+
+  // SHA (completo) corriendo en el sandbox, para el badge del registry.
+  const appliedHeadSha =
+    props.appliedGit?.head_sha ?? props.canonicalHeadSha ?? null;
 
   const sbxSnapshot = useMemo<SbxSnapshot>(() => {
     if (model.canonical.isAppliedNow) {
@@ -394,6 +408,7 @@ export function BeUnifiedDetailPanel(props: Props) {
                 allBuilds={allBuilds}
                 devsById={props.devsById}
                 canPromoteProd={canPromoteProd}
+                appliedHeadSha={appliedHeadSha}
                 onRequestDeploy={handleRequestDeploy}
                 onOpenDrawer={props.onOpenDrawer}
                 onOpenPlan={handleOpenPlan}

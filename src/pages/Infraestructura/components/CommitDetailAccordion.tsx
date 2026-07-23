@@ -49,6 +49,13 @@ export interface CommitDetailAccordionProps {
    *  clickea el chip `linked_plan_ref`. Sin él, el chip queda estático
    *  (informativo). Fase 2 hoistea `PlansModal` en el padre y lo provee. */
   onOpenPlan?: (planId: number, kind: PlanKind) => void;
+  /** No renderiza el bloque "commit actual" — el caller ya muestra el commit
+   *  corriendo por su cuenta (ej. el resumen de la card Canonical). Default
+   *  false. */
+  hideCurrentCommit?: boolean;
+  /** No renderiza el header "Otros commits en la rama" — el caller provee su
+   *  propio renglón (ej. un toggle con chevron). Default false. */
+  hideHistoryHeader?: boolean;
 }
 
 /** Panel expandible con detalle de commits de una rama: commit destacado
@@ -73,6 +80,8 @@ export function CommitDetailAccordion({
   currentSha,
   refLabel,
   onOpenPlan,
+  hideCurrentCommit = false,
+  hideHistoryHeader = false,
 }: CommitDetailAccordionProps) {
   const enabled = !!worktreeLabel;
   const query = useQuery({
@@ -118,7 +127,7 @@ export function CommitDetailAccordion({
 
   return (
     <div className="space-y-2 text-xs">
-      {currentCommit && (
+      {!hideCurrentCommit && currentCommit && (
         <CommitBlock
           commit={currentCommit}
           isCurrent
@@ -162,9 +171,11 @@ export function CommitDetailAccordion({
 
       {history.length > 0 && (
         <div>
-          <p className="text-[10px] font-semibold text-default-500 uppercase tracking-wide mb-1.5">
-            Otros commits en la rama
-          </p>
+          {!hideHistoryHeader && (
+            <p className="text-[10px] font-semibold text-default-500 uppercase tracking-wide mb-1.5">
+              Otros commits en la rama
+            </p>
+          )}
           <ul className="space-y-1">
             {history.map((c) => (
               <li key={c.sha}>
@@ -174,6 +185,16 @@ export function CommitDetailAccordion({
           </ul>
         </div>
       )}
+
+      {hideCurrentCommit &&
+        enabled &&
+        query.isSuccess &&
+        commits.length > 0 &&
+        history.length === 0 && (
+          <p className="text-default-500 italic py-1">
+            Sin otros commits en la rama.
+          </p>
+        )}
     </div>
   );
 }

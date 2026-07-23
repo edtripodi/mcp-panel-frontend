@@ -215,7 +215,7 @@ function CommitPanel({ prod }: { prod: ProdSnapshot }) {
       <div className="flex flex-col gap-2 xl:border-l xl:border-default-200 xl:pl-4">
         <PanelSubHeading>Commit</PanelSubHeading>
         <Field label="SHA">
-          <code className="text-default-700 font-mono break-all">
+          <code className="text-success-700 font-semibold font-mono break-all">
             {prod.fullSha}
           </code>
         </Field>
@@ -422,7 +422,13 @@ function DeployRow({
           onClick={() => onOpenDrawer(`deploy:${deploy.id}`)}
         >
           <div className="flex items-center gap-1 flex-wrap">
-            <code className="text-[11px] text-default-700 font-mono truncate">
+            <code
+              className={`text-[11px] font-mono truncate ${
+                isCurrent
+                  ? "text-success-700 font-semibold"
+                  : "text-default-700"
+              }`}
+            >
               {deploy.version}
             </code>
             {deploy.detail && (

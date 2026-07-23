@@ -26,6 +26,10 @@ interface Props {
   allBuilds: BuildRequest[];
   devsById: Map<number, LocalDev>;
   canPromoteProd: boolean;
+  /** SHA (completo) corriendo AHORA en el sandbox, del bulk enriquecido. Es el
+   *  fallback cuando el detalle `/mount` no trae git (caso canonical, que es
+   *  el 99% — `worktrees` vacío). Sin esto el badge `sbx` nunca prende. */
+  appliedHeadSha: string | null;
   onRequestDeploy: (version: string) => void;
   onOpenDrawer: (key: string) => void;
   onOpenPlan?: (planId: number, kind: PlanKind) => void;
@@ -59,6 +63,7 @@ export function BeUnifiedRegistrySection({
   allBuilds,
   devsById,
   canPromoteProd,
+  appliedHeadSha,
   onRequestDeploy,
   onOpenDrawer,
   onOpenPlan,
@@ -87,11 +92,15 @@ export function BeUnifiedRegistrySection({
   );
 
   const appliedShaLong = useMemo(() => {
-    if (!mount) return null;
-    const worktrees = normalizeMountWorktrees(mount);
-    const applied = worktrees.find((wt) => wt.label === mount.applied_label);
-    return applied?.git?.head_sha ?? null;
-  }, [mount]);
+    if (mount) {
+      const worktrees = normalizeMountWorktrees(mount);
+      const applied = worktrees.find((wt) => wt.label === mount.applied_label);
+      if (applied?.git?.head_sha) return applied.git.head_sha;
+    }
+    // El detalle `/mount` no trae git para canonical (worktrees vacío); el SHA
+    // corriendo lo inyecta el `BeUnifiedView` desde el bulk enriquecido.
+    return appliedHeadSha ?? null;
+  }, [mount, appliedHeadSha]);
 
   const prodCurrentVersion = useMemo(() => {
     const running = model.branches.find((b) => b.isRunningInProd);
@@ -115,8 +124,7 @@ export function BeUnifiedRegistrySection({
       const isProd =
         prodCurrentVersion != null &&
         b.result?.version === prodCurrentVersion;
-      const isSbx =
-        appliedShaLong != null && b.result?.sha === appliedShaLong;
+      const isSbx = shaMatches(b.result?.sha, appliedShaLong);
       if (isProd) return 0;
       if (isSbx) return 1;
       if (isOrphan) return 3;
@@ -129,6 +137,18 @@ export function BeUnifiedRegistrySection({
     prodCurrentVersion,
     appliedShaLong,
   ]);
+
+  // Build success más reciente (por `created_at`) entre los visibles — el
+  // candidato natural a deployar. Se pinta warning cuando NO es el que corre
+  // en prod, para que el gap "hay algo más nuevo sin deployar" salte a la vista.
+  const newestDeployableBuildId = useMemo(() => {
+    let best: BuildRequest | null = null;
+    for (const b of visibleBuilds) {
+      if (b.status !== "success" || !b.result?.version) continue;
+      if (!best || b.created_at.localeCompare(best.created_at) > 0) best = b;
+    }
+    return best?.id ?? null;
+  }, [visibleBuilds]);
 
   const worktreeLabelByRef = useMemo(() => {
     if (!mount) return new Map<string, string>();
@@ -189,15 +209,13 @@ export function BeUnifiedRegistrySection({
                 const isOrphan = orphanIds.has(b.id);
                 const canDeployThis =
                   b.status === "success" && !!b.result?.version;
-                const isInSbx =
-                  !!appliedShaLong &&
-                  !!b.result?.sha &&
-                  b.result.sha === appliedShaLong;
+                const isInSbx = shaMatches(b.result?.sha, appliedShaLong);
                 const isInProd =
                   prodCurrentVersion != null &&
                   b.result?.version === prodCurrentVersion;
                 const isDeployCandidate =
                   canDeployThis && isInSbx && !isInProd && canPromoteProd;
+                const isNewest = b.id === newestDeployableBuildId;
                 const isExpanded = expandedBuildId === b.id;
                 const worktreeLabel =
                   worktreeLabelByRef.get(b.git_ref) ??
@@ -211,11 +229,13 @@ export function BeUnifiedRegistrySection({
                     ? "bg-gradient-to-r from-secondary-50/60 to-success-50/60 hover:from-secondary-100/60 hover:to-success-100/60"
                     : isInProd
                       ? "bg-success-50/60 hover:bg-success-100/60"
-                      : isInSbx
-                        ? "bg-secondary-50/60 hover:bg-secondary-100/60"
-                        : isOrphan
-                          ? "bg-default-50/60 italic hover:bg-default-100/60"
-                          : "hover:bg-default-50";
+                      : isNewest
+                        ? "bg-warning-50/60 hover:bg-warning-100/60"
+                        : isInSbx
+                          ? "bg-secondary-50/60 hover:bg-secondary-100/60"
+                          : isOrphan
+                            ? "bg-default-50/60 italic hover:bg-default-100/60"
+                            : "hover:bg-default-50";
                 return (
                   <Fragment key={b.id}>
                     <tr
@@ -284,6 +304,21 @@ export function BeUnifiedRegistrySection({
                               </Chip>
                             </AppTooltip>
                           )}
+                          {isNewest && !isInProd && (
+                            <AppTooltip
+                              variant="action"
+                              title="Build más reciente del registry — todavía no está en Producción"
+                            >
+                              <Chip
+                                size="sm"
+                                color="warning"
+                                variant="flat"
+                                className="cursor-help"
+                              >
+                                más nuevo
+                              </Chip>
+                            </AppTooltip>
+                          )}
                         </div>
                       </td>
                       <td
@@ -311,7 +346,13 @@ export function BeUnifiedRegistrySection({
                           >
                             <button
                               type="button"
-                              className="font-mono text-primary-600 hover:text-primary-700 hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 rounded"
+                              className={`font-mono hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 rounded ${
+                                isInProd
+                                  ? "text-success-700 font-semibold"
+                                  : isInSbx
+                                    ? "text-secondary-700 font-semibold"
+                                    : "text-primary-600 hover:text-primary-700"
+                              }`}
                               onClick={() =>
                                 onOpenCommitDrawer({
                                   sha: b.result!.sha,
@@ -438,6 +479,17 @@ export function BeUnifiedRegistrySection({
       )}
     </section>
   );
+}
+
+/** Los builds guardan el SHA corto (7 chars) y el mount el completo (40).
+ *  Un `===` estricto nunca matchea; comparamos por prefijo en ambos sentidos
+ *  para tolerar cualquiera de las dos longitudes. */
+function shaMatches(
+  buildSha: string | null | undefined,
+  appliedSha: string | null,
+): boolean {
+  if (!buildSha || !appliedSha) return false;
+  return appliedSha.startsWith(buildSha) || buildSha.startsWith(appliedSha);
 }
 
 function readIncludeOrphans(): boolean {

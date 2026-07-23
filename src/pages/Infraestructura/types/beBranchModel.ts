@@ -2,6 +2,7 @@ import type {
   BeDeployRequest,
   BeDeploysListItem,
   BuildRequest,
+  MountBulkAppliedGit,
   MountState,
 } from "../../../api/types";
 
@@ -76,6 +77,12 @@ export interface BeBranchModelInput {
   mount: MountState | null;
   builds: BuildRequest[];
   deploys: BeDeploysListItem | null;
+  /** Git del worktree aplicado, del bulk enriquecido (`?enrich=git`). Fallback
+   *  para poblar la card canonical cuando el detalle `/mount` no trae worktrees
+   *  con git (caso canonical, que es el 99%). */
+  appliedGit?: MountBulkAppliedGit | null;
+  /** SHA (completo) del HEAD de canonical, del bulk enriquecido. */
+  canonicalHeadSha?: string | null;
 }
 
 /** Refs canónicas conocidas — usadas para marcar `isCanonical` cuando el

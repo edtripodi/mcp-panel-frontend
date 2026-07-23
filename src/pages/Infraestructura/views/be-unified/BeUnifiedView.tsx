@@ -9,6 +9,7 @@ import {
   type FeatureJobsListResponse,
   type LocalDev,
   type MountBulkRow,
+  type MountState,
   type MountsBulkResponse,
   type ServiceLite,
 } from "../../../../api/types";
@@ -70,6 +71,7 @@ export function BeUnifiedView() {
   const { workspace } = useWorkspace();
   const [modalView, setModalView] = useState<SandboxModalView>(null);
   const closeModal = useCallback(() => setModalView(null), []);
+  const [busyMountSlug, setBusyMountSlug] = useState<string | null>(null);
 
   const svcStack = sp.get("svc_stack") ?? "";
 
@@ -91,6 +93,69 @@ export function BeUnifiedView() {
   const handleSelectSlug = useCallback(
     (slug: string) => {
       patchFilters({ slug, tab: null, drawer: null });
+    },
+    [patchFilters],
+  );
+
+  // Las acciones del footer de las minicards (reclamar / worktree) necesitan
+  // el `MountState` completo, que la lista no tiene (solo el `MountBulkRow`
+  // liviano del bulk). Lo traemos on-demand con `ensureQueryData` reusando la
+  // key del detalle (`["getMountState", slug]`) → dedup con el panel, sin
+  // fan-out por fila. Logs no lo necesita: solo abre el drawer.
+  const ensureMountState = useCallback(
+    (slug: string) =>
+      qc.ensureQueryData({
+        queryKey: ["getMountState", slug],
+        queryFn: async () =>
+          (
+            await mcp.get<MountState>(
+              `/api/management/services/${slug}/mount`,
+            )
+          ).data,
+        staleTime: STALE_MS,
+      }),
+    [qc],
+  );
+
+  const handleListRequestMount = useCallback(
+    async (slug: string) => {
+      setBusyMountSlug(slug);
+      try {
+        const mount = await ensureMountState(slug);
+        setModalView({ kind: "request_mount", service: mount });
+      } catch {
+        // El fetch del mount falló: seleccionamos el backend para que el panel
+        // de detalle muestre el error con su ApiErrorMessage en vez de tragarlo.
+        handleSelectSlug(slug);
+      } finally {
+        setBusyMountSlug(null);
+      }
+    },
+    [ensureMountState, handleSelectSlug],
+  );
+
+  const handleListCreateWorktree = useCallback(
+    async (slug: string) => {
+      setBusyMountSlug(slug);
+      try {
+        const mount = await ensureMountState(slug);
+        setModalView({
+          kind: "create_worktree",
+          serviceSlug: slug,
+          existingLabels: normalizeMountWorktrees(mount).map((wt) => wt.label),
+        });
+      } catch {
+        handleSelectSlug(slug);
+      } finally {
+        setBusyMountSlug(null);
+      }
+    },
+    [ensureMountState, handleSelectSlug],
+  );
+
+  const handleListOpenLogs = useCallback(
+    (slug: string) => {
+      patchFilters({ slug, tab: null, drawer: `logs:${slug}` });
     },
     [patchFilters],
   );
@@ -160,7 +225,12 @@ export function BeUnifiedView() {
     queryKey: ["getMountsBulk", slugsCsv, filters.leased ? 1 : 0],
     enabled: filteredServices.length > 0,
     queryFn: async () => {
-      const params: Record<string, string> = {};
+      // `enrich=git` trae `applied_git.head_sha` + `canonical_head_sha` por
+      // service — el único lugar donde viaja el SHA corriendo en sandbox. El
+      // detalle `/mount` NO lo expone (worktrees vacío para canonical), así que
+      // sin esto el registry no puede marcar "corre en Sandbox". Aditivo:
+      // no rompe a las minicards, que solo leen `applied_label`.
+      const params: Record<string, string> = { enrich: "git" };
       if (slugsCsv) params.services = slugsCsv;
       if (filters.leased) params.only_leased = "true";
       return (
@@ -255,6 +325,13 @@ export function BeUnifiedView() {
     ? (linkedFeatureJobBySlug.get(filters.slug) ?? null)
     : null;
 
+  // Git enriquecido del slug seleccionado, del bulk (`?enrich=git`). El detalle
+  // `/mount` no trae git (worktrees vacío para canonical), así que se lo pasamos
+  // al panel para el badge del registry + la card canonical + el snapshot.
+  const selectedBulkRow = filters.slug
+    ? (mountsBySlug.get(filters.slug) ?? null)
+    : null;
+
   return (
     <div className="flex flex-col gap-3 flex-1 min-h-0">
       <InfraHeaderFiltersSlot>
@@ -299,7 +376,11 @@ export function BeUnifiedView() {
                 rows={rows}
                 selectedSlug={filters.slug}
                 devsById={devsById}
+                busySlug={busyMountSlug}
                 onSelect={handleSelectSlug}
+                onRequestMount={handleListRequestMount}
+                onCreateWorktree={handleListCreateWorktree}
+                onOpenLogs={handleListOpenLogs}
               />
             )}
           </div>
@@ -311,6 +392,8 @@ export function BeUnifiedView() {
               selectedSlug={filters.slug}
               devsById={devsById}
               linkedFeatureJob={linkedJobForSlug}
+              appliedGit={selectedBulkRow?.applied_git ?? null}
+              canonicalHeadSha={selectedBulkRow?.canonical_head_sha ?? null}
               drawerKey={filters.drawer}
               onCloseDetail={handleCloseDetail}
               onRequestMount={(mount) =>

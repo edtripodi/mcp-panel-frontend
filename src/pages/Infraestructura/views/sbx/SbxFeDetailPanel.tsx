@@ -1,4 +1,5 @@
 import { Button } from "@heroui/button";
+import { Chip } from "@heroui/chip";
 import { Info, Rocket, RotateCcw } from "lucide-react";
 import { useMemo } from "react";
 import type { RegistryImage, RegistryReposItem } from "../../../../api/types";
@@ -90,7 +91,9 @@ export function SbxFeDetailPanel({
             Sin repos en el registry para este FP.
           </p>
         ) : (
-          orderedRepos.map((repo) => (
+          orderedRepos.map((repo) => {
+            const newestTag = newestTagByPushedAt(repo.images);
+            return (
             <section key={repo.repo} className="space-y-2">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
@@ -127,6 +130,7 @@ export function SbxFeDetailPanel({
                           isRunningInProd={
                             prodTagByRepo.get(repo.repo) === img.tag
                           }
+                          isNewest={img.tag === newestTag}
                           canMountSbx={canMountSbx}
                           canPromoteProd={canPromoteProd}
                           onMountVersion={onMountVersion}
@@ -139,7 +143,8 @@ export function SbxFeDetailPanel({
                 </div>
               )}
             </section>
-          ))
+            );
+          })
         )}
       </div>
     </div>
@@ -153,6 +158,7 @@ function ImageRow({
   repo,
   isMounted,
   isRunningInProd,
+  isNewest,
   canMountSbx,
   canPromoteProd,
   onMountVersion,
@@ -163,22 +169,25 @@ function ImageRow({
   repo: string;
   isMounted: boolean;
   isRunningInProd: boolean;
+  isNewest: boolean;
   canMountSbx: boolean;
   canPromoteProd: boolean;
   onMountVersion: (input: { repo: string; tag: string }) => void;
   onPromoteToProd: (input: { repo: string; tag: string }) => void;
   onOpenDrawer: (drawerKey: string) => void;
 }) {
-  // Sandbox = secondary, Producción = success. La fila que corre en los dos
-  // lados usa el degradado entre ambos tonos para no colisionar con ninguno.
+  // Prioridad de tinte: Prod (success) > más nueva sin promover (warning) >
+  // Sandbox (secondary). La fila que corre en los dos lados usa el degradado.
   const rowBg =
     isMounted && isRunningInProd
       ? "bg-gradient-to-r from-secondary-50/60 to-success-50/60 hover:from-secondary-100/60 hover:to-success-100/60"
-      : isMounted
-        ? "bg-secondary-50/60 hover:bg-secondary-100/60"
-        : isRunningInProd
-          ? "bg-success-50/60 hover:bg-success-100/60"
-          : "hover:bg-default-50";
+      : isRunningInProd
+        ? "bg-success-50/60 hover:bg-success-100/60"
+        : isNewest
+          ? "bg-warning-50/60 hover:bg-warning-100/60"
+          : isMounted
+            ? "bg-secondary-50/60 hover:bg-secondary-100/60"
+            : "hover:bg-default-50";
 
   return (
     <tr
@@ -197,7 +206,17 @@ function ImageRow({
           ]}
         />
         <div className="flex items-center gap-1.5 flex-wrap">
-          <code className="font-mono text-default-700">{image.tag}</code>
+          <code
+            className={`font-mono ${
+              isRunningInProd
+                ? "text-success-700 font-semibold"
+                : isMounted
+                  ? "text-secondary-700 font-semibold"
+                  : "text-default-700"
+            }`}
+          >
+            {image.tag}
+          </code>
           {!image.tracked && (
             <AppTooltip
               variant="action"
@@ -208,6 +227,21 @@ function ImageRow({
                 className="text-default-400"
                 aria-label="pre-atribución"
               />
+            </AppTooltip>
+          )}
+          {isNewest && !isRunningInProd && (
+            <AppTooltip
+              variant="action"
+              title="Imagen más reciente del registry — todavía no está en Producción"
+            >
+              <Chip
+                size="sm"
+                color="warning"
+                variant="flat"
+                className="cursor-help"
+              >
+                más nueva
+              </Chip>
             </AppTooltip>
           )}
         </div>
@@ -221,7 +255,15 @@ function ImageRow({
         <TimestampWithTooltip iso={image.pushed_at} />
       </td>
       <td className="px-3 py-2 align-middle">
-        <code className="text-default-500 text-[11px]">
+        <code
+          className={`text-[11px] ${
+            isRunningInProd
+              ? "text-success-700 font-semibold"
+              : isMounted
+                ? "text-secondary-700 font-semibold"
+                : "text-default-500"
+          }`}
+        >
           {image.digest ? image.digest.slice(7, 19) : "—"}
         </code>
       </td>
@@ -282,6 +324,17 @@ function ImageRow({
       </td>
     </tr>
   );
+}
+
+/** Tag de la imagen más reciente por `pushed_at` (las imágenes sin fecha se
+ *  ignoran). `null` si el repo no tiene ninguna con `pushed_at`. */
+function newestTagByPushedAt(images: RegistryImage[]): string | null {
+  let best: RegistryImage | null = null;
+  for (const img of images) {
+    if (!img.pushed_at) continue;
+    if (!best || (best.pushed_at && img.pushed_at > best.pushed_at)) best = img;
+  }
+  return best?.tag ?? null;
 }
 
 function ThSticky({

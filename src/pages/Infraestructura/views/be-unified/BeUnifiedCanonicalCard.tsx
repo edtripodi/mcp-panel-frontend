@@ -113,27 +113,7 @@ export function BeUnifiedCanonicalCard({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-1">
-          <AppTooltip
-            variant="action"
-            title={expanded ? "Ocultar commits" : "Ver últimos commits"}
-          >
-            <Button
-              size="sm"
-              isIconOnly
-              variant="light"
-              color="primary"
-              aria-label={expanded ? "Ocultar commits" : "Ver últimos commits"}
-              aria-expanded={expanded}
-              onPress={() => setExpanded((v) => !v)}
-            >
-              {expanded ? (
-                <ChevronDown size={16} />
-              ) : (
-                <ChevronRight size={16} />
-              )}
-            </Button>
-          </AppTooltip>
+        <div className="flex items-center gap-1 flex-shrink-0">
           <Button
             size="sm"
             variant="light"
@@ -145,17 +125,36 @@ export function BeUnifiedCanonicalCard({
         </div>
       </div>
 
-      {expanded && (
-        <div className="pt-2 border-t border-primary-200/60">
-          <CommitDetailAccordion
-            serviceSlug={serviceSlug}
-            worktreeLabel={CANONICAL_WORKTREE_LABEL}
-            currentSha={canonical.sha}
-            refLabel={canonical.ref}
-            onOpenPlan={onOpenPlan}
-          />
-        </div>
-      )}
+      {/* El commit actual (resumen de arriba) queda SIEMPRE visible; el chevron
+          vive en este renglón y solo despliega el resto del historial. */}
+      <div className="pt-2 border-t border-primary-200/60">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="w-full flex items-center gap-1.5 text-[10px] font-semibold text-default-500 uppercase tracking-wide hover:text-default-700 transition-colors"
+        >
+          {expanded ? (
+            <ChevronDown size={12} className="flex-shrink-0" />
+          ) : (
+            <ChevronRight size={12} className="flex-shrink-0" />
+          )}
+          Otros commits en la rama
+        </button>
+        {expanded && (
+          <div className="mt-2">
+            <CommitDetailAccordion
+              serviceSlug={serviceSlug}
+              worktreeLabel={CANONICAL_WORKTREE_LABEL}
+              currentSha={canonical.sha}
+              refLabel={canonical.ref}
+              onOpenPlan={onOpenPlan}
+              hideCurrentCommit
+              hideHistoryHeader
+            />
+          </div>
+        )}
+      </div>
     </section>
   );
 }

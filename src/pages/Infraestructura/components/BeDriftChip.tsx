@@ -103,7 +103,9 @@ export function computeBeDriftState(input: {
   if (!sbxSha && !prodSha) return "no-sbx";
   if (!prodSha) return "no-prod";
   if (!sbxSha) return "no-sbx";
-  if (sbxSha === prodSha) return "sync";
+  // Prefijo en ambos sentidos: sbx suele traer el SHA completo (40) y prod el
+  // corto (7) del build — un `===` estricto marcaría drift sobre el mismo commit.
+  if (sbxSha.startsWith(prodSha) || prodSha.startsWith(sbxSha)) return "sync";
   if (sbxRef && prodRef && sbxRef !== prodRef) return "drift-diff-ref";
   return "drift-same-ref";
 }
