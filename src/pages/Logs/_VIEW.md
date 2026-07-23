@@ -76,7 +76,9 @@ Hermano de `SelectorRangoFechas`: misma forma (header con label + "Reiniciar", `
 
 Tiene además un modo **`iconOnly`** — el que usa `/logs`: un botón con reloj cuyo tooltip muestra la ventana vigente y un popover con los presets.
 
-Las **dos capas son superficies separadas**, igual que en el hermano: el popover del rango personalizado envuelve al de los presets y `abrirCustom` cierra uno antes de abrir el otro con los mismos 150ms de delay. Dibujar el picker adentro del menú de presets hacía crecer el popover y le rompía el layout. El tooltip sobre el trigger usa el patrón del repo (`AppTooltip > <span className="inline-flex"> > PopoverTrigger`), igual que `SwitchWorktreePopover`: sin el `<span>` intermedio, tooltip y popover se pisan los refs.
+Las **dos capas son superficies separadas**, igual que en el hermano: el popover del rango personalizado envuelve al de los presets y `abrirCustom` cierra uno antes de abrir el otro con los mismos 150ms de delay. Dibujar el picker adentro del menú de presets hacía crecer el popover y le rompía el layout.
+
+El editor del rango se renderiza **abierto** — `RangeCalendar` + dos `TimeInput` + "Aceptar" en la misma superficie — en vez de un `DateRangePicker` colapsado. Dos razones: ahorra el click de desplegar el calendario, y el calendario del `DateRangePicker` abre en su propio overlay anclado debajo del campo, justo encima del botón "Aceptar". `@heroui/calendar` y `@heroui/date-input` no están declarados en el `package.json` pero son dependencias duras de `@heroui/date-picker` (que sí lo está), con versión fija — mismo caso que `@heroui/checkbox`, ya importado por `CriteriaSearchBar`, `SbxBeFilters` e `IdeaPromoteModal`. El tooltip sobre el trigger usa el patrón del repo (`AppTooltip > <span className="inline-flex"> > PopoverTrigger`), igual que `SwitchWorktreePopover`: sin el `<span>` intermedio, tooltip y popover se pisan los refs.
 
 Dos diferencias con el hermano, ambas deliberadas:
 

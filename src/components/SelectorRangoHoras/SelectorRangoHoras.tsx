@@ -1,11 +1,21 @@
 import React, { useState } from "react";
 import { Button } from "@heroui/button";
-import { DateRangePicker } from "@heroui/date-picker";
+import { RangeCalendar } from "@heroui/calendar";
+import { TimeInput, type TimeInputValue } from "@heroui/date-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Select, SelectItem } from "@heroui/select";
 import { I18nProvider } from "@react-aria/i18n";
 import {
-  getLocalTimeZone, now, parseAbsoluteToLocal, type ZonedDateTime,
+  getLocalTimeZone,
+  parseAbsoluteToLocal,
+  Time,
+  toCalendarDate,
+  toCalendarDateTime,
+  today,
+  toTime,
+  toZoned as zonedFromDateTime,
+  type CalendarDate,
+  type ZonedDateTime,
 } from "@internationalized/date";
 import { Clock, RotateCcw } from "lucide-react";
 
@@ -114,25 +124,76 @@ const SelectorRangoHoras: React.FC<Props> = ({
         }`
       : RANGO_HORAS_LABELS[periodo];
 
-  const rangePicker = (
+  // El editor del rango se renderiza **abierto**: calendario, horas y
+  // "Aceptar" en la misma superficie. Un `DateRangePicker` acá obligaría a un
+  // click extra para desplegar su calendario, y ese calendario —que abre en su
+  // propio overlay— taparía el botón de aceptar.
+  const zDesde = toZoned(tempDesde);
+  const zHasta = toZoned(tempHasta);
+
+  const combinar = (fecha: CalendarDate, hora: Time): string =>
+    zonedFromDateTime(
+      toCalendarDateTime(fecha, hora),
+      getLocalTimeZone(),
+    )
+      .toDate()
+      .toISOString();
+
+  const handleCalendarChange = (r: {
+    start: CalendarDate;
+    end: CalendarDate;
+  } | null) => {
+    if (!r) return;
+    // Las horas ya elegidas se conservan al cambiar de días; sin ellas, el
+    // rango arranca al principio del primer día y termina al final del último.
+    setTempDesde(combinar(r.start, zDesde ? toTime(zDesde) : new Time(0, 0)));
+    setTempHasta(combinar(r.end, zHasta ? toTime(zHasta) : new Time(23, 59)));
+  };
+
+  const handleHoraChange = (cual: "desde" | "hasta", hora: TimeInputValue | null) => {
+    if (!hora) return;
+    const base = cual === "desde" ? zDesde : zHasta;
+    const fecha = base ? toCalendarDate(base) : today(getLocalTimeZone());
+    const iso = combinar(fecha, new Time(hora.hour, hora.minute));
+    if (cual === "desde") setTempDesde(iso);
+    else setTempHasta(iso);
+  };
+
+  const rangeEditor = (
     <I18nProvider locale="es-AR">
-      <DateRangePicker
-        aria-label="Rango manual con hora"
-        size="sm"
-        granularity="minute"
-        hideTimeZone
-        maxValue={now(getLocalTimeZone())}
-        value={
-          toZoned(tempDesde) && toZoned(tempHasta)
-            ? { start: toZoned(tempDesde)!, end: toZoned(tempHasta)! }
-            : null
-        }
-        onChange={(r) => {
-          if (!r) return;
-          setTempDesde(r.start.toDate().toISOString());
-          setTempHasta(r.end.toDate().toISOString());
-        }}
-      />
+      <div className="flex flex-col gap-3">
+        <RangeCalendar
+          aria-label="Rango de días"
+          visibleMonths={1}
+          maxValue={today(getLocalTimeZone())}
+          value={
+            zDesde && zHasta
+              ? { start: toCalendarDate(zDesde), end: toCalendarDate(zHasta) }
+              : null
+          }
+          onChange={handleCalendarChange}
+        />
+        <div className="flex items-end gap-2">
+          <TimeInput
+            label="Desde"
+            size="sm"
+            variant="bordered"
+            granularity="minute"
+            hourCycle={24}
+            value={zDesde ? toTime(zDesde) : null}
+            onChange={(v) => handleHoraChange("desde", v)}
+          />
+          <TimeInput
+            label="Hasta"
+            size="sm"
+            variant="bordered"
+            granularity="minute"
+            hourCycle={24}
+            value={zHasta ? toTime(zHasta) : null}
+            onChange={(v) => handleHoraChange("hasta", v)}
+          />
+        </div>
+      </div>
     </I18nProvider>
   );
 
@@ -212,7 +273,7 @@ const SelectorRangoHoras: React.FC<Props> = ({
             </span>
           </div>
 
-          {rangePicker}
+          {rangeEditor}
 
           <p className="text-xs text-default-500">
             Horario de Argentina. Sin fecha desde, el server usa las últimas
@@ -314,7 +375,7 @@ const SelectorRangoHoras: React.FC<Props> = ({
             </span>
           </div>
 
-          {rangePicker}
+          {rangeEditor}
 
           <p className="text-xs text-default-500">
             Horario de Argentina. Sin fecha desde, el server usa las últimas
