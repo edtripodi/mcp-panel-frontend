@@ -1,5 +1,7 @@
+import { Button } from "@heroui/button";
 import { Spinner } from "@heroui/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ScrollText } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   listBeDeploys,
@@ -31,6 +33,9 @@ import type { PlansModalView } from "../../../Plans/types/modalView";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
 import { InfraDetailDrawer } from "../../components/InfraDetailDrawer";
+import {
+  InfraLogsDrawerBody, parseLogsDrawerKey,
+} from "../../components/InfraLogsDrawerBody";
 import type { ProdSnapshot } from "../../components/ProdSnapshotSubheader";
 import {
   SbxSnapshotSubheader,
@@ -245,6 +250,10 @@ export function BeUnifiedDetailPanel(props: Props) {
     setDeployView({ kind: "confirm", version });
   };
 
+  const logsDrawer = props.drawerKey
+    ? parseLogsDrawerKey(props.drawerKey)
+    : null;
+
   return (
     <div className="flex flex-col h-full min-h-0">
       <header className="p-4 border-b border-divider flex-shrink-0 flex items-start justify-between gap-3">
@@ -264,13 +273,28 @@ export function BeUnifiedDetailPanel(props: Props) {
             </AppTooltip>
           )}
         </div>
-        <SandboxActionStrip
-          serviceSlug={props.selectedSlug}
-          mount={mount}
-          onRequestMount={props.onRequestMount}
-          onCreateWorktree={props.onCreateWorktree}
-          onClose={props.onCloseDetail}
-        />
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <AppTooltip
+            variant="action"
+            title="Ver los logs de runtime de este backend en sandbox"
+          >
+            <Button
+              size="sm"
+              variant="flat"
+              startContent={<ScrollText size={14} />}
+              onPress={() => props.onOpenDrawer(`logs:${props.selectedSlug}`)}
+            >
+              Logs
+            </Button>
+          </AppTooltip>
+          <SandboxActionStrip
+            serviceSlug={props.selectedSlug}
+            mount={mount}
+            onRequestMount={props.onRequestMount}
+            onCreateWorktree={props.onCreateWorktree}
+            onClose={props.onCloseDetail}
+          />
+        </div>
       </header>
 
       <div className="flex-1 overflow-auto p-4">
@@ -374,13 +398,29 @@ export function BeUnifiedDetailPanel(props: Props) {
         )}
       </div>
 
+      {/* La consola de logs no depende del mount (los logs existen aunque no
+          haya worktree aplicado), así que abre con el mount todavía en
+          vuelo; el resto de las keys sí lo necesitan. */}
       <InfraDetailDrawer
-        isOpen={!!props.drawerKey && !!mount}
+        isOpen={!!props.drawerKey && (!!mount || !!logsDrawer)}
         onClose={props.onCloseDrawer}
         title={props.selectedSlug}
         subtitle={props.drawerKey ?? undefined}
       >
-        {mount && props.drawerKey && (
+        {logsDrawer && (
+          <InfraLogsDrawerBody
+            slug={logsDrawer.slug}
+            component={logsDrawer.component}
+            onChangeComponent={(component) =>
+              props.onOpenDrawer(
+                component
+                  ? `logs:${logsDrawer.slug}:${component}`
+                  : `logs:${logsDrawer.slug}`,
+              )
+            }
+          />
+        )}
+        {!logsDrawer && mount && props.drawerKey && (
           <BeDrawerContent
             slug={props.selectedSlug}
             mount={mount}

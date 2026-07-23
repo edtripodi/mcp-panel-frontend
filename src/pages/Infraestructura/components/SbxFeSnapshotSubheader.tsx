@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import { Server, Upload } from "lucide-react";
+import { ScrollText, Server, Upload } from "lucide-react";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   /** Tag inferido como "montado ahora" en el sandbox. */
   currentTag: string | null;
   onOpenPushGuide: () => void;
+  /** Abre la consola de logs del FP en el drawer (`logs:<slug>`). */
+  onOpenLogs: () => void;
 }
 
 /** Banner Sandbox del FE Tab. Estructura fija de 2 rows (acciones + slug)
@@ -21,6 +23,7 @@ export function SbxFeSnapshotSubheader({
   displayName,
   currentTag,
   onOpenPushGuide,
+  onOpenLogs,
 }: Props) {
   return (
     <div className="p-3 bg-primary-50/30 flex flex-col gap-1">
@@ -40,6 +43,20 @@ export function SbxFeSnapshotSubheader({
               {currentTag}
             </Chip>
           )}
+          <AppTooltip
+            variant="action"
+            title="Ver los access logs de nginx de este FP"
+          >
+            <Button
+              isIconOnly
+              size="sm"
+              variant="flat"
+              aria-label="Ver los logs del frontend"
+              onPress={onOpenLogs}
+            >
+              <ScrollText size={12} />
+            </Button>
+          </AppTooltip>
           <AppTooltip
             variant="action"
             title="Guía inline: docker login + tag + push"

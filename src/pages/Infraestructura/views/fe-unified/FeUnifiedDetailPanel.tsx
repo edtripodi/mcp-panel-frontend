@@ -80,6 +80,7 @@ export function FeUnifiedDetailPanel({
             displayName={displayName}
             currentTag={sbxCurrentTag}
             onOpenPushGuide={() => setPushGuideOpen(true)}
+            onOpenLogs={() => onOpenDrawer(`logs:${fpSlug}`)}
           />
           <div className="border-t xl:border-t-0 xl:border-l border-divider">
             <ProdFeSnapshotSubheader

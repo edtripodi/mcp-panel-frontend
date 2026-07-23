@@ -42,6 +42,10 @@ Plan #2180 unifica Sbx+Prod dentro de cada stack:
 | `build:<id>`          | BE unificado| Detalle build de un `BuildRequest`                    |
 | `branch:<name>`       | BE unificado| Hint "sin worktree — creá uno para ver diff"          |
 | `history`             | BE unificado| `MountHistoryTable` completo con infinite scroll      |
+| `logs:<slug>`         | BE y FE     | Consola de logs del proyecto en **sandbox** (#2231)   |
+| `logs:<slug>:<comp>`  | BE unificado| Idem, acotada a un componente (`gunicorn`, `celery_worker`, …) |
+
+**`logs:` (plan #2231)** — `InfraLogsDrawerBody` resuelve el `log_key` contra `GET /api/management/logs/sources` (misma query key que `/logs` ⇒ dedup) y embebe `LogsConsolePanel variant="embedded"` con `preset=15m` y `live=1`. Es la única key del namespace que **no depende del mount**: los logs existen aunque no haya worktree aplicado, así que el drawer abre con el mount todavía en vuelo. El CTA "Abrir consola completa" navega a `/logs` con el contexto serializado por `filtersToUrl`. Botón de entrada: header del `BeUnifiedDetailPanel` (BE) y `SbxFeSnapshotSubheader` (FE, icon-only).
 
 ## Vistas por stack (post-#2180)
 

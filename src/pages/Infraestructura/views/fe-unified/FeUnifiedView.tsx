@@ -26,6 +26,9 @@ import { ProdDeployProgressModal } from "../../../Deployments/components/ProdDep
 import type { DeploymentsModalView } from "../../../Deployments/types/modalView";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
 import { InfraDetailDrawer } from "../../components/InfraDetailDrawer";
+import {
+  InfraLogsDrawerBody, parseLogsDrawerKey,
+} from "../../components/InfraLogsDrawerBody";
 import { useInfraFilters } from "../../hooks/useInfraFilters";
 import { SbxFeMinicardList } from "../sbx/SbxFeMinicardList";
 import { FeUnifiedDetailPanel } from "./FeUnifiedDetailPanel";
@@ -276,6 +279,7 @@ export function FeUnifiedView() {
                   registryItem={selectedRegistryItem}
                   prodItem={selectedProdItem}
                   prodImages={prodImages}
+                  onOpenDrawer={(k) => patchFilters({ drawer: k })}
                 />
               )}
             </InfraDetailDrawer>
@@ -412,12 +416,32 @@ function FeDrawerContent({
   registryItem,
   prodItem,
   prodImages,
+  onOpenDrawer,
 }: {
   drawerKey: string;
   registryItem: RegistryReposItem;
   prodItem: ProdStatusItem | null;
   prodImages: RegistryImage[];
+  onOpenDrawer: (key: string) => void;
 }) {
+  const logsKey = parseLogsDrawerKey(drawerKey);
+  if (logsKey) {
+    // Los FE tienen un solo componente (`web`, los access logs de nginx), así
+    // que el key nunca trae sufijo — el selector de componentes no aparece.
+    return (
+      <InfraLogsDrawerBody
+        slug={logsKey.slug}
+        component={logsKey.component}
+        onChangeComponent={(component) =>
+          onOpenDrawer(
+            component
+              ? `logs:${logsKey.slug}:${component}`
+              : `logs:${logsKey.slug}`,
+          )
+        }
+      />
+    );
+  }
   if (drawerKey.startsWith("sbx:img:")) {
     // Formato `sbx:img:<repo>:<tag>` — mismos datos que la fila del registry.
     const rest = drawerKey.slice("sbx:img:".length);
