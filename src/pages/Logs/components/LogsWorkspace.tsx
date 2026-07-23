@@ -16,9 +16,11 @@ import {
   readLogsLayout, writeLogsLayout, type LogsLayout,
 } from "../utils/layoutStorage";
 import { compareLogTs } from "../utils/mergeLogLines";
+import { targetBudget } from "../utils/paneState";
 import { envWildcard } from "../utils/sourceSelection";
 import { topicsForSelection } from "../utils/topicsForSelection";
 import { LogsConsolePanel } from "./LogsConsolePanel";
+import { LogsPaneGrid } from "./LogsPaneGrid";
 
 /** Un terminal del multiplexor. `selection` no siempre es `filters.sources`:
  *  el embed de Infraestructura la deriva del slug del drawer. */
@@ -37,6 +39,9 @@ export interface LogsWorkspaceProps {
   ) => void;
   view: LogsViewState;
   onPatchView: (patch: Partial<LogsViewState>) => void;
+  /** Cerrar un terminal. Ausente ⇒ no se puede cerrar (el embed tiene uno
+   *  solo y cerrarlo dejaría el drawer vacío). */
+  onRemovePane?: (paneId: number) => void;
   variant?: "full" | "embedded";
   /** Sólo embebido; ausente ⇒ no se rendea el CTA. */
   onOpenFullConsole?: () => void;
@@ -69,7 +74,7 @@ interface LiveBuffer {
  *  De paso cierra un bug latente: `/logs` y el drawer `logs:` de
  *  `/infraestructura` podían abrir la conexión los dos a la vez. */
 export function LogsWorkspace({
-  panes, onPatchPaneFilters, view, onPatchView,
+  panes, onPatchPaneFilters, view, onPatchView, onRemovePane,
   variant = "full", onOpenFullConsole,
 }: LogsWorkspaceProps) {
   const [live, setLive] = useState<LiveBuffer>({ lines: [], lags: [] });
@@ -108,6 +113,10 @@ export function LogsWorkspace({
     () => topicsForSelection(unionSelection, NO_ENVS),
     [unionSelection],
   );
+
+  // Presupuesto de requests del histórico repartido: con cuatro terminales a
+  // 12 targets cada uno serían hasta 48 requests paralelos por refresh.
+  const budget = targetBudget(panes.length);
 
   useEffect(() => {
     if (!view.live) {
@@ -158,27 +167,51 @@ export function LogsWorkspace({
         </div>
       )}
 
-      {panes.map((pane) => (
-        <LogsConsolePanel
-          key={pane.id}
-          index={pane.id}
-          selection={pane.selection}
-          filters={pane.filters}
-          onPatchFilters={(patch) => onPatchPaneFilters(pane.id, patch)}
-          view={view}
-          onPatchView={onPatchView}
-          liveLines={live.lines}
-          lags={live.lags}
-          wsState={wsState}
-          onReconnect={() => logsWs.connect(getAccessToken)}
-          splitFraction={layout.split}
-          onSplitFractionChange={(split) =>
-            setLayout((prev) => ({ ...prev, split }))
-          }
-          variant={variant}
-          onOpenFullConsole={onOpenFullConsole}
-        />
-      ))}
+      <LogsPaneGrid
+        layout={view.layout}
+        zoom={view.zoom}
+        stackRows={layout.stackRows}
+        onStackRowsChange={(stackRows) =>
+          setLayout((prev) => ({ ...prev, stackRows }))
+        }
+        panes={panes.map((pane) => (
+          <LogsConsolePanel
+            key={pane.id}
+            index={pane.id}
+            selection={pane.selection}
+            filters={pane.filters}
+            onPatchFilters={(patch) => onPatchPaneFilters(pane.id, patch)}
+            view={view}
+            onPatchView={onPatchView}
+            liveLines={live.lines}
+            lags={live.lags}
+            wsState={wsState}
+            onReconnect={() => logsWs.connect(getAccessToken)}
+            splitFraction={layout.split}
+            onSplitFractionChange={(split) =>
+              setLayout((prev) => ({ ...prev, split }))
+            }
+            targetBudget={budget}
+            isFocused={panes.length > 1 && view.focus === pane.id}
+            onFocus={() => onPatchView({ focus: pane.id })}
+            isZoomed={view.zoom === pane.id}
+            // Colapsado: otro terminal está maximizado. El componente sigue
+            // MONTADO (si se desmontara perdería su histórico cargado, su
+            // selección y su corte de "limpiar") y rendea sólo su rail.
+            isCollapsed={view.zoom > 0 && view.zoom !== pane.id}
+            onToggleZoom={() =>
+              onPatchView({ zoom: view.zoom === pane.id ? 0 : pane.id })
+            }
+            onClose={
+              onRemovePane && panes.length > 1
+                ? () => onRemovePane(pane.id)
+                : undefined
+            }
+            variant={variant}
+            onOpenFullConsole={onOpenFullConsole}
+          />
+        ))}
+      />
     </div>
   );
 }

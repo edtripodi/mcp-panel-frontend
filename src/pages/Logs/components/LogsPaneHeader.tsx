@@ -1,8 +1,10 @@
+import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import type { SourceSelection } from "../types/filters";
+import { describeLogKey } from "../utils/sourceSelection";
 import { sourceColor } from "../utils/sourceColor";
-import { parseLogKey } from "../utils/serializeFilters";
 
 export interface LogsPaneHeaderProps {
   /** Número visible del terminal. */
@@ -11,6 +13,12 @@ export interface LogsPaneHeaderProps {
   selection: SourceSelection;
   /** Acciones del terminal (la toolbar de iconos). */
   actions?: React.ReactNode;
+  /** El que editan el árbol y los filtros de la página. */
+  isFocused?: boolean;
+  isZoomed?: boolean;
+  onToggleZoom?: () => void;
+  /** Ausente ⇒ es el único terminal y no se puede cerrar. */
+  onClose?: () => void;
 }
 
 /** Cuántas fuentes se nombran antes de resumir. Cuatro chips de ~90px ya se
@@ -24,17 +32,22 @@ const MAX_CHIPS = 3;
  *  lo que uno necesita saber de un vistazo cuando hay cuatro terminales
  *  abiertos y todos se parecen. */
 export function LogsPaneHeader({
-  index, selection, actions,
+  index, selection, actions, isFocused = false, isZoomed = false,
+  onToggleZoom, onClose,
 }: LogsPaneHeaderProps) {
-  const labels = selection.map(describeKey).filter((l): l is string => l !== null);
+  const labels = selection
+    .map(describeLogKey)
+    .filter((l): l is string => l !== null);
   const shown = labels.slice(0, MAX_CHIPS);
   const rest = labels.length - shown.length;
 
   return (
     <div className="flex-shrink-0 flex items-center gap-1.5 min-w-0">
       <span
-        aria-label={`Terminal ${index}`}
-        className="shrink-0 font-mono text-[11px] font-semibold text-default-500 tabular-nums"
+        aria-label={`Terminal ${index}${isFocused ? " (enfocado)" : ""}`}
+        className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
+          isFocused ? "text-primary" : "text-default-500"
+        }`}
       >
         [{index}]
       </span>
@@ -69,18 +82,46 @@ export function LogsPaneHeader({
         )}
       </div>
 
-      {actions && <div className="ml-auto shrink-0">{actions}</div>}
+      <div className="ml-auto shrink-0 flex items-center gap-1">
+        {actions}
+        {onToggleZoom && (
+          <AppTooltip
+            variant="action"
+            title={
+              isZoomed
+                ? "Devolver el alto a los demás terminales"
+                : "Maximizar este terminal (los otros quedan en un rail)"
+            }
+          >
+            <Button
+              isIconOnly
+              size="sm"
+              variant={isZoomed ? "flat" : "light"}
+              color={isZoomed ? "primary" : "default"}
+              aria-label={
+                isZoomed ? "Restaurar el terminal" : "Maximizar el terminal"
+              }
+              aria-pressed={isZoomed}
+              onPress={onToggleZoom}
+            >
+              {isZoomed ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </Button>
+          </AppTooltip>
+        )}
+        {onClose && (
+          <AppTooltip variant="action" title="Cerrar este terminal">
+            <Button
+              isIconOnly
+              size="sm"
+              variant="light"
+              aria-label={`Cerrar el terminal ${index}`}
+              onPress={onClose}
+            >
+              <X size={16} />
+            </Button>
+          </AppTooltip>
+        )}
+      </div>
     </div>
   );
-}
-
-/** `logs.sandbox.gotita.celery_worker` → `gotita/celery_worker`; el comodín
- *  de slug se muestra como el proyecto entero. */
-function describeKey(key: string): string | null {
-  const parsed = parseLogKey(key);
-  if (!parsed) return null;
-  if (parsed.slug === "*") return `todo ${parsed.env}`;
-  return parsed.component === "*"
-    ? parsed.slug
-    : `${parsed.slug}/${parsed.component}`;
 }

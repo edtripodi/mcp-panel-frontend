@@ -14,7 +14,7 @@ import {
   type LogsFiltersState,
   type LogsViewState,
 } from "../../Logs/types/filters";
-import { filtersToUrl } from "../../Logs/utils/serializeFilters";
+import { logsStateToUrl } from "../../Logs/utils/paneState";
 
 /** Key del drawer: `logs:<slug>` o `logs:<slug>:<component>`. */
 export function parseLogsDrawerKey(
@@ -86,8 +86,24 @@ export function InfraLogsDrawerBody({
     [selection, filters],
   );
 
+  /** Abre `/logs` reproduciendo exactamente lo que se está mirando en el
+   *  drawer, como UN terminal. El estado de la página está partido en
+   *  global + terminales, así que el drawer lo arma explícito en vez de
+   *  serializar su `LogsFiltersState` plano. */
   const handleOpenFull = () => {
-    const sp = filtersToUrl({ ...filters, sources: selection }, view);
+    const sp = logsStateToUrl({
+      global: { env: filters.env, since: filters.since, until: filters.until },
+      panes: [
+        {
+          sources: selection,
+          levels: filters.levels,
+          logger: filters.logger,
+          q: filters.q,
+          regex: filters.regex,
+        },
+      ],
+      view: { ...DEFAULT_LOGS_VIEW, preset: view.preset, live: view.live },
+    });
     navigate(`/logs?${sp.toString()}`);
   };
 

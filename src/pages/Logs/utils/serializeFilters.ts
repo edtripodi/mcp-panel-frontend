@@ -5,77 +5,11 @@ import {
   calcularRangoHoras,
 } from "../../../components/SelectorRangoHoras/utils/rangoHoras";
 import {
-  DEFAULT_LOGS_VIEW,
   EMPTY_LOGS_FILTERS,
-  LOGS_RANGE_PRESETS,
   type LogsFiltersState,
-  type LogsRangePreset,
   type LogsViewState,
   type SourceSelection,
 } from "../types/filters";
-
-const ENV_VALUES: readonly string[] = ["sandbox", "prod", "all"];
-
-function csv(raw: string): string[] {
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-export function filtersFromUrl(sp: URLSearchParams): LogsFiltersState {
-  const rawEnv = sp.get("env") ?? "";
-  return {
-    env: ENV_VALUES.includes(rawEnv)
-      ? (rawEnv as LogEnvFilter)
-      : EMPTY_LOGS_FILTERS.env,
-    sources: csv(sp.get("src") ?? ""),
-    levels: csv(sp.get("level") ?? "").map((l) => l.toUpperCase()),
-    logger: sp.get("logger") ?? "",
-    q: sp.get("q") ?? "",
-    regex: sp.get("regex") ?? "",
-    since: sp.get("since") ?? "",
-    until: sp.get("until") ?? "",
-  };
-}
-
-export function viewFromUrl(sp: URLSearchParams): LogsViewState {
-  const rawPreset = sp.get("preset") ?? "";
-  const live = sp.get("live");
-  const tree = sp.get("tree");
-  return {
-    preset: LOGS_RANGE_PRESETS.includes(rawPreset as LogsRangePreset)
-      ? (rawPreset as LogsRangePreset)
-      : DEFAULT_LOGS_VIEW.preset,
-    live: live == null ? DEFAULT_LOGS_VIEW.live : live === "1",
-    tree: tree == null ? DEFAULT_LOGS_VIEW.tree : tree === "1",
-  };
-}
-
-/** Único escritor de la URL de `/logs`. Toma filtros **y** view-mode juntos
- *  a propósito: `filtersToUrl` construye un `URLSearchParams` nuevo, así que
- *  si el view-mode no entrara por parámetro, "Limpiar filtros" se llevaría
- *  puesto el preset y el live. */
-export function filtersToUrl(
-  f: LogsFiltersState,
-  view: LogsViewState,
-): URLSearchParams {
-  const sp = new URLSearchParams();
-  // El env NUNCA es implícito: el server asume `sandbox` si falta y un link
-  // compartido tiene que reproducir exactamente lo que veía quien lo mandó.
-  sp.set("env", f.env);
-  if (f.sources.length > 0) sp.set("src", f.sources.join(","));
-  if (f.levels.length > 0) sp.set("level", f.levels.join(","));
-  if (f.logger) sp.set("logger", f.logger);
-  if (f.q) sp.set("q", f.q);
-  if (f.regex) sp.set("regex", f.regex);
-  if (f.since) sp.set("since", f.since);
-  if (f.until) sp.set("until", f.until);
-  if (view.preset !== DEFAULT_LOGS_VIEW.preset) sp.set("preset", view.preset);
-  if (view.live !== DEFAULT_LOGS_VIEW.live) sp.set("live", view.live ? "1" : "0");
-  if (view.tree !== DEFAULT_LOGS_VIEW.tree) sp.set("tree", view.tree ? "1" : "0");
-  return sp;
-}
 
 // ---- Rango temporal ------------------------------------------------------
 
@@ -132,9 +66,9 @@ export interface LogsQueryTarget {
   component?: string;
 }
 
-/** Techo de requests paralelos por refresh del histórico. Arriba de esto la
- *  selección se colapsa a nivel service, y si aún sobra se corta avisando en
- *  la UI (nunca en silencio). */
+/** Techo de requests paralelos por refresh del histórico, para el workspace
+ *  ENTERO. Arriba de esto la selección se colapsa a nivel service, y si aún
+ *  sobra se corta avisando en la UI (nunca en silencio). */
 export const MAX_LOGS_QUERY_TARGETS = 12;
 
 export interface LogsQueryPlan {
@@ -147,6 +81,9 @@ export interface LogsQueryPlan {
 
 export function selectionToQueryPlan(
   selection: SourceSelection,
+  /** Techo de este terminal. Con N terminales el presupuesto se reparte —
+   *  ver `targetBudget` en `paneState.ts`. */
+  maxTargets: number = MAX_LOGS_QUERY_TARGETS,
 ): LogsQueryPlan {
   const parsed = selection
     .map(parseLogKey)
@@ -168,16 +105,16 @@ export function selectionToQueryPlan(
       .map((p) => ({ service: p.slug, component: p.component })),
   ];
 
-  if (targets.length <= MAX_LOGS_QUERY_TARGETS) {
+  if (targets.length <= maxTargets) {
     return { targets, collapsedToServices: false, droppedTargets: 0 };
   }
 
   const services = Array.from(new Set(targets.map((t) => t.service ?? "")));
   const collapsed = services.map((service) => ({ service }));
   return {
-    targets: collapsed.slice(0, MAX_LOGS_QUERY_TARGETS),
+    targets: collapsed.slice(0, maxTargets),
     collapsedToServices: true,
-    droppedTargets: Math.max(0, collapsed.length - MAX_LOGS_QUERY_TARGETS),
+    droppedTargets: Math.max(0, collapsed.length - maxTargets),
   };
 }
 

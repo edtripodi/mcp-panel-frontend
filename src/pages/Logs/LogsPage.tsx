@@ -1,7 +1,7 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { useQuery } from "@tanstack/react-query";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getListarFuentesLogs } from "../../api/logsClient";
@@ -12,86 +12,108 @@ import { LogSourceTree } from "./components/LogSourceTree";
 import { LogsWorkspace, type LogsPaneState } from "./components/LogsWorkspace";
 import {
   EMPTY_LOGS_FILTERS,
+  MAX_LOGS_PANES,
+  effectiveFilters,
   envsForFilter,
   type LogsFiltersState,
   type LogsViewState,
 } from "./types/filters";
 import {
-  filtersFromUrl, filtersToUrl, viewFromUrl,
-} from "./utils/serializeFilters";
+  addPane,
+  logsStateFromUrl,
+  logsStateToUrl,
+  patchFilters,
+  removePane,
+  type LogsUrlState,
+} from "./utils/paneState";
 
-/** Consola de logs de runtime. Backfill histórico (`GET
- *  /api/management/logs`) + live tail por el bus WS (`GET /ws`), con el
- *  catálogo de fuentes de `GET /logs/sources` alimentando el árbol.
+/** Consola de logs de runtime — un **multiplexor de terminales**. Backfill
+ *  histórico (`GET /api/management/logs`) + live tail por el bus WS
+ *  (`GET /ws`), con el catálogo de `GET /logs/sources` alimentando el árbol.
  *
- *  Los filtros viven en la URL (link compartible reproduce la vista). El
- *  view-mode — preset del rango, live on/off, columna de fuentes — también,
- *  pero fuera de `hasActiveLogsFilters`: sobrevive a "Limpiar filtros". */
+ *  Los filtros viven en la URL (un link reproduce la vista) y están partidos
+ *  en dos: `env` y la ventana son del workspace entero; fuentes, nivel,
+ *  logger y búsqueda son **de cada terminal**, con sufijo numérico. El
+ *  view-mode — preset, live, columna de fuentes, layout, foco y zoom — queda
+ *  fuera de `hasActiveLogsFilters` y sobrevive a "Limpiar filtros". */
 export function LogsPage() {
   const [sp, setSp] = useSearchParams();
-  const filters = useMemo<LogsFiltersState>(() => filtersFromUrl(sp), [sp]);
-  const view = useMemo<LogsViewState>(() => viewFromUrl(sp), [sp]);
+  const state = useMemo(() => logsStateFromUrl(sp), [sp]);
+  const { global, panes, view } = state;
 
   // Ancla única del muestreo del catálogo. La comparten el desplegable de
   // loggers y el resumen por nivel: con la misma ancla arman la misma query
   // key y TanStack sirve UNA sola request para los dos.
   const [catalogAnchorMs] = useState(() => Date.now());
 
-  // `setSp` funcional en los tres writers: leer `sp` del closure pierde
-  // updates cuando entran dos patches en el mismo tick.
-  const handlePatchFilters = useCallback(
-    (patch: Partial<LogsFiltersState>) => {
-      setSp(
-        (prev) =>
-          filtersToUrl(
-            { ...filtersFromUrl(prev), ...patch },
-            viewFromUrl(prev),
-          ),
-        { replace: true },
-      );
+  // `setSp` en forma funcional en TODOS los writers: leer `sp` del closure
+  // pierde updates cuando entran dos patches en el mismo tick.
+  const writeState = useCallback(
+    (update: (prev: LogsUrlState) => LogsUrlState) => {
+      setSp((prev) => logsStateToUrl(update(logsStateFromUrl(prev))), {
+        replace: true,
+      });
     },
     [setSp],
+  );
+
+  /** Un patch de filtros efectivos se rutea solo: `env`/`since`/`until` van
+   *  a lo global y el resto al terminal indicado. */
+  const handlePatchPaneFilters = useCallback(
+    (paneId: number, patch: Partial<LogsFiltersState>) => {
+      writeState((prev) => patchFilters(prev, paneId, patch));
+    },
+    [writeState],
   );
 
   const handlePatchView = useCallback(
     (patch: Partial<LogsViewState>) => {
-      setSp(
-        (prev) =>
-          filtersToUrl(filtersFromUrl(prev), {
-            ...viewFromUrl(prev),
-            ...patch,
-          }),
-        { replace: true },
-      );
+      writeState((prev) => ({ ...prev, view: { ...prev.view, ...patch } }));
     },
-    [setSp],
+    [writeState],
   );
 
   const handleResetFilters = useCallback(() => {
-    setSp(
-      (prev) => filtersToUrl(EMPTY_LOGS_FILTERS, viewFromUrl(prev)),
-      { replace: true },
+    // Limpia el terminal enfocado y lo global; el view-mode queda intacto.
+    writeState((prev) =>
+      patchFilters(prev, prev.view.focus, EMPTY_LOGS_FILTERS),
     );
-  }, [setSp]);
+  }, [writeState]);
 
-  const envs = envsForFilter(filters.env);
+  const focusedId = view.focus;
+  const envs = envsForFilter(global.env);
 
-  const panes = useMemo<LogsPaneState[]>(
-    () => [{ id: 1, selection: filters.sources, filters }],
-    [filters],
+  const focusedFilters = useMemo(
+    () => effectiveFilters(global, panes[focusedId - 1] ?? panes[0]),
+    [global, panes, focusedId],
+  );
+
+  const paneStates = useMemo<LogsPaneState[]>(
+    () =>
+      panes.map((pane, index) => ({
+        id: index + 1,
+        selection: pane.sources,
+        filters: effectiveFilters(global, pane),
+      })),
+    [panes, global],
+  );
+
+  const paneSelections = useMemo(
+    () => panes.map((pane) => pane.sources),
+    [panes],
   );
 
   // Misma key que usa `LogsConsolePanel` — TanStack dedupea, así que el
   // árbol de la página y la consola (o el embed de Infraestructura)
   // comparten una sola request.
   const sourcesQuery = useQuery({
-    queryKey: ["getListarFuentesLogs", filters.env],
+    queryKey: ["getListarFuentesLogs", global.env],
     queryFn: () =>
-      getListarFuentesLogs(
-        filters.env === "all" ? {} : { env: filters.env },
-      ),
+      getListarFuentesLogs(global.env === "all" ? {} : { env: global.env }),
     staleTime: 60_000,
   });
+
+  const canAddPane = panes.length < MAX_LOGS_PANES;
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-3">
@@ -104,6 +126,26 @@ export function LogsPage() {
           Runtime de los backends y frontends · histórico de 14 días + tail en
           vivo
         </p>
+        <AppTooltip
+          variant="action"
+          title={
+            canAddPane
+              ? "Abrir otro terminal, con sus propias fuentes y filtros"
+              : `El techo son ${MAX_LOGS_PANES} terminales: más abajo de eso ninguno se lee`
+          }
+        >
+          <span className="ml-auto shrink-0 inline-flex">
+            <Button
+              size="sm"
+              variant="flat"
+              startContent={<Plus size={14} />}
+              isDisabled={!canAddPane}
+              onPress={() => writeState(addPane)}
+            >
+              Terminal
+            </Button>
+          </span>
+        </AppTooltip>
       </header>
 
       {/* Dos columnas con la de fuentes plegable a un rail de 48px. El ancho
@@ -124,34 +166,43 @@ export function LogsPage() {
               view.tree ? "gap-3" : "p-1 items-center"
             }`}
           >
-            <AppTooltip
-              variant="action"
-              title={
-                view.tree
-                  ? "Plegar la columna de fuentes y darle el ancho al mensaje"
-                  : "Desplegar filtros y árbol de fuentes"
-              }
-            >
-              <Button
-                isIconOnly
-                size="sm"
-                variant="light"
-                className="self-end shrink-0"
-                aria-label={
+            <div className="flex-shrink-0 flex items-center gap-2 w-full">
+              {/* Con más de un terminal, los filtros y el árbol editan el
+                  ENFOCADO: sin decirlo, cada click sería una lotería. */}
+              {view.tree && panes.length > 1 && (
+                <span className="font-mono text-[11px] text-primary">
+                  editando [{focusedId}]
+                </span>
+              )}
+              <AppTooltip
+                variant="action"
+                title={
                   view.tree
-                    ? "Plegar la columna de fuentes"
-                    : "Desplegar la columna de fuentes"
+                    ? "Plegar la columna de fuentes y darle el ancho al mensaje"
+                    : "Desplegar filtros y árbol de fuentes"
                 }
-                aria-expanded={view.tree}
-                onPress={() => handlePatchView({ tree: !view.tree })}
               >
-                {view.tree ? (
-                  <PanelLeftClose size={16} />
-                ) : (
-                  <PanelLeftOpen size={16} />
-                )}
-              </Button>
-            </AppTooltip>
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="light"
+                  className="ml-auto shrink-0"
+                  aria-label={
+                    view.tree
+                      ? "Plegar la columna de fuentes"
+                      : "Desplegar la columna de fuentes"
+                  }
+                  aria-expanded={view.tree}
+                  onPress={() => handlePatchView({ tree: !view.tree })}
+                >
+                  {view.tree ? (
+                    <PanelLeftClose size={16} />
+                  ) : (
+                    <PanelLeftOpen size={16} />
+                  )}
+                </Button>
+              </AppTooltip>
+            </div>
 
             {/* Plegada, la columna no rendea nada más: no es "mostrar de a
                 poco", es no ocupar el ancho. */}
@@ -163,10 +214,10 @@ export function LogsPage() {
                     el scroll. */}
                 <div className="flex-shrink-0">
                   <LogsFilters
-                    filters={filters}
-                    onPatch={handlePatchFilters}
+                    filters={focusedFilters}
+                    onPatch={(patch) => handlePatchPaneFilters(focusedId, patch)}
                     onReset={handleResetFilters}
-                    selection={filters.sources}
+                    selection={focusedFilters.sources}
                     preset={view.preset}
                     onPresetChange={(preset) => handlePatchView({ preset })}
                     catalogAnchorMs={catalogAnchorMs}
@@ -178,14 +229,19 @@ export function LogsPage() {
                     isLoading={sourcesQuery.isLoading}
                     error={sourcesQuery.isError ? sourcesQuery.error : null}
                     envs={envs}
-                    selection={filters.sources}
-                    onChange={(sources) => handlePatchFilters({ sources })}
+                    selection={focusedFilters.sources}
+                    paneSelections={
+                      panes.length > 1 ? paneSelections : undefined
+                    }
+                    onChange={(sources) =>
+                      handlePatchPaneFilters(focusedId, { sources })
+                    }
                   />
                 </div>
                 {/* El pie de la columna era ~180px de aire muerto. */}
                 <div className="flex-shrink-0 border-t border-divider pt-2">
                   <LogsLevelSummary
-                    filters={filters}
+                    filters={focusedFilters}
                     preset={view.preset}
                     catalogAnchorMs={catalogAnchorMs}
                   />
@@ -198,10 +254,13 @@ export function LogsPage() {
         <Card shadow="sm" className="min-h-0">
           <CardBody className="flex flex-col gap-2 h-full overflow-hidden p-2">
             <LogsWorkspace
-              panes={panes}
-              onPatchPaneFilters={(_paneId, patch) => handlePatchFilters(patch)}
+              panes={paneStates}
+              onPatchPaneFilters={handlePatchPaneFilters}
               view={view}
               onPatchView={handlePatchView}
+              onRemovePane={(paneId) =>
+                writeState((prev) => removePane(prev, paneId))
+              }
               variant="full"
             />
           </CardBody>

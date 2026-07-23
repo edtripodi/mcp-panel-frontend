@@ -33,7 +33,11 @@ export interface LogSourceTreeProps {
   error: unknown;
   /** Entornos a mostrar, en orden. Lo fija el filtro `env` de la página. */
   envs: readonly LogEnv[];
+  /** Selección del terminal ENFOCADO: es la que se edita. */
   selection: SourceSelection;
+  /** Selección de cada terminal, para marcar en qué otros está activa una
+   *  fuente. Ausente (o con uno solo) ⇒ no se dibujan badges. */
+  paneSelections?: readonly SourceSelection[];
   onChange: (next: string[]) => void;
 }
 
@@ -60,7 +64,7 @@ const KIND_LABEL: Record<string, string> = {
  *  `log_key_pattern` del catálogo tal cual — el cliente nunca arma un topic
  *  a mano. */
 export function LogSourceTree({
-  data, isLoading, error, envs, selection, onChange,
+  data, isLoading, error, envs, selection, paneSelections, onChange,
 }: LogSourceTreeProps) {
   const [ui, setUi] = useState<TreeUiState>({
     collapsedEnvs: [],
@@ -156,6 +160,7 @@ export function LogSourceTree({
                   envNode={envNode}
                   kind={kind}
                   selection={selection}
+                  paneSelections={paneSelections}
                   byKey={byKey}
                   expandedSlugs={ui.expandedSlugs}
                   onToggleExpand={(slug) =>
@@ -180,6 +185,7 @@ interface KindBlockProps {
   envNode: SourceEnvNode;
   kind: SourceKindNode;
   selection: SourceSelection;
+  paneSelections?: readonly SourceSelection[];
   byKey: Map<string, LogSource>;
   expandedSlugs: string[];
   onToggleExpand: (slugId: string) => void;
@@ -187,7 +193,8 @@ interface KindBlockProps {
 }
 
 function KindBlock({
-  envNode, kind, selection, byKey, expandedSlugs, onToggleExpand, onChange,
+  envNode, kind, selection, paneSelections, byKey, expandedSlugs,
+  onToggleExpand, onChange,
 }: KindBlockProps) {
   const Icon = kind.kind === "fe" ? Globe : kind.kind === "be" ? Server : CircleHelp;
   const state = kindState(selection, envNode, kind);
@@ -226,6 +233,7 @@ function KindBlock({
           envNode={envNode}
           slug={slug}
           selection={selection}
+          paneSelections={paneSelections}
           byKey={byKey}
           isExpanded={expandedSlugs.includes(`${envNode.env}:${slug.slug}`)}
           onToggleExpand={() => onToggleExpand(`${envNode.env}:${slug.slug}`)}
@@ -240,6 +248,7 @@ interface SlugRowProps {
   envNode: SourceEnvNode;
   slug: SourceSlugNode;
   selection: SourceSelection;
+  paneSelections?: readonly SourceSelection[];
   byKey: Map<string, LogSource>;
   isExpanded: boolean;
   onToggleExpand: () => void;
@@ -247,7 +256,8 @@ interface SlugRowProps {
 }
 
 function SlugRow({
-  envNode, slug, selection, byKey, isExpanded, onToggleExpand, onChange,
+  envNode, slug, selection, paneSelections, byKey, isExpanded, onToggleExpand,
+  onChange,
 }: SlugRowProps) {
   const state = slugState(selection, envNode, slug);
   const allStale =
@@ -278,6 +288,10 @@ function SlugRow({
         <span className="text-xs text-default-400 shrink-0">
           {slug.components.length}
         </span>
+        <PaneBadges
+          paneSelections={paneSelections}
+          isActive={(paneSel) => slugState(paneSel, envNode, slug) !== "none"}
+        />
         {allStale && (
           <AppTooltip
             variant="dense"
@@ -352,6 +366,34 @@ function SlugRow({
         </ul>
       )}
     </div>
+  );
+}
+
+interface PaneBadgesProps {
+  paneSelections?: readonly SourceSelection[];
+  isActive: (selection: SourceSelection) => boolean;
+}
+
+/** En qué terminales está activa esta fuente. Con un solo terminal no se
+ *  dibuja nada — el número sería ruido constante.
+ *
+ *  Va INLINE en la fila, no colgando del borde: un badge con voladizo
+ *  negativo lo recortaría el `overflow-y-auto` de la columna (trampa K del
+ *  CLAUDE.md §12), y para eso está `RowStatusBadge` de Infraestructura, que
+ *  es otro problema. */
+function PaneBadges({ paneSelections, isActive }: PaneBadgesProps) {
+  if (!paneSelections || paneSelections.length < 2) return null;
+  const active = paneSelections
+    .map((sel, index) => (isActive(sel) ? index + 1 : 0))
+    .filter((n) => n > 0);
+  if (active.length === 0) return null;
+  return (
+    <span
+      className="shrink-0 font-mono text-[10px] text-primary tabular-nums"
+      aria-label={`Activa en ${active.length === 1 ? "el terminal" : "los terminales"} ${active.join(", ")}`}
+    >
+      {active.map((n) => `[${n}]`).join("")}
+    </span>
   );
 }
 

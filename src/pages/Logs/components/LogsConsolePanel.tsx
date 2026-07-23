@@ -27,6 +27,7 @@ import type { LogFeedItem, LogLineVM } from "../types/logLine";
 import type { LogsLagMark, LogsWsState } from "../types/logsWs";
 import { formatLogDay, formatLogTime } from "../utils/formatLogTime";
 import { matchesLiveFilters, matchesSelection } from "../utils/liveFilter";
+import { describeSelection } from "../utils/sourceSelection";
 import {
   compareLogTs, mergeBackfillAndLive, mergeHistoryPages,
 } from "../utils/mergeLogLines";
@@ -74,6 +75,18 @@ export interface LogsConsolePanelProps {
    *  Es una sola para todos los terminales: la maneja el workspace. */
   splitFraction: number;
   onSplitFractionChange: (next: number) => void;
+  /** Requests paralelos que este terminal tiene permitido pedirle al
+   *  histórico. Es el presupuesto global repartido — ver `targetBudget`. */
+  targetBudget?: number;
+  /** El terminal que editan el árbol y los filtros de la página. */
+  isFocused?: boolean;
+  onFocus?: () => void;
+  isZoomed?: boolean;
+  /** Otro terminal está maximizado: éste se rendea como rail. */
+  isCollapsed?: boolean;
+  onToggleZoom?: () => void;
+  /** Ausente ⇒ el terminal no se puede cerrar (es el único). */
+  onClose?: () => void;
   /** `full`: toolbar completa + modal de detalle. `embedded`: filtros
    *  adentro (no hay columna lateral) y alto acotado. */
   variant?: "full" | "embedded";
@@ -129,7 +142,9 @@ interface ConsoleState {
 export function LogsConsolePanel({
   index, selection, filters, onPatchFilters, view, onPatchView,
   liveLines, lags, wsState, onReconnect,
-  splitFraction, onSplitFractionChange,
+  splitFraction, onSplitFractionChange, targetBudget,
+  isFocused = false, onFocus, isZoomed = false, isCollapsed = false,
+  onToggleZoom, onClose,
   variant = "full", onOpenFullConsole,
 }: LogsConsolePanelProps) {
   const [state, setState] = useState<ConsoleState>({
@@ -177,8 +192,8 @@ export function LogsConsolePanel({
   // ---- Histórico (server-side) -------------------------------------------
 
   const queryPlan = useMemo(
-    () => selectionToQueryPlan(selection),
-    [selection],
+    () => selectionToQueryPlan(selection, targetBudget),
+    [selection, targetBudget],
   );
 
   const range = useMemo(
@@ -351,13 +366,48 @@ export function LogsConsolePanel({
       ? "Elegí una o varias fuentes en el árbol, o dejá la selección vacía para ver todo el entorno."
       : "No hay logs para estos filtros en la ventana elegida. Probá ampliar el rango o sacar el filtro de nivel.";
 
+  // Colapsado por el zoom de otro terminal: se rendea sólo el rail. El
+  // componente **sigue montado** — desmontarlo perdería su histórico
+  // cargado, su selección de líneas y su corte de "limpiar" — y por eso el
+  // rail puede decir cuántas líneas tiene sin que nadie las cuente por él.
+  if (isCollapsed) {
+    return (
+      <button
+        type="button"
+        onClick={onToggleZoom}
+        className="h-6 w-full flex items-center gap-2 px-2 border-l-2 border-transparent bg-default-100 hover:bg-default-200 font-mono text-[10px] text-default-500 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <span className="shrink-0 font-semibold tabular-nums">[{index}]</span>
+        <span className="truncate min-w-0">{describeSelection(selection)}</span>
+        <span className="ml-auto shrink-0 tabular-nums text-default-600">
+          {lines.length}
+        </span>
+        <span className="shrink-0">líneas</span>
+      </button>
+    );
+  }
+
   return (
     // `onKeyDown` en el contenedor: los eventos burbujean desde la fila
     // enfocada. No hay `tabIndex` acá — el foco vive en las filas.
-    <div className="flex flex-col h-full min-h-0 gap-2" onKeyDown={handleKeyDown}>
+    //
+    // El foco del workspace se toma con `mousedown` en fase de captura: hay
+    // que ganarle al `click` de la fila, que también selecciona, y a los
+    // botones de la toolbar, que no deberían tener que avisar cada uno.
+    <div
+      className={`flex flex-col h-full min-h-0 gap-2 border-l-2 ${
+        isFocused ? "border-primary" : "border-transparent"
+      }`}
+      onKeyDown={handleKeyDown}
+      onMouseDownCapture={onFocus}
+    >
       <LogsPaneHeader
         index={index}
         selection={selection}
+        isFocused={isFocused}
+        isZoomed={isZoomed}
+        onToggleZoom={onToggleZoom}
+        onClose={onClose}
         actions={
       <LogsToolbar
         wrap={state.wrap}

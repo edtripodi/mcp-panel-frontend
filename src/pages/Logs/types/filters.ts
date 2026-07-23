@@ -38,6 +38,51 @@ export const EMPTY_LOGS_FILTERS: LogsFiltersState = {
   until: "",
 };
 
+/** Lo que es de CADA terminal. El caso real es "gotita entero en el 1, sólo
+ *  los ERROR de boxit_v2 en el 2". */
+export interface LogsPaneFilters {
+  sources: string[];
+  levels: string[];
+  logger: string;
+  q: string;
+  regex: string;
+}
+
+export const EMPTY_PANE_FILTERS: LogsPaneFilters = {
+  sources: [],
+  levels: [],
+  logger: "",
+  q: "",
+  regex: "",
+};
+
+/** Lo que es del workspace entero. `env` particiona topics y fuentes en el
+ *  contrato — tener cuatro entornos abiertos no significa nada — y la ventana
+ *  define el ancla del histórico: cuatro anclas distintas serían
+ *  incomprensibles. (Decisión #1 del plan #2249.) */
+export interface LogsGlobalFilters {
+  env: LogEnvFilter;
+  since: string;
+  until: string;
+}
+
+export const EMPTY_GLOBAL_FILTERS: LogsGlobalFilters = {
+  env: "sandbox",
+  since: "",
+  until: "",
+};
+
+/** Global ⊕ terminal. Es lo que consumen el histórico
+ *  (`filtersToServerParams`), el filtro del vivo (`matchesLiveFilters`) y el
+ *  bloque de filtros de la UI: ninguno de los tres necesita saber que el
+ *  estado está partido en dos. */
+export function effectiveFilters(
+  global: LogsGlobalFilters,
+  pane: LogsPaneFilters,
+): LogsFiltersState {
+  return { ...global, ...pane };
+}
+
 export function hasActiveLogsFilters(f: LogsFiltersState): boolean {
   return (
     f.env !== EMPTY_LOGS_FILTERS.env ||
@@ -83,10 +128,29 @@ export interface LogsViewState {
   /** Columna de filtros + árbol desplegada. Plegada deja un rail de 48px y
    *  le devuelve ~300px de ancho al mensaje. */
   tree: boolean;
+  /** Cómo se reparten la pantalla los terminales. `stack` es el default: una
+   *  línea de log es ancha, no alta, así que partir el ancho a la mitad es la
+   *  operación más cara que se le puede hacer a esta pantalla. */
+  layout: LogsLayoutMode;
+  /** Terminal que editan el árbol y los filtros (id, 1-based). */
+  focus: number;
+  /** Terminal maximizado (id, 1-based); 0 = ninguno. */
+  zoom: number;
 }
+
+export type LogsLayoutMode = "stack" | "grid";
+
+export const LOGS_LAYOUT_MODES = new Set<string>(["stack", "grid"]);
 
 export const DEFAULT_LOGS_VIEW: LogsViewState = {
   preset: "1h",
   live: true,
   tree: true,
+  layout: "stack",
+  focus: 1,
+  zoom: 0,
 };
+
+/** Techo de terminales. Cuatro es lo que entra en una pantalla sin que cada
+ *  uno deje de ser legible, y es el techo que fija el plan #2249. */
+export const MAX_LOGS_PANES = 4;

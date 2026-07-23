@@ -41,6 +41,27 @@ export function envWildcard(env: LogEnv): string {
   return `logs.${env}.*.*`;
 }
 
+/** `logs.sandbox.gotita.celery_worker` → `gotita/celery_worker`. El comodín
+ *  de componente se muestra como el proyecto entero y el de slug, como el
+ *  entorno entero. Lo usan el encabezado del terminal y su rail. */
+export function describeLogKey(key: string): string | null {
+  const parts = key.split(".");
+  if (parts.length !== 4 || parts[0] !== "logs") return null;
+  const [, env, slug, component] = parts;
+  if (slug === "*") return `todo ${env}`;
+  return component === "*" ? slug : `${slug}/${component}`;
+}
+
+/** Resumen de una selección para un rótulo de una línea. */
+export function describeSelection(selection: SourceSelection): string {
+  const labels = selection
+    .map(describeLogKey)
+    .filter((l): l is string => l !== null);
+  if (labels.length === 0) return "todo el entorno";
+  if (labels.length <= 2) return labels.join(" · ");
+  return `${labels[0]} +${labels.length - 1}`;
+}
+
 /** Arma el índice de render + selección del `tree` de `/logs/sources`.
  *  `envs` fija el orden y qué entornos se muestran (el filtro `env` de la
  *  página); un entorno sin fuentes igual aparece, con su nodo vacío, para
