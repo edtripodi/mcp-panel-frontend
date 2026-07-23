@@ -33,26 +33,52 @@ export const LOG_COLUMNS: ReadonlyArray<TableColumnSpec<LogColumnKey>> = [
   { key: "msg", label: "Mensaje", alwaysVisible: true },
 ];
 
+/** Rótulo del header del feed. Corto porque manda la celda: la columna de
+ *  nivel mide 14px y "Nivel" no entra ni de casualidad. El menú de columnas
+ *  sigue mostrando el `label` largo, que es donde se elige a ciegas. */
+export const LOG_COLUMN_HEADER: Record<LogColumnKey, string> = {
+  date: "día",
+  time: "hora",
+  level: "l",
+  source: "fuente",
+  logger: "logger",
+  container: "cont.",
+  stream: "str",
+  lineno: "ln",
+  msg: "mensaje",
+};
+
 /** Ancho fijo de cada columna, en clases Tailwind. Vive acá porque el header
  *  y las filas son nodos separados —el header queda fuera del scroller para
  *  no scrollear con el contenido— y la única forma de que sigan alineados es
  *  leer el ancho de una sola fuente.
  *
- *  Los anchos se miden, no se estiman: a `text-xs` de `ui-monospace` cada
- *  carácter mide ~7.2px, y una columna corta hace wrapear el texto, estira la
- *  fila y rompe el `ROW_H` del windowing. `HH:mm:ss.SSS` son 12 caracteres
- *  (~86.4px) y va en semibold, así que la celda de hora lleva aire de sobra. */
+ *  **Los anchos se miden, no se estiman.** Una columna corta hace wrapear el
+ *  texto, estira la fila y rompe el `ROW_H` del windowing — pasó con la celda
+ *  de hora y sólo se hizo evidente con el volumen del vivo.
+ *
+ *  Medidos en el browser sobre la fuente real del feed (`ui-monospace`) a
+ *  `text-[11px]`, que es la densidad de la consola desde la fase 4 del plan
+ *  #2249. Un carácter mide **6.60px** (a `text-xs` medía 7.20px):
+ *
+ *  | Contenido | Medido | Celda |
+ *  |---|---|---|
+ *  | `23:59:59` semibold + `.999` | 79.23px | 84px |
+ *  | `23/07` | 33.02px | 38px |
+ *  | letra de nivel (`W`) | 6.61px | 14px |
+ *  | `stderr` | 39.61px | 44px |
+ *  | `99999` | 33.02px | 36px |
+ *
+ *  `source`, `logger` y `container` no entran enteros por diseño (un
+ *  `manager_productos/celery_worker` mide 204px): truncan, y el valor
+ *  completo está en el tooltip de la fuente y en la copia como JSON. */
 export const LOG_COLUMN_WIDTH: Record<Exclude<LogColumnKey, "msg">, string> = {
-  date: "w-[46px]",
-  time: "w-[96px]",
-  level: "w-[68px]",
+  date: "w-[38px]",
+  time: "w-[84px]",
+  level: "w-[14px]",
   source: "w-[150px]",
   logger: "w-[150px]",
-  // `container` es el nombre largo del docker (`sbx-gotita-celery-1`): 22
-  // caracteres a ~7.2px son ~158px, más aire para el truncado.
-  container: "w-[170px]",
-  // `stdout` / `stderr`: 6 caracteres, 44px con aire.
-  stream: "w-[48px]",
-  // 5 dígitos alcanzan para cualquier fuente que tengamos.
-  lineno: "w-[40px]",
+  container: "w-[150px]",
+  stream: "w-[44px]",
+  lineno: "w-[36px]",
 };

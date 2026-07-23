@@ -161,6 +161,7 @@ export function LogsWorkspace({
       {panes.map((pane) => (
         <LogsConsolePanel
           key={pane.id}
+          index={pane.id}
           selection={pane.selection}
           filters={pane.filters}
           onPatchFilters={(patch) => onPatchPaneFilters(pane.id, patch)}

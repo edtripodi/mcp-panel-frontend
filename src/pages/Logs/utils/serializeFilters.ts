@@ -42,11 +42,13 @@ export function filtersFromUrl(sp: URLSearchParams): LogsFiltersState {
 export function viewFromUrl(sp: URLSearchParams): LogsViewState {
   const rawPreset = sp.get("preset") ?? "";
   const live = sp.get("live");
+  const tree = sp.get("tree");
   return {
     preset: LOGS_RANGE_PRESETS.includes(rawPreset as LogsRangePreset)
       ? (rawPreset as LogsRangePreset)
       : DEFAULT_LOGS_VIEW.preset,
     live: live == null ? DEFAULT_LOGS_VIEW.live : live === "1",
+    tree: tree == null ? DEFAULT_LOGS_VIEW.tree : tree === "1",
   };
 }
 
@@ -71,6 +73,7 @@ export function filtersToUrl(
   if (f.until) sp.set("until", f.until);
   if (view.preset !== DEFAULT_LOGS_VIEW.preset) sp.set("preset", view.preset);
   if (view.live !== DEFAULT_LOGS_VIEW.live) sp.set("live", view.live ? "1" : "0");
+  if (view.tree !== DEFAULT_LOGS_VIEW.tree) sp.set("tree", view.tree ? "1" : "0");
   return sp;
 }
 
@@ -89,7 +92,9 @@ export interface LogsRange {
  *  hasta que abrí", y de ahí en adelante manda el live tail. */
 export function resolveLogsRange(
   f: LogsFiltersState,
-  view: LogsViewState,
+  /** Sólo el preset: los consumidores que muestrean el catálogo no tienen
+   *  (ni necesitan) un `LogsViewState` entero. */
+  view: Pick<LogsViewState, "preset">,
   anchorMs: number,
 ): LogsRange {
   const relativo = calcularRangoHoras(view.preset, anchorMs);

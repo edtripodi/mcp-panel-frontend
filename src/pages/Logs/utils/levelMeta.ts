@@ -6,6 +6,11 @@ import { LOG_LEVEL_VALUES, type LogLevel } from "../../../api/types";
 
 export interface LevelMeta {
   label: string;
+  /** Una letra para la columna de nivel del feed. `INFO` repetido 200 veces
+   *  gasta 68px de ancho para decir "nada raro"; la letra dice lo mismo en
+   *  14px y el color sigue haciendo el trabajo pesado. El nombre completo
+   *  sigue estando en el selector, en el tooltip y en la copia. */
+  letter: string;
   /** Color del texto de la línea en el feed. */
   text: string;
   /** Superficie del badge de nivel. */
@@ -19,6 +24,7 @@ export interface LevelMeta {
 const META: Record<LogLevel, LevelMeta> = {
   DEBUG: {
     label: "DEBUG",
+    letter: "D",
     text: "text-default-400",
     bg: "bg-default-100 text-default-500",
     chip: "default",
@@ -26,6 +32,7 @@ const META: Record<LogLevel, LevelMeta> = {
   },
   INFO: {
     label: "INFO",
+    letter: "I",
     text: "text-default-600",
     bg: "bg-default-100 text-default-600",
     chip: "default",
@@ -33,6 +40,7 @@ const META: Record<LogLevel, LevelMeta> = {
   },
   WARNING: {
     label: "WARNING",
+    letter: "W",
     text: "text-warning",
     bg: "bg-warning-50 text-warning",
     chip: "warning",
@@ -40,6 +48,7 @@ const META: Record<LogLevel, LevelMeta> = {
   },
   ERROR: {
     label: "ERROR",
+    letter: "E",
     text: "text-danger",
     bg: "bg-danger-50 text-danger",
     chip: "danger",
@@ -47,6 +56,7 @@ const META: Record<LogLevel, LevelMeta> = {
   },
   CRITICAL: {
     label: "CRITICAL",
+    letter: "C",
     text: "text-danger font-semibold",
     bg: "bg-danger-100 text-danger font-semibold",
     chip: "danger",
@@ -56,6 +66,9 @@ const META: Record<LogLevel, LevelMeta> = {
 
 const UNKNOWN: LevelMeta = {
   label: "OTRO",
+  // Vector reenvía lo que la app haya logueado: un nivel fuera de la
+  // enumeración es esperable, no un bug.
+  letter: "?",
   text: "text-default-500",
   bg: "bg-default-100 text-default-500",
   chip: "default",

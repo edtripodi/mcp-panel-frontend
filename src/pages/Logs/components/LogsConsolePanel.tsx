@@ -1,7 +1,5 @@
 import { Button } from "@heroui/button";
-import { Chip } from "@heroui/chip";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowUp } from "lucide-react";
 import { useMemo, useState } from "react";
 import { getBuscarLogs } from "../../../api/logsClient";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
@@ -34,6 +32,7 @@ import {
 } from "../utils/mergeLogLines";
 import {
   filtersToServerParams,
+  parseLogKey,
   resolveLogsRange,
   selectionToQueryPlan,
 } from "../utils/serializeFilters";
@@ -50,12 +49,15 @@ import {
   toIdSet,
   type LineSelection,
 } from "../utils/selectionRange";
-import { LogsConnectionChip } from "./LogsConnectionChip";
 import { LogsFilters } from "./LogsFilters";
+import { LogsPaneHeader } from "./LogsPaneHeader";
 import { LogsSplitFeed } from "./LogsSplitFeed";
+import { LogsStatusBar } from "./LogsStatusBar";
 import { LogsToolbar } from "./LogsToolbar";
 
 export interface LogsConsolePanelProps {
+  /** Número visible del terminal dentro del workspace. */
+  index: number;
   /** Qué fuentes mirar. Vacía = todas las del entorno filtrado. */
   selection: SourceSelection;
   filters: LogsFiltersState;
@@ -125,7 +127,7 @@ interface ConsoleState {
  *  botón de cierre. En `/logs` el padre es una `Card`; en `/infraestructura`
  *  es el `InfraDetailDrawer`, que ya trae header y X. */
 export function LogsConsolePanel({
-  selection, filters, onPatchFilters, view, onPatchView,
+  index, selection, filters, onPatchFilters, view, onPatchView,
   liveLines, lags, wsState, onReconnect,
   splitFraction, onSplitFractionChange,
   variant = "full", onOpenFullConsole,
@@ -150,15 +152,27 @@ export function LogsConsolePanel({
   // Preferencia de columnas: localStorage por `tableId`, como el resto de las
   // tablas del panel. Es la misma consola en `/logs` y en el drawer de
   // Infraestructura, así que comparten el mismo id a propósito.
-  const [columns, setColumns] = useState<TableColumnVisibility<LogColumnKey>>(
-    () => getStoredVisibility(LOGS_FEED_TABLE_ID, LOG_COLUMNS),
-  );
+  const [storedColumns, setStoredColumns] = useState<
+    TableColumnVisibility<LogColumnKey>
+  >(() => getStoredVisibility(LOGS_FEED_TABLE_ID, LOG_COLUMNS));
   const handleColumnsChange = (next: TableColumnVisibility<LogColumnKey>) => {
-    setColumns(next);
+    setStoredColumns(next);
     setStoredVisibility(LOGS_FEED_TABLE_ID, next);
   };
 
   const envs = envsForFilter(filters.env);
+
+  // Con una sola fuente, la columna repite 200 veces lo que el encabezado del
+  // terminal ya dice: se apaga sola y devuelve 150px al mensaje. **El menú de
+  // columnas define el máximo; el contexto del terminal define qué entra de
+  // ese máximo.** Se deriva de la selección y no de las líneas en pantalla
+  // para que no parpadee cuando aparece la primera línea de otra fuente.
+  const columns = useMemo<TableColumnVisibility<LogColumnKey>>(() => {
+    const single =
+      selection.length === 1 &&
+      (parseLogKey(selection[0])?.component ?? "*") !== "*";
+    return single ? { ...storedColumns, source: false } : storedColumns;
+  }, [storedColumns, selection]);
 
   // ---- Histórico (server-side) -------------------------------------------
 
@@ -341,6 +355,10 @@ export function LogsConsolePanel({
     // `onKeyDown` en el contenedor: los eventos burbujean desde la fila
     // enfocada. No hay `tabIndex` acá — el foco vive en las filas.
     <div className="flex flex-col h-full min-h-0 gap-2" onKeyDown={handleKeyDown}>
+      <LogsPaneHeader
+        index={index}
+        selection={selection}
+        actions={
       <LogsToolbar
         wrap={state.wrap}
         follow={follow}
@@ -363,21 +381,6 @@ export function LogsConsolePanel({
         onClear={() => patch({ clearedAt: new Date().toISOString() })}
         onDownload={() => downloadLogs(lines, downloadContext(filters, selection))}
         canDownload={lines.length > 0}
-        startContent={
-          <>
-            <Chip size="sm" variant="flat" color="default">
-              {lines.length} líneas
-            </Chip>
-            {view.live && (
-              <LogsConnectionChip state={wsState} onReconnect={onReconnect} />
-            )}
-            {variant === "full" && (
-              <span className="text-xs text-default-500 truncate min-w-0">
-                {rangeLabel(range, view.preset)}
-              </span>
-            )}
-          </>
-        }
         endContent={
           <>
             {picked.length > 0 && (
@@ -389,9 +392,12 @@ export function LogsConsolePanel({
                 color="primary"
               />
             )}
+            {/* El menú muestra y escribe la preferencia GUARDADA, no la
+                efectiva: si mostrara la efectiva, apagar "Fuente" solo por
+                mirar una fuente quedaría persistido sin que nadie lo pida. */}
             <TableColumnsMenu
               columns={LOG_COLUMNS}
-              value={columns}
+              value={storedColumns}
               onChange={handleColumnsChange}
             />
             {onOpenFullConsole && (
@@ -400,6 +406,8 @@ export function LogsConsolePanel({
               </Button>
             )}
           </>
+        }
+      />
         }
       />
 
@@ -428,30 +436,7 @@ export function LogsConsolePanel({
         </div>
       )}
 
-      {paused && (
-        <div className="bg-warning-50 border border-warning-200 rounded-md p-2 text-xs text-warning">
-          Feed congelado — las líneas nuevas se siguen acumulando y aparecen
-          al reanudar.
-        </div>
-      )}
-
       {historyQuery.isError && <ApiErrorMessage error={historyQuery.error} />}
-
-      {canLoadMore && (
-        <div className="flex justify-center">
-          <Button
-            size="sm"
-            variant="light"
-            startContent={<ArrowUp size={14} />}
-            isDisabled={historyQuery.isFetching}
-            onPress={() =>
-              patch({ limit: Math.min(MAX_LIMIT, state.limit + PAGE_SIZE) })
-            }
-          >
-            Cargar {PAGE_SIZE} líneas más viejas
-          </Button>
-        </div>
-      )}
 
       <LogsSplitFeed
         staticItems={items}
@@ -469,6 +454,24 @@ export function LogsConsolePanel({
         onHoverSource={(hoveredSource) => patch({ hoveredSource })}
         selectedIds={pickedIds}
         onSelectLine={handleSelectLine}
+      />
+
+      <LogsStatusBar
+        lineCount={lines.length}
+        rangeLabel={rangeLabel(range, view.preset)}
+        levels={filters.levels}
+        sourceCount={selection.length}
+        lagCount={visibleLags.length}
+        detachedAt={state.detachedAt}
+        paused={paused}
+        live={view.live}
+        wsState={wsState}
+        onReconnect={onReconnect}
+        canLoadMore={canLoadMore}
+        isFetching={historyQuery.isFetching}
+        onLoadMore={() =>
+          patch({ limit: Math.min(MAX_LIMIT, state.limit + PAGE_SIZE) })
+        }
       />
     </div>
   );
@@ -612,10 +615,8 @@ function rangeLabel(
   range: { since?: string; until?: string },
   preset: LogsViewState["preset"],
 ): string {
-  if (preset !== "custom") return `Ventana: ${LOGS_RANGE_LABELS[preset]}`;
-  if (!range.since && !range.until) {
-    return "Ventana: 24 horas (default del server)";
-  }
+  if (preset !== "custom") return LOGS_RANGE_LABELS[preset];
+  if (!range.since && !range.until) return "24 horas (default del server)";
   if (range.since && range.until) {
     return `${formatLogDay(range.since)} → ${formatLogDay(range.until)}`;
   }

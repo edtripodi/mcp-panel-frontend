@@ -6,9 +6,11 @@ import { formatLogDay, formatLogTimeParts } from "../utils/formatLogTime";
 import { levelMeta } from "../utils/levelMeta";
 import {
   LOG_COLUMNS,
+  LOG_COLUMN_HEADER,
   LOG_COLUMN_WIDTH,
   type LogColumnKey,
 } from "../utils/logColumns";
+import { sourceColor } from "../utils/sourceColor";
 
 export interface LogsFeedProps {
   items: LogFeedItem[];
@@ -42,13 +44,13 @@ export interface LogsFeedProps {
 
 /** Alto exacto de una fila en modo compacto. El windowing depende de que
  *  TODOS los ítems midan lo mismo: filas, dividers y marcas de lag. */
-const ROW_H = 22;
+const ROW_H = 20;
 const OVERSCAN = 24;
 /** Con `wrap` las filas miden distinto y el windowing no aplica; se rendea
  *  la cola del buffer, que es lo que se está mirando. */
 const WRAP_TAIL = 600;
 /** Distancia al fondo que todavía cuenta como "estoy en el final". El chat
- *  usa 100px (`SCROLL_BOTTOM_THRESHOLD_PX`), pero acá las filas miden 22px:
+ *  usa 100px (`SCROLL_BOTTOM_THRESHOLD_PX`), pero acá las filas miden 20px:
  *  con ese umbral, subir cuatro líneas seguiría contando como pegado al
  *  fondo y el flush siguiente te devolvería al final — justo lo que hay que
  *  evitar. Una fila de margen alcanza para absorber el scroll fraccionario. */
@@ -169,7 +171,7 @@ export function LogsFeed({
                 : `${LOG_COLUMN_WIDTH[c.key as Exclude<LogColumnKey, "msg">]} shrink-0`
             }
           >
-            {c.label}
+            {LOG_COLUMN_HEADER[c.key]}
           </span>
         ))}
       </div>
@@ -360,7 +362,7 @@ function FeedRow({
             }
           : undefined
       }
-      className={`flex gap-2 px-2 font-mono text-xs outline-none ${
+      className={`flex gap-2 px-2 font-mono text-[11px] outline-none ${
         // Sin `overflow-hidden` el contenido de una fila de alto fijo se
         // derrama sobre la siguiente y se lee superpuesto.
         wrap ? "items-start py-0.5" : "items-center overflow-hidden"
@@ -393,15 +395,22 @@ function FeedRow({
           {ts.ms && <span className="font-normal text-default-400">.{ts.ms}</span>}
         </span>
       )}
+      {/* La letra lleva el nombre completo en el `title`: el color y la
+          inicial alcanzan para barrer el feed, pero un `E` suelto no se
+          explica solo la primera vez. */}
       {isCol("level") && (
-        <span className={`${LOG_COLUMN_WIDTH.level} shrink-0 ${meta.text}`}>
-          {meta.label}
+        <span
+          title={meta.label}
+          className={`${LOG_COLUMN_WIDTH.level} shrink-0 font-semibold ${meta.text}`}
+        >
+          {meta.letter}
         </span>
       )}
       {isCol("source") && (
         <span
-          className={`${LOG_COLUMN_WIDTH.source} shrink-0 truncate ${
-            isHoveredSource ? "text-primary font-medium" : "text-default-500"
+          title={sourceKey}
+          className={`${LOG_COLUMN_WIDTH.source} shrink-0 truncate ${sourceColor(sourceKey)} ${
+            isHoveredSource ? "font-semibold" : ""
           }`}
         >
           {sourceKey}

@@ -1,6 +1,3 @@
-import { Button } from "@heroui/button";
-import { Chip } from "@heroui/chip";
-import { RefreshCw } from "lucide-react";
 import type { LogsWsState } from "../types/logsWs";
 
 export interface LogsConnectionChipProps {
@@ -9,8 +6,29 @@ export interface LogsConnectionChipProps {
   onReconnect: () => void;
 }
 
-/** Estado de la conexión al bus de eventos + reintento manual. Agnóstico al
- *  contenedor: el consumidor decide dónde vive. */
+/** Color del punto por estado. Tokens, no hex. */
+const DOT: Record<ChipView["color"], string> = {
+  default: "bg-default-400",
+  primary: "bg-primary",
+  success: "bg-success",
+  warning: "bg-warning",
+  danger: "bg-danger",
+};
+
+const TEXT: Record<ChipView["color"], string> = {
+  default: "text-default-500",
+  primary: "text-primary",
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
+};
+
+/** Estado de la conexión al bus de eventos + reintento manual.
+ *
+ *  Vive dentro de la status line del terminal, que mide 20px: por eso es un
+ *  punto de color + texto y no un `<Chip>` de HeroUI (que mide 24 y en una
+ *  franja de 20 se ve reventado). El estado sigue leyéndose de un vistazo
+ *  por el color, que es para lo que estaba el chip. */
 export function LogsConnectionChip({
   state, onReconnect,
 }: LogsConnectionChipProps) {
@@ -18,21 +36,22 @@ export function LogsConnectionChip({
   if (!view) return null;
 
   return (
-    <div className="flex items-center gap-1.5 min-w-0">
-      <Chip size="sm" variant="flat" color={view.color}>
-        {view.label}
-      </Chip>
+    <span className="flex items-center gap-1.5 min-w-0">
+      <span
+        aria-hidden
+        className={`shrink-0 h-1.5 w-1.5 rounded-full ${DOT[view.color]}`}
+      />
+      <span className={`truncate ${TEXT[view.color]}`}>{view.label}</span>
       {view.showReconnect && (
-        <Button
-          size="sm"
-          variant="light"
-          startContent={<RefreshCw size={14} />}
-          onPress={onReconnect}
+        <button
+          type="button"
+          onClick={onReconnect}
+          className="shrink-0 text-primary uppercase rounded outline-none focus-visible:ring-2 focus-visible:ring-primary hover:underline"
         >
           {view.reconnectLabel}
-        </Button>
+        </button>
       )}
-    </div>
+    </span>
   );
 }
 

@@ -80,9 +80,13 @@ export interface LogsViewState {
   preset: LogsRangePreset;
   /** Enganchar el WS después del backfill. */
   live: boolean;
+  /** Columna de filtros + árbol desplegada. Plegada deja un rail de 48px y
+   *  le devuelve ~300px de ancho al mensaje. */
+  tree: boolean;
 }
 
 export const DEFAULT_LOGS_VIEW: LogsViewState = {
   preset: "1h",
   live: true,
+  tree: true,
 };

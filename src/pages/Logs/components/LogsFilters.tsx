@@ -38,6 +38,11 @@ export interface LogsFiltersProps {
   /** El embed de Infraestructura mira un entorno fijo (lo que corre ahora),
    *  así que apaga las tabs en vez de duplicar el eje. */
   showEnvFilter?: boolean;
+  /** Ancla del catálogo, cuando el padre necesita compartirla. `/logs` la
+   *  pasa para que el desplegable de loggers y el resumen por nivel armen la
+   *  MISMA query key y TanStack sirva una sola request. Sin ella (el embed),
+   *  el bloque se fija la suya al montar. */
+  catalogAnchorMs?: number;
 }
 
 /** Líneas que se muestrean para armar el desplegable de loggers. */
@@ -58,7 +63,7 @@ const SEARCH_LABELS: Partial<Record<SearchMode, string>> = {
  *  No van dentro de un `<form>`: Enter dispararía un submit y recargaría. */
 export function LogsFilters({
   filters, onPatch, onReset, selection, preset, onPresetChange,
-  showEnvFilter = true,
+  showEnvFilter = true, catalogAnchorMs,
 }: LogsFiltersProps) {
   const [text, setText] = useState({
     logger: filters.logger,
@@ -94,7 +99,8 @@ export function LogsFilters({
   //
   // El ancla se fija una vez por montaje: el desplegable no necesita seguir
   // al segundo y un `since` móvil sería una query key nueva por render.
-  const [catalogAnchorMs] = useState(() => Date.now());
+  const [ownAnchorMs] = useState(() => Date.now());
+  const anchorMs = catalogAnchorMs ?? ownAnchorMs;
   const queryPlan = useMemo(
     () => selectionToQueryPlan(selection),
     [selection],
@@ -103,10 +109,10 @@ export function LogsFilters({
     () =>
       resolveLogsRange(
         filters,
-        { preset, live: false },
-        catalogAnchorMs,
+        { preset },
+        anchorMs,
       ),
-    [filters, preset, catalogAnchorMs],
+    [filters, preset, anchorMs],
   );
 
   const loggersQuery = useQuery({
