@@ -164,6 +164,7 @@ No hay mutations: la consola es de sólo lectura.
 - **`wrap` viene activado por defecto**: un mensaje cortado esconde justo la parte que importa (el traceback, el payload) y obliga a abrir el detalle.
 - **El offset del window se aplica con `padding`, no con `transform`.** Un ancestro transformado crea un containing block y rompe el `position: sticky` del separador de día.
 - **Toda fila de alto fijo lleva `overflow-hidden`.** Sin eso, el contenido que no entra en los 22px se derrama sobre la fila siguiente y se lee superpuesto — pasaba con las marcas de `lag`, cuyo texto wrapea en una columna angosta.
+- **Las columnas de ancho fijo llevan `whitespace-nowrap` y hay que medirlas, no estimarlas.** La celda de hora era `w-[86px]`, pero `HH:mm:ss.SSS` son 12 caracteres que a `text-xs` de `ui-monospace` miden ~86.4px: el último dígito wrapeaba a una segunda línea, dejaba un dígito huérfano bajo cada timestamp y estiraba la fila a 32px, rompiendo el `ROW_H = 22` del windowing. Quedó en `w-[92px]` + `whitespace-nowrap`. Se ve igual en el histórico, pero sólo se hizo evidente con el volumen de líneas del vivo.
 - **El separador de día es `sticky top-0` con superficie opaca** (`bg-content1`): queda anclado mientras se recorren logs de esa fecha y el siguiente lo empuja. Con windowing el divider real puede haber quedado fuera de la ventana montada, así que se inyecta uno **sintético** al principio (`dayAtIndex` busca la línea más cercana hacia arriba) y se descuenta su alto del `paddingTop` para no correr la cuenta del scroll. El divider de "en vivo" **no** es sticky: marca un punto del stream, no un tramo.
 
 ### `LogsFilters` · `LogsEnvTabs` · `LogsToolbar` · `LogsConnectionChip` · `LogLineModal`
@@ -207,10 +208,17 @@ El histórico funciona hoy sin tocar nada. El **tail en vivo** depende de que `/
 
 ### Estado verificado (2026-07-23, sobre `mcp-admin.indetec.com.ar`)
 
-```
-GET /ws        →  HTTP/1.1 200 OK   Content-Type: text/html   ← cae al fallback del SPA
-GET /ws/chat   →  HTTP/1.1 101 Switching Protocols            ← sí está proxeado
-```
+| Path | Código | Quién atiende |
+|---|---|---|
+| `/api/management/*` | 401 `application/json` | MCP `:8765` |
+| `/mcp/mcp` | 401 `application/json` | MCP `:8765` |
+| `/ws/chat` | **101 Switching Protocols** | supervisor `:8770` |
+| **`/ws`** | **200 `text/html`** | **fallback del SPA** |
+| `/ws/` · `/ws/logs` · `/mcp/ws` · `/events` | 200 `text/html` | fallback del SPA |
+| `/api/management/ws` | 401 `application/json` | MCP, ruta inexistente bajo ese prefijo |
+| `/brief` | 200 `text/html` | fallback del SPA |
+
+El 401 es la prueba de que esos paths **sí** llegan al MCP (contesta el `BearerAuthMiddleware`). **No hay atajo**: `proxy_pass` preserva el path, así que ningún prefijo ya publicado alcanza el `/ws` del MCP — hace falta el location propio, no hay workaround desde el FE.
 
 Hay que probarlo **con `--http1.1`**: sobre HTTP/2 (Cloudflare negocia h2 por default) el mecanismo `Upgrade:` no existe y `/ws/chat` devuelve un 404 engañoso.
 
@@ -270,9 +278,20 @@ El proxy de dev declara **`/ws/chat` antes que `/ws`**: `http-proxy` matchea por
 
 Ambas variables están documentadas en `.env.example`. Sin ninguna, el histórico anda igual y el vivo queda en "sólo histórico".
 
+### Sin túnel — bus falso (2026-07-23)
+
+Como el túnel necesita acceso SSH al host del MCP, el contrato se validó contra un **bus falso** que implementa el `EndpointDoc mcp GET /ws` frame por frame (auth con timeout de 10s, 4400/4401/4403/4408, `subscribed` como set completo, globs, techo de 50 topics, `lag`, `pong`), escuchando en `:8765` para que `VITE_DEV_WS_TARGET=http://localhost:8765` alcance sin tocar nada más. Única dependencia: `websockets`.
+
+**Resultado: 11/11.** Handshake por el proxy (101) · `auth` con el JWT real de la sesión SSO → `ready` · `subscribe` sin selección = `logs.sandbox.*.*` · seleccionar un service produce el diff correcto (`unsubscribe` del anterior + `subscribe` del nuevo) · `subscribed` adoptado como set completo · `ping→pong` cada 25s · lote de render cada 250ms sin lag a 8 ev/s · banda de backpressure ante el frame `lag` · caída del bus ⇒ backoff `1·2·4·8·16·30s` con buffer e histórico intactos · "Reconectar ahora" resetea el contador · bus caído desde el arranque ⇒ `unavailable` tras 2 intentos, sin loop.
+
+También confirmó que el split del proxy dev **no rompe el chat**: con `/ws` apuntando al bus local, `/ws/chat` siguió dando 101 contra el supervisor público.
+
+Los dos scripts (`mock_bus.py` y una sonda headless que replica la secuencia del cliente) no están en el repo todavía — si se hacen permanentes, van a `tools/`.
+
 ## Pendientes / TODOs
 
 - **Nota #681**: alias `@` para `src/` e infra de tests (`vitest`). Candidatos naturales a primer test, todos handlers puros: `sourceSelection`, `serializeFilters`, `topicsForSelection`, `mergeLogLines`, `liveFilter`.
-- **`location = /ws` en el nginx público** — sigue faltando (verificado 2026-07-23; ver "Cómo habilitar el live tail"). Mientras no exista, sólo se ejercita la rama de degradación del cliente WS. Sin bug ni FR abiertos por decisión del user.
+- **`location = /ws` en el nginx público** — sigue faltando (verificado 2026-07-23; ver "Cómo habilitar el live tail"). Es el único bloqueante del live tail; **el cliente ya está verificado 11/11 contra el bus falso**, así que cuando el bloque exista se enciende solo. Sin bug ni FR abiertos por decisión del user (registrado en la nota #685).
+- **Túnel SSH end-to-end contra el bus real** — único tramo del circuito sin verificar: la máquina de desarrollo no tiene el `<user>@<host-del-mcp>` ni acceso SSH configurado.
 - **Histograma de volumen por nivel** — chart hand-rolled sobre la ventana consultada. Se dejó afuera para no agregar superficie especulativa antes de usar la consola en serio.
 - **Producción sin ingesta** — el selector de entorno ya la contempla; cuando se habilite, no hay cambio de código: aparecen fuentes en `by_env.prod`.

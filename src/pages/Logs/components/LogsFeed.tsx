@@ -99,7 +99,7 @@ export function LogsFeed({
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-shrink-0 flex items-center gap-2 px-2 py-1 bg-default-100 border-b border-divider text-[10px] uppercase tracking-wide text-default-500 font-mono">
-        <span className="w-[86px] shrink-0">Hora</span>
+        <span className="w-[92px] shrink-0">Hora</span>
         <span className="w-[68px] shrink-0">Nivel</span>
         <span className="w-[150px] shrink-0">Fuente</span>
         <span className="flex-1 min-w-0">Mensaje</span>
@@ -255,7 +255,10 @@ function FeedRow({
         isSelected ? "bg-primary-50" : ""
       } ${clickable ? "cursor-pointer hover:bg-default-100 focus-visible:ring-2 focus-visible:ring-primary" : ""}`}
     >
-      <span className="w-[86px] shrink-0 text-default-400 tabular-nums">
+      {/* `HH:mm:ss.SSS` son 12 chars que a 12px de ui-monospace miden ~86.4px:
+          con 86px el último dígito wrapeaba a una segunda línea y la fila
+          pasaba de 22px a 32px, rompiendo el ROW_H del windowing. */}
+      <span className="w-[92px] shrink-0 whitespace-nowrap text-default-400 tabular-nums">
         {formatLogTime(line.ts)}
       </span>
       <span className={`w-[68px] shrink-0 ${meta.text}`}>{meta.label}</span>
