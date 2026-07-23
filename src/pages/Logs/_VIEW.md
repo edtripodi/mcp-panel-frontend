@@ -218,11 +218,14 @@ Semántica (`effectiveLevels`): sin niveles elegidos, el implícito es `INFO,WAR
 
 ## Live tail — estado del bus
 
-**El `/ws` del `:8765` contesta 101 desde el 2026-07-23** (verificado en la fase 1 del #2249, en dev contra el bus real: la consola levanta con `En vivo · 16 fuentes` y las líneas entran). Durante el #2231 el mismo path devolvía primero 200 `text/html` (fallback del SPA, nginx no lo ruteaba) y después 404 con token válido (llegaba al MCP pero la ruta no existía); las dos piezas se resolvieron del lado de infra/backend. **No queda nada que habilitar en el FE.**
+**El bus funciona y ya estaba bien configurado.** Verificado en la fase 1 del #2249 en dev contra el bus real: la consola levanta con `En vivo · 16 fuentes` y las líneas entran solas.
 
-Si alguna vez vuelve a fallar, lo que ahorra tiempo:
+**El diagnóstico del #2231 era incorrecto y quedó desmentido.** Aquellas dos pasadas concluyeron "el nginx no rutea `/ws`" a partir de un probe externo contra el host público que devolvía 200 `text/html` primero y 404 después; el `location` ya estaba puesto y el bus ya respondía. No hubo ningún cambio de infra que esperar — **la conclusión estaba mal, no la configuración**. Queda anotado porque durante dos sesiones se dio por bloqueante algo que no lo era, y el costo fue armar un bus falso para validar el cliente.
+
+Lecciones del probe, que es donde estuvo el error:
 
 - **Probar con un cliente WS real, no con curl.** Cloudflare corta `curl` con 403 `error code: 1010` por User-Agent, y sobre HTTP/2 (que CF negocia por default) el mecanismo `Upgrade:` ni existe, así que da un 404 engañoso. Con curl hay que forzar `--http1.1`.
+- **Antes de acusar a la infra, probá desde el dev server.** El camino que importa es el que usa la app; un probe externo que falla no prueba que el `location` no exista, y fue exactamente lo que pasó acá.
 - **El `location` del nginx es `= /ws` (match exacto), no `/ws`.** El prefijo capturaría `/ws/chat` y lo mandaría al `:8765` en vez del supervisor `:8770`, rompiendo el chat.
 - **El bearer viaja en el primer frame del protocolo, no en headers** — el browser no puede setear headers en el handshake. Si el middleware de bearer deja de exceptuar `/ws`, el síntoma es un 401.
 - **El cliente está verificado 11/11** contra un bus falso que implementa el `EndpointDoc` frame por frame (auth con timeout, 4400/4401/4403/4408, `subscribed` como set completo, globs, techo de 50, `lag`, `pong`, backoff `1·2·4·8·16·30s`, "Reconectar ahora"). Si el live tail no anda, el problema no es el cliente.
