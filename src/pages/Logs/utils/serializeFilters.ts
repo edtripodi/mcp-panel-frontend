@@ -47,14 +47,13 @@ export function viewFromUrl(sp: URLSearchParams): LogsViewState {
       ? (rawPreset as LogsRangePreset)
       : DEFAULT_LOGS_VIEW.preset,
     live: live == null ? DEFAULT_LOGS_VIEW.live : live === "1",
-    line: sp.get("line") ?? "",
   };
 }
 
 /** Único escritor de la URL de `/logs`. Toma filtros **y** view-mode juntos
  *  a propósito: `filtersToUrl` construye un `URLSearchParams` nuevo, así que
  *  si el view-mode no entrara por parámetro, "Limpiar filtros" se llevaría
- *  puesto el preset, el live y la línea abierta. */
+ *  puesto el preset y el live. */
 export function filtersToUrl(
   f: LogsFiltersState,
   view: LogsViewState,
@@ -72,7 +71,6 @@ export function filtersToUrl(
   if (f.until) sp.set("until", f.until);
   if (view.preset !== DEFAULT_LOGS_VIEW.preset) sp.set("preset", view.preset);
   if (view.live !== DEFAULT_LOGS_VIEW.live) sp.set("live", view.live ? "1" : "0");
-  if (view.line) sp.set("line", view.line);
   return sp;
 }
 

@@ -80,12 +80,9 @@ export interface LogsViewState {
   preset: LogsRangePreset;
   /** Enganchar el WS después del backfill. */
   live: boolean;
-  /** Línea abierta en el modal de detalle (key de `logLineKey`). */
-  line: string;
 }
 
 export const DEFAULT_LOGS_VIEW: LogsViewState = {
   preset: "1h",
   live: true,
-  line: "",
 };

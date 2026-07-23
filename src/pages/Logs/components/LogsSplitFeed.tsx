@@ -27,8 +27,8 @@ export interface LogsSplitFeedProps {
   columns: TableColumnVisibility<LogColumnKey>;
   isLoading: boolean;
   emptyLabel: string;
-  onSelectLine?: (line: LogLineVM) => void;
-  selectedId?: string;
+  onSelectLine?: (line: LogLineVM, extend: boolean) => void;
+  selectedIds?: ReadonlySet<string>;
   hoveredSource?: string | null;
   onHoverSource?: (source: string | null) => void;
 }
@@ -56,7 +56,7 @@ export function LogsSplitFeed({
   staticItems, liveItems, detachedAt, splitEnabled, onFollowChange,
   fraction, onFractionChange,
   wrap, columns, isLoading, emptyLabel,
-  onSelectLine, selectedId, hoveredSource = null, onHoverSource,
+  onSelectLine, selectedIds, hoveredSource = null, onHoverSource,
 }: LogsSplitFeedProps) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [height, setHeight] = useState(0);
@@ -117,7 +117,7 @@ export function LogsSplitFeed({
           isLoading={isLoading}
           emptyLabel={emptyLabel}
           onSelectLine={onSelectLine}
-          selectedId={selectedId}
+          selectedIds={selectedIds}
           hoveredSource={hoveredSource}
           onHoverSource={onHoverSource}
         />
@@ -146,7 +146,7 @@ export function LogsSplitFeed({
             isLoading={false}
             emptyLabel="El tail está enganchado pero todavía no llegó ninguna línea nueva."
             onSelectLine={onSelectLine}
-            selectedId={selectedId}
+            selectedIds={selectedIds}
             hoveredSource={hoveredSource}
             onHoverSource={onHoverSource}
           />

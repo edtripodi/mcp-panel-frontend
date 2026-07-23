@@ -1,17 +1,12 @@
 import type { LogLineVM } from "../types/logLine";
-
-/** Una línea del dump. Se usa el `ts` crudo (ISO UTC) y no la hora en ART:
- *  el archivo se cruza con otros logs y con la base, donde todo es UTC. La
- *  consola muestra ART; el export es para máquinas. */
-function formatDumpLine(l: LogLineVM): string {
-  const where = l.logger
-    ? `${l.logger}${l.lineno != null ? `:${l.lineno}` : ""}`
-    : "-";
-  return `${l.ts} ${l.level} ${l.env}/${l.service}/${l.component} ${where} ${l.msg}`;
-}
+import { formatDumpLine } from "./formatLogLines";
 
 /** Baja el buffer visible como `.log`. Es lo que se está mirando, filtros
- *  incluidos — no una segunda consulta al server. */
+ *  incluidos — no una segunda consulta al server.
+ *
+ *  El formateo de la línea vive en `formatLogLines.ts`, compartido con la
+ *  copia al portapapeles: el archivo exportado y el pegado en un ticket
+ *  describen la misma línea. */
 export function downloadLogs(
   lines: readonly LogLineVM[],
   context: string,

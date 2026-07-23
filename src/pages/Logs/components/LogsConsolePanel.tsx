@@ -5,6 +5,7 @@ import { ArrowUp } from "lucide-react";
 import { useMemo, useState } from "react";
 import { getBuscarLogs } from "../../../api/logsClient";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
+import { CopyButton } from "../../../components/CopyButton";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
   getStoredVisibility,
@@ -37,7 +38,18 @@ import {
   selectionToQueryPlan,
 } from "../utils/serializeFilters";
 import { downloadLogs } from "../utils/downloadLogs";
-import { LogLineModal } from "./LogLineModal";
+import {
+  formatLogLinesAsJson, formatLogLinesAsText,
+} from "../utils/formatLogLines";
+import {
+  EMPTY_LINE_SELECTION,
+  hasSelection,
+  nextSelection,
+  selectAll,
+  selectedLines,
+  toIdSet,
+  type LineSelection,
+} from "../utils/selectionRange";
 import { LogsConnectionChip } from "./LogsConnectionChip";
 import { LogsFilters } from "./LogsFilters";
 import { LogsSplitFeed } from "./LogsSplitFeed";
@@ -99,6 +111,8 @@ interface ConsoleState {
   /** Instante contra el que se calcula la ventana relativa del histórico.
    *  Ver `resolveLogsRange`. */
   anchorMs: number;
+  /** Dos anclas; el rango se deriva en render. Ver `selectionRange.ts`. */
+  selection: LineSelection;
 }
 
 /** UN terminal de la consola: backfill histórico propio + su vista derivada
@@ -126,6 +140,7 @@ export function LogsConsolePanel({
     clearedAt: null,
     limit: PAGE_SIZE,
     anchorMs: Date.now(),
+    selection: EMPTY_LINE_SELECTION,
   });
   const paused = state.pausedAt !== null;
   const follow = state.detachedAt === null;
@@ -251,10 +266,55 @@ export function LogsConsolePanel({
     [split],
   );
 
-  const openLine = useMemo(
-    () => (view.line ? lines.find((l) => l.id === view.line) ?? null : null),
-    [view.line, lines],
+  // ---- Selección por rango ------------------------------------------------
+
+  const picked = useMemo(
+    () => selectedLines(lines, state.selection),
+    [lines, state.selection],
   );
+  const pickedIds = useMemo(() => toIdSet(picked), [picked]);
+
+  const handleSelectLine = (line: LogLineVM, extend: boolean) =>
+    patch({ selection: nextSelection(state.selection, line.id, extend) });
+
+  /** Atajos del terminal. Van en el contenedor del pane y no en `document`
+   *  para que, con cuatro terminales, el que responda sea aquel donde está
+   *  el foco. */
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    // Un `Ctrl+A` adentro del buscador selecciona el texto del buscador.
+    if (target?.closest("input, textarea, [contenteditable='true']")) return;
+
+    if (e.key === "Escape") {
+      if (!hasSelection(state.selection)) return;
+      e.preventDefault();
+      patch({ selection: EMPTY_LINE_SELECTION });
+      return;
+    }
+
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod) return;
+
+    if (e.key.toLowerCase() === "a") {
+      if (lines.length === 0) return;
+      e.preventDefault();
+      patch({ selection: selectAll(lines) });
+      return;
+    }
+
+    if (e.key.toLowerCase() === "c") {
+      // Con texto marcado a mano gana la copia nativa: el usuario pidió ESE
+      // pedazo, no las filas enteras.
+      if (window.getSelection()?.toString()) return;
+      if (picked.length === 0) return;
+      e.preventDefault();
+      void navigator.clipboard.writeText(
+        e.shiftKey
+          ? formatLogLinesAsJson(picked)
+          : formatLogLinesAsText(picked, columns),
+      );
+    }
+  };
 
   // ---- Render -------------------------------------------------------------
 
@@ -278,7 +338,9 @@ export function LogsConsolePanel({
       : "No hay logs para estos filtros en la ventana elegida. Probá ampliar el rango o sacar el filtro de nivel.";
 
   return (
-    <div className="flex flex-col h-full min-h-0 gap-2">
+    // `onKeyDown` en el contenedor: los eventos burbujean desde la fila
+    // enfocada. No hay `tabIndex` acá — el foco vive en las filas.
+    <div className="flex flex-col h-full min-h-0 gap-2" onKeyDown={handleKeyDown}>
       <LogsToolbar
         wrap={state.wrap}
         follow={follow}
@@ -318,6 +380,15 @@ export function LogsConsolePanel({
         }
         endContent={
           <>
+            {picked.length > 0 && (
+              <CopyButton
+                text={formatLogLinesAsText(picked, columns)}
+                ariaLabel={`Copiar las ${picked.length} líneas seleccionadas`}
+                tooltip={`Copiar ${picked.length} ${picked.length === 1 ? "línea" : "líneas"} con las columnas visibles · Ctrl+Shift+C para el JSON crudo`}
+                variant="flat"
+                color="primary"
+              />
+            )}
             <TableColumnsMenu
               columns={LOG_COLUMNS}
               value={columns}
@@ -396,20 +467,9 @@ export function LogsConsolePanel({
         emptyLabel={emptyLabel}
         hoveredSource={state.hoveredSource}
         onHoverSource={(hoveredSource) => patch({ hoveredSource })}
-        selectedId={view.line || undefined}
-        onSelectLine={
-          variant === "full"
-            ? (line) => onPatchView({ line: line.id })
-            : undefined
-        }
+        selectedIds={pickedIds}
+        onSelectLine={handleSelectLine}
       />
-
-      {variant === "full" && (
-        <LogLineModal
-          line={openLine}
-          onClose={() => onPatchView({ line: "" })}
-        />
-      )}
     </div>
   );
 }

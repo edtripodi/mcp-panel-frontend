@@ -103,7 +103,7 @@ export function LogsFilters({
     () =>
       resolveLogsRange(
         filters,
-        { preset, live: false, line: "" },
+        { preset, live: false },
         catalogAnchorMs,
       ),
     [filters, preset, catalogAnchorMs],

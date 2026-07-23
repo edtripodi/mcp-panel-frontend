@@ -28,9 +28,12 @@ export interface LogsFeedProps {
   columns: TableColumnVisibility<LogColumnKey>;
   isLoading: boolean;
   emptyLabel: string;
-  /** Ausente ⇒ las líneas no son clickeables (no hay dónde abrirlas). */
-  onSelectLine?: (line: LogLineVM) => void;
-  selectedId?: string;
+  /** Click simple ancla la selección; `extend` (Shift+click) mueve el otro
+   *  extremo del rango. */
+  onSelectLine?: (line: LogLineVM, extend: boolean) => void;
+  /** Ids del rango seleccionado, **derivados en render** por el dueño de la
+   *  selección — el feed no guarda nada. */
+  selectedIds?: ReadonlySet<string>;
   /** `service/component` resaltado. Estado local del contenedor del feed —
    *  sin Context: sólo las filas reaccionan, ni el árbol ni los contadores. */
   hoveredSource?: string | null;
@@ -59,7 +62,7 @@ const STICK_EPS = 24;
  *  sticky` del separador de día. */
 export function LogsFeed({
   items, wrap, follow, onFollowChange, pendingCount = 0, columns, isLoading,
-  emptyLabel, onSelectLine, selectedId, hoveredSource = null, onHoverSource,
+  emptyLabel, onSelectLine, selectedIds, hoveredSource = null, onHoverSource,
 }: LogsFeedProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ top: 0, height: 480 });
@@ -207,7 +210,9 @@ export function LogsFeed({
                   item={item}
                   wrap={wrap}
                   columns={columns}
-                  isSelected={item.kind === "line" && item.id === selectedId}
+                  isSelected={
+                    item.kind === "line" && (selectedIds?.has(item.id) ?? false)
+                  }
                   hoveredSource={hoveredSource}
                   onSelectLine={onSelectLine}
                   onHoverSource={onHoverSource}
@@ -277,7 +282,7 @@ interface FeedRowProps {
   columns: TableColumnVisibility<LogColumnKey>;
   isSelected: boolean;
   hoveredSource: string | null;
-  onSelectLine?: (line: LogLineVM) => void;
+  onSelectLine?: (line: LogLineVM, extend: boolean) => void;
   onHoverSource?: (source: string | null) => void;
 }
 
@@ -327,14 +332,30 @@ function FeedRow({
       onMouseEnter={() => onHoverSource?.(sourceKey)}
       role={clickable ? "button" : undefined}
       tabIndex={clickable ? 0 : undefined}
-      aria-label={clickable ? `Ver detalle de la línea de ${line.service}` : undefined}
-      onClick={clickable ? () => onSelectLine?.(line) : undefined}
+      aria-pressed={clickable ? isSelected : undefined}
+      aria-label={
+        clickable
+          ? `Seleccionar la línea de ${line.service} de las ${ts.time}`
+          : undefined
+      }
+      onClick={
+        clickable
+          ? (e) => {
+              // Un arrastre de selección nativa del browser termina en un
+              // `click`: sin esto, soltar el mouse se llevaría puesta la
+              // selección de texto que el usuario acaba de hacer. Por eso
+              // tampoco se pone `select-none` en la fila.
+              if (window.getSelection()?.toString()) return;
+              onSelectLine?.(line, e.shiftKey);
+            }
+          : undefined
+      }
       onKeyDown={
         clickable
           ? (e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onSelectLine?.(line);
+                onSelectLine?.(line, e.shiftKey);
               }
             }
           : undefined
@@ -343,8 +364,14 @@ function FeedRow({
         // Sin `overflow-hidden` el contenido de una fila de alto fijo se
         // derrama sobre la siguiente y se lee superpuesto.
         wrap ? "items-start py-0.5" : "items-center overflow-hidden"
-      } ${isLive ? "border-l-2 border-primary bg-default-50" : "border-l-2 border-transparent"} ${
-        isSelected ? "bg-primary-50" : ""
+      } ${
+        // El borde izquierdo tiene un solo dueño por fila: seleccionada gana
+        // sobre viva, porque es lo que el usuario acaba de hacer.
+        isSelected
+          ? "border-l-2 border-primary bg-primary-50"
+          : isLive
+            ? "border-l-2 border-primary bg-default-50"
+            : "border-l-2 border-transparent"
       } ${clickable ? "cursor-pointer hover:bg-default-100 focus-visible:ring-2 focus-visible:ring-primary" : ""}`}
     >
       {isCol("date") && (
@@ -385,6 +412,30 @@ function FeedRow({
           className={`${LOG_COLUMN_WIDTH.logger} shrink-0 truncate text-default-500`}
         >
           {line.logger || "—"}
+        </span>
+      )}
+      {/* Los tres campos que antes vivían en el modal. En una celda de 48px
+          no entra una frase, así que el vacío es un guion largo — la
+          excepción a "nunca `-`" está documentada en el `_VIEW.md`. */}
+      {isCol("container") && (
+        <span
+          className={`${LOG_COLUMN_WIDTH.container} shrink-0 truncate text-default-500`}
+        >
+          {line.container_name || "—"}
+        </span>
+      )}
+      {isCol("stream") && (
+        <span
+          className={`${LOG_COLUMN_WIDTH.stream} shrink-0 truncate text-default-500`}
+        >
+          {line.stream || "—"}
+        </span>
+      )}
+      {isCol("lineno") && (
+        <span
+          className={`${LOG_COLUMN_WIDTH.lineno} shrink-0 truncate tabular-nums text-default-500`}
+        >
+          {line.lineno ?? "—"}
         </span>
       )}
       <span
