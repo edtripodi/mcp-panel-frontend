@@ -287,7 +287,7 @@ export function FeRegistryPushGuide({
 
 /** Switch top-of-modal para alternar entre juego de comandos Sandbox y
  *  Producción. El label del lado activo se pinta con el color del env
- *  (success=sbx, warning=prd) para dar señal visual sin necesidad de leer
+ *  (secondary=sbx, success=prd) para dar señal visual sin necesidad de leer
  *  el estado del switch. */
 function EnvSwitch({
   env,
@@ -302,7 +302,7 @@ function EnvSwitch({
       <span
         className={[
           "inline-flex items-center gap-1 text-xs font-semibold",
-          !isProd ? "text-success-700" : "text-default-400",
+          !isProd ? "text-secondary-700" : "text-default-400",
         ].join(" ")}
       >
         <Server size={12} />
@@ -310,7 +310,7 @@ function EnvSwitch({
       </span>
       <Switch
         size="sm"
-        color="warning"
+        color="success"
         isSelected={isProd}
         onValueChange={(v) => onChange(v ? "prd" : "sbx")}
         aria-label="Alternar comandos entre Sandbox y Producción"
@@ -318,7 +318,7 @@ function EnvSwitch({
       <span
         className={[
           "inline-flex items-center gap-1 text-xs font-semibold",
-          isProd ? "text-warning-700" : "text-default-400",
+          isProd ? "text-success-700" : "text-default-400",
         ].join(" ")}
       >
         <Rocket size={12} />

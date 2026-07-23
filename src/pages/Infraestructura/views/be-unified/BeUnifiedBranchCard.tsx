@@ -149,7 +149,7 @@ export function BeUnifiedBranchCard({
               <Button
                 size="sm"
                 variant="light"
-                color="warning"
+                color="success"
                 isIconOnly
                 isDisabled={!deployableVersion || !canPromoteProd}
                 aria-label="Deployar a producción"
@@ -234,7 +234,7 @@ function SbxCell({
         <>
           <div className="flex items-center gap-1.5 flex-wrap">
             {sbx.isApplied && (
-              <Chip size="sm" color="success" variant="flat">
+              <Chip size="sm" color="secondary" variant="flat">
                 aplicado ahora
               </Chip>
             )}

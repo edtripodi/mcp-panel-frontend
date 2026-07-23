@@ -26,17 +26,17 @@ export function SbxFeSnapshotSubheader({
   onOpenLogs,
 }: Props) {
   return (
-    <div className="p-3 bg-primary-50/30 flex flex-col gap-1">
+    <div className="p-3 bg-secondary-50/30 flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2 h-8">
-        <span className="inline-flex items-center gap-1 font-semibold text-primary-700 text-xs">
-          <Server size={12} className="text-primary" />
+        <span className="inline-flex items-center gap-1 font-semibold text-secondary-700 text-xs">
+          <Server size={12} className="text-secondary" />
           Sandbox
         </span>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {currentTag && (
             <Chip
               size="sm"
-              color="primary"
+              color="secondary"
               variant="flat"
               className="font-mono"
             >
@@ -64,7 +64,7 @@ export function SbxFeSnapshotSubheader({
             <Button
               size="sm"
               variant="flat"
-              color="primary"
+              color="secondary"
               startContent={<Upload size={12} />}
               onPress={onOpenPushGuide}
             >

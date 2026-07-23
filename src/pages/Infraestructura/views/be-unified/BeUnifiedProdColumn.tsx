@@ -186,7 +186,7 @@ function SnapshotMiniTab({
       className={[
         "px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wide transition-colors",
         active
-          ? "bg-primary-100 text-primary-700"
+          ? "bg-success-100 text-success-700"
           : "text-default-500 hover:text-foreground hover:bg-default-100",
       ].join(" ")}
     >
@@ -211,7 +211,7 @@ function CommitPanel({ prod }: { prod: ProdSnapshot }) {
         </Field>
         <Field label="Version">
           {prod.version ? (
-            <Chip size="sm" color="primary" variant="flat" className="font-mono">
+            <Chip size="sm" color="success" variant="flat" className="font-mono">
               {prod.version}
             </Chip>
           ) : (
@@ -281,7 +281,7 @@ function LastMountPanel({
         <Button
           size="sm"
           variant="light"
-          color="primary"
+          color="success"
           onPress={() => onOpenDrawer(`deploy:${deploy.id}`)}
         >
           Ver steps del compose
@@ -335,9 +335,9 @@ function ActiveDeployBanner({
   onOpenDrawer: (key: string) => void;
 }) {
   return (
-    <div className="rounded-md border border-primary-200 bg-primary-50 p-2.5 space-y-1.5 text-xs">
+    <div className="rounded-md border border-success-200 bg-success-50 p-2.5 space-y-1.5 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold text-primary-700 uppercase tracking-wide text-[10px]">
+        <span className="font-semibold text-success-700 uppercase tracking-wide text-[10px]">
           Deploy activo
         </span>
         <Chip
@@ -360,7 +360,7 @@ function ActiveDeployBanner({
         <Button
           size="sm"
           variant="light"
-          color="primary"
+          color="success"
           onPress={() => onOpenDrawer(`deploy:${deploy.id}`)}
         >
           Ver steps
@@ -397,7 +397,7 @@ function DeployRow({
         className={[
           "relative p-2 flex items-start gap-1.5 transition-colors",
           isCurrent
-            ? "bg-warning-50/60 hover:bg-warning-100/60"
+            ? "bg-success-50/60 hover:bg-success-100/60"
             : "hover:bg-default-50",
         ].join(" ")}
       >
@@ -484,7 +484,7 @@ function DeployRow({
               size="sm"
               isIconOnly
               variant="light"
-              color="primary"
+              color="success"
               aria-label={`Rollback a ${deploy.version}`}
               isDisabled={!canRollback}
               onPress={() => onRequestDeploy(deploy.version)}

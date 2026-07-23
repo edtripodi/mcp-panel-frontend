@@ -71,7 +71,7 @@ export function SbxFeMinicardList({ items, selectedSlug, onSelect }: Props) {
                   {item.fp_slug}
                 </span>
                 {current ? (
-                  <Chip size="sm" color="primary" variant="flat">
+                  <Chip size="sm" color="secondary" variant="flat">
                     montada
                   </Chip>
                 ) : (

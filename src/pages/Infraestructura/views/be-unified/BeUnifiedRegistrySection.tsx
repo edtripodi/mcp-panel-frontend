@@ -204,13 +204,15 @@ export function BeUnifiedRegistrySection({
                   (b.git_ref === "latest"
                     ? (worktreeLabelByRef.get("canonical") ?? null)
                     : null);
+                // Sandbox = secondary, Producción = success; el build que
+                // corre en los dos lados usa el degradado entre ambos.
                 const rowBg =
                   isInSbx && isInProd
-                    ? "bg-success-50/60 hover:bg-success-100/60"
+                    ? "bg-gradient-to-r from-secondary-50/60 to-success-50/60 hover:from-secondary-100/60 hover:to-success-100/60"
                     : isInProd
-                      ? "bg-warning-50/60 hover:bg-warning-100/60"
+                      ? "bg-success-50/60 hover:bg-success-100/60"
                       : isInSbx
-                        ? "bg-primary-50/60 hover:bg-primary-100/60"
+                        ? "bg-secondary-50/60 hover:bg-secondary-100/60"
                         : isOrphan
                           ? "bg-default-50/60 italic hover:bg-default-100/60"
                           : "hover:bg-default-50";
@@ -380,7 +382,7 @@ export function BeUnifiedRegistrySection({
                                 <Button
                                   size="sm"
                                   variant="solid"
-                                  color="warning"
+                                  color="success"
                                   startContent={<Rocket size={13} />}
                                   onPress={() =>
                                     b.result?.version &&
@@ -394,7 +396,7 @@ export function BeUnifiedRegistrySection({
                                   size="sm"
                                   isIconOnly
                                   variant="light"
-                                  color="warning"
+                                  color="success"
                                   aria-label="Deployar a producción"
                                   isDisabled={!canPromoteProd || isInProd}
                                   onPress={() =>

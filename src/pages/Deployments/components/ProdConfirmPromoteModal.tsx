@@ -112,7 +112,7 @@ export function ProdConfirmPromoteModal({
                 {currentTag ?? "—"}
               </Chip>
               <ArrowRight size={14} className="text-default-500" />
-              <Chip size="sm" color="primary" variant="flat">
+              <Chip size="sm" color="success" variant="flat">
                 {targetTag}
               </Chip>
             </div>
@@ -139,7 +139,7 @@ export function ProdConfirmPromoteModal({
           </Button>
           <Button
             size="sm"
-            color="primary"
+            color="success"
             isLoading={mutation.isPending}
             onPress={handleConfirm}
           >

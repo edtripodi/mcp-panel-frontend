@@ -137,6 +137,18 @@ useBeBranchModel({
 - Sort: canonical primero, luego la que corre en Prod, luego por `lastSuccessBuild.created_at` desc.
 - **Huérfanos**: builds cuya `git_ref` (post-alias) no está en `branches[].name`. Hidden por default en la registry section (toggle `[ ] Incluir huérfanas`, persistido en localStorage `infra-be-registry:include-orphans`).
 
+## Lenguaje de color de entorno
+
+Regla única de toda la página (y replicada en `Logs/components/LogsEnvTabs`):
+
+| Entorno | Color | Dónde |
+|---|---|---|
+| **Sandbox** | `secondary` | banner `Sbx*SnapshotSubheader`, chip del tag montado, chip `montada` / `aplicado ahora`, badge `sbx` de fila, fondo de fila `corre en sbx`, botones que montan sandbox (`Volver a esta versión`, `Cómo pushear`, confirm del `ConfirmMountModal`). |
+| **Producción** | `success` | banner `Prod*SnapshotSubheader`, chip del tag/version corriendo, badge `prod` de fila, fondo de fila `corre en prod`, botones que tocan prod (`Deploy`, `Promover`, `Rollback`), banner "Deploy activo", mini-tabs de los paneles Prod. |
+| **Ambos a la vez** | degradado `secondary → success` | fila de imagen/build que corre en sandbox **y** en prod (`SbxFeDetailPanel`, `BeUnifiedRegistrySection`). Evita la colisión con los dos casos simples. |
+
+Quedan **fuera** del lenguaje de entorno (no se recolorean): escalas de status de job (`DEPLOY_STATUS_COLOR`, `BuildStatusChip`, steps del compose — `running` sigue `primary`), chips de drift (`BeDriftChip`, `FeDriftDividerIcon`: `success` = en sync / `warning` = drift), cajas de advertencia de los confirm modals, y el color de rama canónica (`primary`). Después de este cambio `primary` y `warning` ya no significan entorno, así que un chip `running` azul dentro de la columna Prod no se lee como "sandbox".
+
 ## Componentes nuevos (#2180)
 
 ### `components/FeDriftChip.tsx`
@@ -152,8 +164,8 @@ Post-Fase 9 el ex-`BeCurrentSnapshotStrip` se splitea en 2 sub-headers reusables
   - `no-prod` (default) — sin deploy prod registrado.
   - `no-sbx` (default) — sin worktree aplicado en Sbx.
   - Tooltip contextual por estado con los refs y shorts.
-- **`SbxSnapshotSubheader`**: 1 row con icono Server (success) + ref + short SHA (tooltip full) + contexto (autor/commit-timestamp/label). Border success-200. Placeholder cuando `sandbox sin worktree aplicado`.
-- **`ProdSnapshotSubheader`**: 1 row con icono Rocket (warning) + ref + short SHA + contexto (version/deployedBy/timestamp) + `BeDriftChip` en el corner del top. Border warning-200. Placeholder cuando `sin deploy de producción registrado`. Recibe `sbxForDrift` para computar el drift respecto de Sandbox.
+- **`SbxSnapshotSubheader`**: 1 row con icono Server (secondary) + ref + short SHA (tooltip full) + contexto (autor/commit-timestamp/label). Fondo `bg-secondary-50/30`. Placeholder cuando `sandbox sin worktree aplicado`.
+- **`ProdSnapshotSubheader`**: 1 row con icono Rocket (success) + ref + short SHA + contexto (version/deployedBy/timestamp) + `BeDriftChip` en el corner del top. Fondo `bg-success-50/30`. Placeholder cuando `sin deploy de producción registrado`. Recibe `sbxForDrift` para computar el drift respecto de Sandbox.
 
 ### `views/fe-unified/FeUnifiedDetailPanel.tsx`
 Split 2 cols embebiendo `SbxFeDetailPanel` (izq, mismo shape) + `ProdFeDetailPanel` (der, mismo shape). Divider vertical en xl, apila en < xl. Cuando el FP no tiene deploy prod → placeholder "Promové una versión desde la sandbox para arrancar el ciclo" en la col der.
@@ -162,7 +174,7 @@ Split 2 cols embebiendo `SbxFeDetailPanel` (izq, mismo shape) + `ProdFeDetailPan
 Orquesta selección + fetch (dedup `["getRegistryRepos"]` + `["getProdStatus"]`) + modales prod (promote + progress) + `ConfirmMountModal` (mount sbx) + drawer con dispatcher que rutea por prefijo `sbx:`/`prod:`.
 
 ### `views/be-unified/BeUnifiedCanonicalCard.tsx`
-Card destacada del tope. Chip `aplicado ahora` (success) cuando `canonical.isAppliedNow`, chip `pisado por wt:<label>` (warning) cuando `overriddenByLabel != null`. Expandible → `CommitDetailAccordion` con `worktreeLabel="canonical"`.
+Card destacada del tope. Chip `aplicado ahora` (secondary — es estado de Sandbox) cuando `canonical.isAppliedNow`, chip `pisado por wt:<label>` (warning) cuando `overriddenByLabel != null`. Expandible → `CommitDetailAccordion` con `worktreeLabel="canonical"`.
 
 ### `views/be-unified/BeUnifiedBranchCard.tsx`
 Una card por `BranchCard`. Header: nombre + chips condicionales (corre en Prod | canonical | dirty | count builds). Botonera: Hammer (build+push) + Rocket (deploy prod) + "Ver diff" + chevron expand. Tri-columna interna (`md:grid-cols-3`): `SbxCell` | `RegistryCell` | `ProdCell`. Border-success + tint cuando `isRunningInProd`.
@@ -171,9 +183,9 @@ Una card por `BranchCard`. Header: nombre + chips condicionales (corre en Prod |
 Footer con tabla completa de builds registry. Toggle `Incluir huérfanas` (persist localStorage). Row en italic + chip "huérfana" para builds cuya rama no aparece arriba.
 
 **Columna Estado** (Gap #1 Opción A):
-- Chip `en Sbx` (success) cuando `build.result.sha === appliedShaLong`.
-- Chip `en Prod` (warning) cuando `build.result.version === prodCurrentVersion`.
-- Ambos coexisten si el build está en Sbx y Prod (in sync). Fallback: `BuildStatusChip` original si no está en ninguno.
+- Badge `sbx` (secondary) cuando `build.result.sha === appliedShaLong`.
+- Badge `prod` (success) cuando `build.result.version === prodCurrentVersion`.
+- Ambos coexisten si el build está en Sbx y Prod (in sync) — la fila usa el degradado `secondary → success`. Fallback: `BuildStatusChip` original si no está en ninguno.
 
 **Sort priority**:
 1. `en Prod` primero.
@@ -181,7 +193,7 @@ Footer con tabla completa de builds registry. Toggle `Incluir huérfanas` (persi
 3. Resto (por `created_at` desc).
 4. Huérfanas al fondo (solo visibles con el toggle).
 
-**Botón Deploy con énfasis** cuando el build está `en Sbx` pero no `en Prod` y hay `canPromoteProd`: `variant="solid" color="warning"` con texto "Deploy" (en vez del icono Rocket suelto). Es el candidato natural para el siguiente deploy.
+**Botón Deploy con énfasis** cuando el build está `en Sbx` pero no `en Prod` y hay `canPromoteProd`: `variant="solid" color="success"` con texto "Deploy" (en vez del icono Rocket suelto). Es el candidato natural para el siguiente deploy.
 
 ### `views/be-unified/BeUnifiedProdColumn.tsx` (Fase 9)
 Columna Producción `col-span-1` del layout 4-col. Vertical compacto (~1/4 del ancho del panel):
@@ -212,7 +224,7 @@ Vive dentro de `col-span-5` (Sandbox area). Sort priority prod → sbx → resto
 **Coexistencia de drawers**: right drawer (drawerKey del panel — build/wt/deploy/history) y left drawer (commit-only) tienen state independiente. Ambos son `absolute inset-y-0` dentro del wrapper `relative` del panel del outer view; se pueden abrir simultáneamente si el user quiere comparar. El z-index (`z-10`) es igual para los 2 — se apilan por orden DOM (el segundo montado gana).
 
 ### `BeDeployAssistantSection` (eliminado en Fase 9)
-El CTA "deploy candidato" quedó absorbido por (a) el botón énfasis solid warning en la registry table, y (b) el banner deploy activo + rollback en la col Prod.
+El CTA "deploy candidato" quedó absorbido por (a) el botón énfasis solid success en la registry table, y (b) el banner deploy activo + rollback en la col Prod.
 
 ### `views/be-unified/BeUnifiedDetailPanel.tsx`
 Orquesta el layout BE-2 completo. Fetch de mount + builds + deploys (dedup con keys existentes). Modales hoisteados: `BuildConfirmModal`, `BeDeployConfirmModal`, `BeDeployProgressModal`, `PlansModal`. Drawer dispatcher para `wt:` / `build:` / `branch:` / `history`.

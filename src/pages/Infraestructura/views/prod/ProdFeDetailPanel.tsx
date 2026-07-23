@@ -234,7 +234,7 @@ function SnapshotMiniTab({
       className={[
         "px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wide transition-colors",
         active
-          ? "bg-primary-100 text-primary-700"
+          ? "bg-success-100 text-success-700"
           : "text-default-500 hover:text-foreground hover:bg-default-100",
       ].join(" ")}
     >
@@ -251,7 +251,7 @@ function CurrentTagPanel({
   return (
     <div className="border border-default-200 rounded-md p-3 grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2 text-xs">
       <Field label="Tag">
-        <Chip size="sm" color="primary" variant="flat" className="font-mono">
+        <Chip size="sm" color="success" variant="flat" className="font-mono">
           {remote.current_tag}
         </Chip>
       </Field>
@@ -391,7 +391,7 @@ function AvailableImagesSection({
                     className={[
                       "relative border-t border-default-200 cursor-pointer",
                       isCurrent
-                        ? "bg-primary-50/60 hover:bg-primary-100/60"
+                        ? "bg-success-50/60 hover:bg-success-100/60"
                         : "hover:bg-default-50",
                     ].join(" ")}
                     onClick={() => onOpenDrawer(img.tag)}
@@ -404,7 +404,6 @@ function AvailableImagesSection({
                               ? [
                                   {
                                     icon: "prod",
-                                    tone: "primary",
                                     title: "Corre en Producción (tag actual)",
                                   },
                                 ]
@@ -470,7 +469,7 @@ function AvailableImagesSection({
                               <Button
                                 size="sm"
                                 variant="light"
-                                color="primary"
+                                color="success"
                                 isDisabled={!canPromote}
                                 onPress={() => onPromote(img.tag)}
                               >
@@ -584,7 +583,7 @@ function HistorySection({
                     className={[
                       "relative border-t border-default-200 cursor-pointer",
                       isCurrent
-                        ? "bg-primary-50/60 hover:bg-primary-100/60"
+                        ? "bg-success-50/60 hover:bg-success-100/60"
                         : "hover:bg-default-50",
                     ].join(" ")}
                     onClick={() => onOpenDrawer(p.id)}
@@ -597,7 +596,6 @@ function HistorySection({
                               ? [
                                   {
                                     icon: "prod",
-                                    tone: "primary",
                                     title: "Corre en Producción (tag actual)",
                                   },
                                 ]
@@ -656,7 +654,7 @@ function HistorySection({
                               <Button
                                 size="sm"
                                 variant="light"
-                                color="primary"
+                                color="success"
                                 isDisabled={!canRollback}
                                 onPress={() => onRollback(p.tag)}
                               >

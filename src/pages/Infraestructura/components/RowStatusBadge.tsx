@@ -2,28 +2,21 @@ import { Rocket, Server } from "lucide-react";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 
 export type RowStatusBadgeIcon = "prod" | "sbx";
-export type RowStatusBadgeTone = "warning" | "primary";
 
 export interface RowStatusBadgeItem {
   /** Semántica del marcador: `prod` → cohete, `sbx` → server. */
   icon: RowStatusBadgeIcon;
-  /** Tono del pill. Default: `prod` → warning, `sbx` → primary. En los
-   *  paneles que ya son de Producción el "corre ahora" se pinta `primary`
-   *  (ahí warning no contrasta con nada), de ahí el override. */
-  tone?: RowStatusBadgeTone;
   title: string;
 }
 
 const ICONS = { prod: Rocket, sbx: Server } as const;
 
-const TONES: Record<RowStatusBadgeTone, string> = {
-  warning: "bg-warning-100 text-warning-700",
-  primary: "bg-primary-100 text-primary-700",
-};
-
-const DEFAULT_TONE: Record<RowStatusBadgeIcon, RowStatusBadgeTone> = {
-  prod: "warning",
-  sbx: "primary",
+/** Lenguaje de color de entorno del panel: Producción = success,
+ *  Sandbox = secondary. Sin override por consumidor — el tono lo fija el
+ *  entorno, no el panel donde se dibuja. */
+const TONES: Record<RowStatusBadgeIcon, string> = {
+  prod: "bg-success-100 text-success-700",
+  sbx: "bg-secondary-100 text-secondary-700",
 };
 
 /** Marcadores icon-only que cuelgan del borde izquierdo de una fila de
@@ -61,7 +54,7 @@ export function RowStatusBadges({ badges }: { badges: RowStatusBadgeItem[] }) {
           >
             <span
               className={`inline-flex items-center justify-center rounded-full w-4 h-4 cursor-help ${
-                TONES[b.tone ?? DEFAULT_TONE[b.icon]]
+                TONES[b.icon]
               }`}
             >
               <Icon size={10} />

@@ -47,7 +47,7 @@ export function BeUnifiedCanonicalCard({
               Canonical
             </h3>
             {canonical.isAppliedNow && (
-              <Chip size="sm" color="success" variant="flat">
+              <Chip size="sm" color="secondary" variant="flat">
                 aplicado ahora
               </Chip>
             )}

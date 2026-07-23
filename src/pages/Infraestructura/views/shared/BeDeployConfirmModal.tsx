@@ -56,7 +56,7 @@ export function BeDeployConfirmModal({
           </Button>
           <Button
             size="sm"
-            color="warning"
+            color="success"
             onPress={onConfirm}
             isLoading={isPending}
           >

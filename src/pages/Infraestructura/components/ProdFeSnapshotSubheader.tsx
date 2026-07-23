@@ -24,10 +24,10 @@ export function ProdFeSnapshotSubheader({
     ? `${remote.domain} · puerto ${remote.host_port}`
     : displayName;
   return (
-    <div className="p-3 bg-warning-50/30 flex flex-col gap-1">
+    <div className="p-3 bg-success-50/30 flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2 h-8">
-        <span className="inline-flex items-center gap-1 font-semibold text-warning-700 text-xs">
-          <Rocket size={12} className="text-warning" />
+        <span className="inline-flex items-center gap-1 font-semibold text-success-700 text-xs">
+          <Rocket size={12} className="text-success" />
           Producción
         </span>
         <div className="flex-shrink-0">

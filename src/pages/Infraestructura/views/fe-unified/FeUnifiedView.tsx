@@ -397,7 +397,7 @@ function ConfirmMountModal({
           </Button>
           <Button
             size="sm"
-            color="primary"
+            color="secondary"
             onPress={onConfirm}
             isLoading={isPending}
           >

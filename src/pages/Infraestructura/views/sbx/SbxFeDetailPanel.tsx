@@ -169,13 +169,15 @@ function ImageRow({
   onPromoteToProd: (input: { repo: string; tag: string }) => void;
   onOpenDrawer: (drawerKey: string) => void;
 }) {
+  // Sandbox = secondary, Producción = success. La fila que corre en los dos
+  // lados usa el degradado entre ambos tonos para no colisionar con ninguno.
   const rowBg =
     isMounted && isRunningInProd
-      ? "bg-success-50/60 hover:bg-success-100/60"
+      ? "bg-gradient-to-r from-secondary-50/60 to-success-50/60 hover:from-secondary-100/60 hover:to-success-100/60"
       : isMounted
-        ? "bg-primary-50/60 hover:bg-primary-100/60"
+        ? "bg-secondary-50/60 hover:bg-secondary-100/60"
         : isRunningInProd
-          ? "bg-warning-50/60 hover:bg-warning-100/60"
+          ? "bg-success-50/60 hover:bg-success-100/60"
           : "hover:bg-default-50";
 
   return (
@@ -227,58 +229,56 @@ function ImageRow({
         className="px-3 py-2 align-middle text-right whitespace-nowrap"
         onClick={(e) => e.stopPropagation()}
       >
-        {isMounted ? (
-          <span className="text-default-400 text-[11px]">montada ahora</span>
-        ) : (
-          <div className="inline-flex gap-1">
-            <AppTooltip
-              variant="dense"
-              title="Volver a esta versión"
-              footer={
-                canMountSbx
-                  ? "Monta la sandbox en esta imagen"
-                  : "Requiere capability read_full sobre este service"
-              }
-            >
-              <span className="inline-flex">
-                <Button
-                  size="sm"
-                  variant="light"
-                  color="primary"
-                  isIconOnly
-                  aria-label="Volver a esta versión"
-                  isDisabled={!canMountSbx}
-                  onPress={() => onMountVersion({ repo, tag: image.tag })}
-                >
-                  <RotateCcw size={14} />
-                </Button>
-              </span>
-            </AppTooltip>
-            <AppTooltip
-              variant="dense"
-              title="Promover a producción"
-              footer={
-                canPromoteProd
-                  ? "Promueve esta versión al entorno productivo"
-                  : "Requiere capability promote_prod sobre este service"
-              }
-            >
-              <span className="inline-flex">
-                <Button
-                  size="sm"
-                  variant="light"
-                  color="warning"
-                  isIconOnly
-                  aria-label="Promover a producción"
-                  isDisabled={!canPromoteProd}
-                  onPress={() => onPromoteToProd({ repo, tag: image.tag })}
-                >
-                  <Rocket size={14} />
-                </Button>
-              </span>
-            </AppTooltip>
-          </div>
-        )}
+        <div className="inline-flex gap-1">
+          <AppTooltip
+            variant="dense"
+            title={isMounted ? "Remontar esta versión" : "Volver a esta versión"}
+            footer={
+              canMountSbx
+                ? "Monta la sandbox en esta imagen"
+                : "Requiere capability read_full sobre este service"
+            }
+          >
+            <span className="inline-flex">
+              <Button
+                size="sm"
+                variant="light"
+                color="secondary"
+                isIconOnly
+                aria-label={
+                  isMounted ? "Remontar esta versión" : "Volver a esta versión"
+                }
+                isDisabled={!canMountSbx}
+                onPress={() => onMountVersion({ repo, tag: image.tag })}
+              >
+                <RotateCcw size={14} />
+              </Button>
+            </span>
+          </AppTooltip>
+          <AppTooltip
+            variant="dense"
+            title="Promover a producción"
+            footer={
+              canPromoteProd
+                ? "Promueve esta versión al entorno productivo"
+                : "Requiere capability promote_prod sobre este service"
+            }
+          >
+            <span className="inline-flex">
+              <Button
+                size="sm"
+                variant="light"
+                color="success"
+                isIconOnly
+                aria-label="Promover a producción"
+                isDisabled={!canPromoteProd}
+                onPress={() => onPromoteToProd({ repo, tag: image.tag })}
+              >
+                <Rocket size={14} />
+              </Button>
+            </span>
+          </AppTooltip>
+        </div>
       </td>
     </tr>
   );
