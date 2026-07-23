@@ -1,16 +1,17 @@
-import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
 import { useQuery } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getListarFuentesLogs } from "../../api/logsClient";
 import type { LogEnv } from "../../api/types";
+import { LogsConsolePanel } from "./components/LogsConsolePanel";
+import { LogsFilters } from "./components/LogsFilters";
+import { LogsTimeRange } from "./components/LogsTimeRange";
 import { LogSourceTree } from "./components/LogSourceTree";
 import {
   EMPTY_LOGS_FILTERS,
-  hasActiveLogsFilters,
   type LogsFiltersState,
+  type LogsViewState,
 } from "./types/filters";
 import {
   filtersFromUrl, filtersToUrl, viewFromUrl,
@@ -28,6 +29,7 @@ const BOTH_ENVS: readonly LogEnv[] = ["sandbox", "prod"];
 export function LogsPage() {
   const [sp, setSp] = useSearchParams();
   const filters = useMemo<LogsFiltersState>(() => filtersFromUrl(sp), [sp]);
+  const view = useMemo<LogsViewState>(() => viewFromUrl(sp), [sp]);
 
   // `setSp` funcional en los tres writers: leer `sp` del closure pierde
   // updates cuando entran dos patches en el mismo tick.
@@ -39,6 +41,20 @@ export function LogsPage() {
             { ...filtersFromUrl(prev), ...patch },
             viewFromUrl(prev),
           ),
+        { replace: true },
+      );
+    },
+    [setSp],
+  );
+
+  const handlePatchView = useCallback(
+    (patch: Partial<LogsViewState>) => {
+      setSp(
+        (prev) =>
+          filtersToUrl(filtersFromUrl(prev), {
+            ...viewFromUrl(prev),
+            ...patch,
+          }),
         { replace: true },
       );
     },
@@ -84,8 +100,8 @@ export function LogsPage() {
           shadow="sm"
           className="col-span-4 md:col-span-3 xl:col-span-3 min-h-0"
         >
-          <CardBody className="flex flex-col gap-4 h-full overflow-hidden">
-            <div className="flex-1 min-h-0 overflow-y-auto">
+          <CardBody className="flex flex-col gap-4 h-full overflow-y-auto">
+            <div className="flex-shrink-0">
               <LogSourceTree
                 data={sourcesQuery.data}
                 isLoading={sourcesQuery.isLoading}
@@ -95,16 +111,19 @@ export function LogsPage() {
                 onChange={(sources) => handlePatchFilters({ sources })}
               />
             </div>
-            <div className="flex-shrink-0 flex justify-end">
-              <Button
-                size="sm"
-                variant="light"
-                startContent={<RotateCcw size={14} />}
-                isDisabled={!hasActiveLogsFilters(filters)}
-                onPress={handleResetFilters}
-              >
-                Limpiar filtros
-              </Button>
+            <div className="flex-shrink-0 border-t border-divider pt-3 space-y-3">
+              <LogsTimeRange
+                preset={view.preset}
+                since={filters.since}
+                until={filters.until}
+                onPresetChange={(preset) => handlePatchView({ preset })}
+                onRangeChange={(patch) => handlePatchFilters(patch)}
+              />
+              <LogsFilters
+                filters={filters}
+                onPatch={handlePatchFilters}
+                onReset={handleResetFilters}
+              />
             </div>
           </CardBody>
         </Card>
@@ -114,9 +133,14 @@ export function LogsPage() {
           className="col-span-4 md:col-span-5 xl:col-span-9 min-h-0"
         >
           <CardBody className="flex flex-col gap-3 h-full overflow-hidden">
-            <p className="text-sm text-default-500">
-              Elegí una o varias fuentes en el árbol para ver sus logs.
-            </p>
+            <LogsConsolePanel
+              selection={filters.sources}
+              filters={filters}
+              onPatchFilters={handlePatchFilters}
+              view={view}
+              onPatchView={handlePatchView}
+              variant="full"
+            />
           </CardBody>
         </Card>
       </div>

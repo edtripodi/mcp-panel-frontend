@@ -375,16 +375,20 @@ function TriCheck({ state, label, isDisabled = false, onToggle }: TriCheckProps)
       aria-label={label}
       disabled={isDisabled}
       onClick={onToggle}
-      className={`shrink-0 h-4 w-4 rounded border flex items-center justify-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-        isDisabled
-          ? "border-default-200 opacity-50 cursor-not-allowed"
-          : state === "none"
-            ? "border-default-300 hover:border-default-400"
-            : "border-primary bg-primary text-primary-foreground"
-      }`}
+      className="shrink-0 h-11 w-11 md:h-4 md:w-4 flex items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
-      {state === "all" && <Check size={11} strokeWidth={3} />}
-      {state === "some" && <Minus size={11} strokeWidth={3} />}
+      <span
+        className={`h-4 w-4 rounded border flex items-center justify-center transition-colors ${
+          isDisabled
+            ? "border-default-200 opacity-50 cursor-not-allowed"
+            : state === "none"
+              ? "border-default-300 hover:border-default-400"
+              : "border-primary bg-primary text-primary-foreground"
+        }`}
+      >
+        {state === "all" && <Check size={11} strokeWidth={3} />}
+        {state === "some" && <Minus size={11} strokeWidth={3} />}
+      </span>
     </button>
   );
 }
@@ -406,7 +410,7 @@ function DisclosureButton({
       aria-expanded={isOpen}
       disabled={isDisabled}
       onClick={onToggle}
-      className="shrink-0 text-default-400 hover:text-foreground disabled:opacity-30 rounded outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="shrink-0 h-11 w-11 md:h-4 md:w-4 flex items-center justify-center text-default-400 hover:text-foreground disabled:opacity-30 rounded outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
     </button>
