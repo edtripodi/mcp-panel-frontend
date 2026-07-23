@@ -64,10 +64,13 @@ export function LogsToolbar({
 
         <AppTooltip
           variant="action"
+          // La pausa congela TODO el terminal, banda del vivo incluida; el
+          // follow sólo suelta la de lectura. Sin decirlo, los dos botones
+          // se leen como el mismo.
           title={
             paused
-              ? "Reanudar el volcado de líneas nuevas"
-              : "Congelar el feed sin cortar la conexión"
+              ? "Reanudar: volcar de una vez todo lo que se acumuló"
+              : "Congelar el terminal entero, incluida la banda del vivo (sin cortar la conexión)"
           }
         >
           <Button
@@ -88,8 +91,8 @@ export function LogsToolbar({
           variant="action"
           title={
             follow
-              ? "Dejar de seguir el final (también se suelta al scrollear hacia arriba)"
-              : "Seguir el final del feed (también se engancha al llegar al fondo)"
+              ? "Soltar el feed: congela lo que estás leyendo y el vivo sigue corriendo en una banda aparte (también se suelta al scrollear hacia arriba)"
+              : "Volver al final y reenganchar: las dos bandas vuelven a ser una (también se engancha al llegar al fondo)"
           }
         >
           <Button

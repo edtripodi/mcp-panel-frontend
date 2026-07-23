@@ -12,6 +12,9 @@ import {
 } from "../types/filters";
 import type { LogLineVM } from "../types/logLine";
 import type { LogsLagMark } from "../types/logsWs";
+import {
+  readLogsLayout, writeLogsLayout, type LogsLayout,
+} from "../utils/layoutStorage";
 import { compareLogTs } from "../utils/mergeLogLines";
 import { envWildcard } from "../utils/sourceSelection";
 import { topicsForSelection } from "../utils/topicsForSelection";
@@ -72,6 +75,17 @@ export function LogsWorkspace({
   const [live, setLive] = useState<LiveBuffer>({ lines: [], lags: [] });
   const wsState = useSyncExternalStore(logsWs.subscribe, logsWs.getState);
   const pendingRef = useRef<LogsWsPayload[]>([]);
+
+  // Las fracciones del layout son de quien mira, no de la vista compartida:
+  // van a localStorage y no a la URL (decisión #13 del `_VIEW.md`).
+  const [layout, setLayout] = useState<LogsLayout>(readLogsLayout);
+
+  // Persistir con delay: un arrastre emite ~60 cambios por segundo y cada
+  // uno sería una escritura sincrónica al storage. El cleanup coalesce.
+  useEffect(() => {
+    const timer = window.setTimeout(() => writeLogsLayout(layout), 400);
+    return () => window.clearTimeout(timer);
+  }, [layout]);
 
   // Un pane sin selección mira todo su entorno: se expande al comodín acá,
   // así la unión es homogénea y `topicsForSelection` la colapsa de una sola
@@ -156,6 +170,10 @@ export function LogsWorkspace({
           lags={live.lags}
           wsState={wsState}
           onReconnect={() => logsWs.connect(getAccessToken)}
+          splitFraction={layout.split}
+          onSplitFractionChange={(split) =>
+            setLayout((prev) => ({ ...prev, split }))
+          }
           variant={variant}
           onOpenFullConsole={onOpenFullConsole}
         />

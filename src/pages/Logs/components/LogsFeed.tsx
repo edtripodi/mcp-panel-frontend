@@ -19,6 +19,11 @@ export interface LogsFeedProps {
   /** El feed se engancha y desengancha solo según dónde esté el scroll: el
    *  toggle de la toolbar y el gesto del usuario escriben el mismo estado. */
   onFollowChange?: (follow: boolean) => void;
+  /** Cuántas líneas entraron desde que el feed se soltó — el badge del FAB.
+   *  Lo sabe el dueño del corte (`detachedAt`), no el feed: con el detach la
+   *  lista de acá queda **congelada** y no crece, así que contarlo adentro
+   *  daría siempre cero. */
+  pendingCount?: number;
   /** Qué columnas pinta la fila. `msg` siempre entra. */
   columns: TableColumnVisibility<LogColumnKey>;
   isLoading: boolean;
@@ -53,16 +58,12 @@ const STICK_EPS = 24;
  *  ancestro transformado crea un containing block y rompe el `position:
  *  sticky` del separador de día. */
 export function LogsFeed({
-  items, wrap, follow, onFollowChange, columns, isLoading, emptyLabel,
-  onSelectLine, selectedId, hoveredSource = null, onHoverSource,
+  items, wrap, follow, onFollowChange, pendingCount = 0, columns, isLoading,
+  emptyLabel, onSelectLine, selectedId, hoveredSource = null, onHoverSource,
 }: LogsFeedProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ top: 0, height: 480 });
   const [atBottom, setAtBottom] = useState(true);
-  /** Ítems que entraron desde que el feed se desenganchó: es lo que el
-   *  usuario se está perdiendo mientras lee un tramo viejo. */
-  const [pending, setPending] = useState(0);
-  const detachedAtRef = useRef<number | null>(null);
 
   const isCol = (key: LogColumnKey) => columns[key] !== false;
 
@@ -96,24 +97,12 @@ export function LogsFeed({
     el.scrollTop = el.scrollHeight;
   }, [follow, items.length]);
 
-  // Contador de líneas nuevas mientras el feed está desenganchado. Va por
-  // efecto y no por ref mutado en render para que el render siga siendo puro.
+  // Agregar contenido abajo no dispara `scroll`: sin esto, el estado de
+  // "estoy en el fondo" quedaría viejo y el FAB no aparecería con el feed
+  // desenganchado y quieto.
   useEffect(() => {
-    if (follow) {
-      detachedAtRef.current = null;
-      setPending(0);
-      return;
-    }
-    // Un "limpiar", un refetch o un cambio de filtros achica la lista: sin
-    // reencuadrar el ancla, el contador quedaría inflado.
-    if (detachedAtRef.current === null || items.length < detachedAtRef.current) {
-      detachedAtRef.current = items.length;
-    }
-    setPending(Math.max(0, items.length - detachedAtRef.current));
-    // Agregar contenido abajo no dispara `scroll`: sin esto, el estado de
-    // "estoy en el fondo" quedaría viejo y el FAB no aparecería.
     syncAtBottom();
-  }, [follow, items.length, syncAtBottom]);
+  }, [items.length, syncAtBottom]);
 
   // El desenganche es un gesto, no un botón: scrollear hacia arriba apaga el
   // follow y volver al fondo lo vuelve a prender. El scroll programático del
@@ -240,9 +229,9 @@ export function LogsFeed({
             className="absolute bottom-4 right-4 z-10 flex items-center justify-center w-10 h-10 rounded-full bg-content1 hover:bg-default-100 text-default-700 shadow-md border border-divider transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <ArrowDown className="w-5 h-5" />
-            {pending > 0 && (
+            {pendingCount > 0 && (
               <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 flex items-center justify-center rounded-full text-[11px] font-semibold bg-primary text-primary-foreground">
-                {pending > 99 ? "99+" : pending}
+                {pendingCount > 99 ? "99+" : pendingCount}
               </span>
             )}
           </button>

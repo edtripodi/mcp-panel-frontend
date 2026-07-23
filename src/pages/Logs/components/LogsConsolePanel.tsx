@@ -39,8 +39,8 @@ import {
 import { downloadLogs } from "../utils/downloadLogs";
 import { LogLineModal } from "./LogLineModal";
 import { LogsConnectionChip } from "./LogsConnectionChip";
-import { LogsFeed } from "./LogsFeed";
 import { LogsFilters } from "./LogsFilters";
+import { LogsSplitFeed } from "./LogsSplitFeed";
 import { LogsToolbar } from "./LogsToolbar";
 
 export interface LogsConsolePanelProps {
@@ -56,6 +56,10 @@ export interface LogsConsolePanelProps {
   lags: readonly LogsLagMark[];
   wsState: LogsWsState;
   onReconnect: () => void;
+  /** Fracción del alto que se queda la banda congelada al partirse el feed.
+   *  Es una sola para todos los terminales: la maneja el workspace. */
+  splitFraction: number;
+  onSplitFractionChange: (next: number) => void;
   /** `full`: toolbar completa + modal de detalle. `embedded`: filtros
    *  adentro (no hay columna lateral) y alto acotado. */
   variant?: "full" | "embedded";
@@ -71,7 +75,14 @@ const MAX_LIMIT = 2000;
 const LIVE_CAP = 5000;
 
 interface ConsoleState {
-  follow: boolean;
+  /** ISO del instante en que se soltó el feed, o `null` si viene pegado al
+   *  final. **`follow` es derivado de acá** (`detachedAt === null`): un solo
+   *  estado en vez de dos que puedan discrepar.
+   *
+   *  Con el corte puesto la banda de lectura se filtra por timestamp y por
+   *  lo tanto **no crece** — el scroll no se mueve bajo el dedo, que es lo
+   *  que el contador de pendientes venía parcheando. */
+  detachedAt: string | null;
   wrap: boolean;
   /** Instante en que se congeló el volcado, o `null` si corre. El buffer del
    *  workspace sigue llenándose igual — lo que se congela es la vista de ESTE
@@ -102,10 +113,11 @@ interface ConsoleState {
 export function LogsConsolePanel({
   selection, filters, onPatchFilters, view, onPatchView,
   liveLines, lags, wsState, onReconnect,
+  splitFraction, onSplitFractionChange,
   variant = "full", onOpenFullConsole,
 }: LogsConsolePanelProps) {
   const [state, setState] = useState<ConsoleState>({
-    follow: true,
+    detachedAt: null,
     // Envolver por defecto: un mensaje cortado esconde justo la parte que
     // importa (el traceback, el payload) y obliga a abrir el detalle.
     wrap: true,
@@ -116,6 +128,7 @@ export function LogsConsolePanel({
     anchorMs: Date.now(),
   });
   const paused = state.pausedAt !== null;
+  const follow = state.detachedAt === null;
   const patch = (p: Partial<ConsoleState>) =>
     setState((prev) => ({ ...prev, ...p }));
 
@@ -214,9 +227,28 @@ export function LogsConsolePanel({
     [merged, state.clearedAt],
   );
 
+  // ---- Detach: lo congelado vs. lo que siguió entrando --------------------
+
+  const split = useMemo(
+    () => splitAtDetach(lines, visibleLags, state.detachedAt),
+    [lines, visibleLags, state.detachedAt],
+  );
+
   const items = useMemo(
-    () => buildFeedItems(lines, visibleLags),
-    [lines, visibleLags],
+    () => buildFeedItems(split.staticLines, split.staticLags),
+    [split],
+  );
+
+  // La banda de abajo es toda vivo y del mismo día que el final de la de
+  // arriba: sin estos dos cortes gastaría sus dos primeras filas repitiendo
+  // el rótulo del día y el "en vivo desde".
+  const freshItems = useMemo(
+    () =>
+      buildFeedItems(split.freshLines, split.freshLags, {
+        markLiveStart: false,
+        startDay: lastDayOf(split.staticLines),
+      }),
+    [split],
   );
 
   const openLine = useMemo(
@@ -225,6 +257,17 @@ export function LogsConsolePanel({
   );
 
   // ---- Render -------------------------------------------------------------
+
+  /** El gesto de scroll y el botón de la toolbar escriben el MISMO estado
+   *  (decisión #14 del `_VIEW.md`), ahora en forma de corte. */
+  const handleFollowChange = (next: boolean) =>
+    patch({ detachedAt: next ? null : new Date().toISOString() });
+
+  const freshCount = split.freshLines.length;
+  // Partir sólo tiene sentido si hay vivo produciendo: con `live=0` o en
+  // pausa, scrollear es scrollear y nada más.
+  const showSplit =
+    state.detachedAt !== null && view.live && !paused && freshCount > 0;
 
   const canLoadMore =
     backfill.length >= state.limit && state.limit < MAX_LIMIT;
@@ -238,12 +281,12 @@ export function LogsConsolePanel({
     <div className="flex flex-col h-full min-h-0 gap-2">
       <LogsToolbar
         wrap={state.wrap}
-        follow={state.follow}
+        follow={follow}
         live={view.live}
         paused={paused}
         isFetching={historyQuery.isFetching}
         onToggleWrap={() => patch({ wrap: !state.wrap })}
-        onToggleFollow={() => patch({ follow: !state.follow })}
+        onToggleFollow={() => handleFollowChange(!follow)}
         onToggleLive={() => onPatchView({ live: !view.live })}
         onTogglePause={() =>
           patch({ pausedAt: paused ? null : new Date().toISOString() })
@@ -339,11 +382,15 @@ export function LogsConsolePanel({
         </div>
       )}
 
-      <LogsFeed
-        items={items}
+      <LogsSplitFeed
+        staticItems={items}
+        liveItems={freshItems}
+        detachedAt={state.detachedAt}
+        splitEnabled={showSplit}
+        onFollowChange={handleFollowChange}
+        fraction={splitFraction}
+        onFractionChange={onSplitFractionChange}
         wrap={state.wrap}
-        follow={state.follow}
-        onFollowChange={(follow) => patch({ follow })}
         columns={columns}
         isLoading={historyQuery.isLoading}
         emptyLabel={emptyLabel}
@@ -386,18 +433,73 @@ function downloadContext(
   return parts.join(" · ");
 }
 
+const NO_LINES: readonly LogLineVM[] = [];
+const NO_LAGS: readonly LogsLagMark[] = [];
+
+interface DetachSplit {
+  staticLines: readonly LogLineVM[];
+  staticLags: readonly LogsLagMark[];
+  freshLines: readonly LogLineVM[];
+  freshLags: readonly LogsLagMark[];
+}
+
+/** Parte la lista por el corte del detach. Sin corte no copia nada: es el
+ *  camino caliente (una vez por flush, por terminal). */
+function splitAtDetach(
+  lines: readonly LogLineVM[],
+  lags: readonly LogsLagMark[],
+  detachedAt: string | null,
+): DetachSplit {
+  if (detachedAt === null) {
+    return {
+      staticLines: lines,
+      staticLags: lags,
+      freshLines: NO_LINES,
+      freshLags: NO_LAGS,
+    };
+  }
+  const staticLines: LogLineVM[] = [];
+  const freshLines: LogLineVM[] = [];
+  for (const line of lines) {
+    if (compareLogTs(line.ts, detachedAt) <= 0) staticLines.push(line);
+    else freshLines.push(line);
+  }
+  const staticLags: LogsLagMark[] = [];
+  const freshLags: LogsLagMark[] = [];
+  for (const mark of lags) {
+    if (compareLogTs(mark.at, detachedAt) <= 0) staticLags.push(mark);
+    else freshLags.push(mark);
+  }
+  return { staticLines, staticLags, freshLines, freshLags };
+}
+
+/** Día (en ART) de la última línea, para que la banda de abajo del split no
+ *  repita el separador que la de arriba ya mostró. */
+function lastDayOf(lines: readonly LogLineVM[]): string {
+  const last = lines[lines.length - 1];
+  return last ? formatLogDay(last.ts) : "";
+}
+
+interface FeedItemsOptions {
+  /** Rotular dónde arranca el vivo. Default `true`. */
+  markLiveStart?: boolean;
+  /** Día ya rotulado por quien va arriba. Default: ninguno. */
+  startDay?: string;
+}
+
 /** Líneas + marcas de lag → ítems del feed, con los cortes que el usuario
  *  necesita: el día (en ART, que es lo que ve), el arranque del vivo, y los
  *  tramos donde el server descartó eventos. */
 function buildFeedItems(
   lines: readonly LogLineVM[],
   lags: readonly LogsLagMark[],
+  options: FeedItemsOptions = {},
 ): LogFeedItem[] {
   const out: LogFeedItem[] = [];
   const sortedLags = [...lags].sort((a, b) => compareLogTs(a.at, b.at));
   let lagIdx = 0;
-  let lastDay = "";
-  let liveMarked = false;
+  let lastDay = options.startDay ?? "";
+  let liveMarked = options.markLiveStart === false;
 
   const pushLagsUpTo = (ts: string) => {
     while (
