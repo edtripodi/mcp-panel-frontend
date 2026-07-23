@@ -45,6 +45,19 @@ export default defineConfig(async ({ mode }) => {
   const mgmtTarget =
     process.env.VITE_DEV_MGMT_TARGET || "https://mcp-admin.indetec.com.ar";
 
+  // Target del bus WS (`/ws`). Va aparte del REST a propósito: el nginx
+  // público NO tiene `location /ws` todavía (verificado 2026-07-23: el
+  // handshake vuelve 200 text/html del SPA, mientras `/ws/chat` sí da 101),
+  // así que apuntarlo al host público no sirve. El MCP sirve `/ws` desde la
+  // misma app que `/api/management/*`, en el puerto 8765 del host.
+  //
+  // Para tener live tail en localhost: abrí un túnel al MCP
+  //   ssh -N -L 8765:localhost:8765 <user>@<host-del-mcp>
+  // y corré con `VITE_DEV_WS_TARGET=http://localhost:8765 npm run dev`.
+  // Cuando infra agregue el `location /ws` al nginx público, borrás la env
+  // var y el default vuelve a alcanzar.
+  const wsTarget = process.env.VITE_DEV_WS_TARGET || mgmtTarget;
+
   console.log("🔧 MODO:", mode, "· SBX:", sbx);
 
   return {
@@ -87,15 +100,23 @@ export default defineConfig(async ({ mode }) => {
           changeOrigin: true,
           secure: true,
         },
-        // Bus WS del MCP (live tail de logs + `/ws/chat` por prefijo). `ws:
-        // true` hace el upgrade; con target https el proxy negocia wss.
-        // Mientras el nginx público no tenga `location /ws`, el handshake
-        // vuelve como 200 text/html y el cliente degrada a `unavailable` —
-        // para probar contra el MCP directo, `VITE_MCP_WS_URL`.
-        "/ws": {
+        // Bus WS del MCP (live tail de logs). `ws: true` hace el upgrade;
+        // con target https el proxy negocia wss. Ver `wsTarget` arriba: por
+        // default apunta al host público, que todavía no rutea `/ws`.
+        //
+        // El chat va aparte porque su upstream es otro (el supervisor del
+        // host, `:8770`): si `/ws` se lo comiera por prefijo, apuntar el bus
+        // a un túnel rompería el chat de paso.
+        "/ws/chat": {
           target: mgmtTarget,
           changeOrigin: true,
           secure: true,
+          ws: true,
+        },
+        "/ws": {
+          target: wsTarget,
+          changeOrigin: true,
+          secure: wsTarget.startsWith("https"),
           ws: true,
         },
       },

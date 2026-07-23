@@ -201,9 +201,78 @@ No hay mutations: la consola es de sólo lectura.
 - `liveFilter.ts` — un `regex` inválido no filtra nada (el POSIX del server y el de JS no son el mismo dialecto): se muestra de más antes que esconder, y el error real del server ya aparece con `ApiErrorMessage`.
 - `InfraLogsDrawerBody.tsx` — slug ausente del catálogo: explica por qué (un FE recién deployado no aparece hasta que alguien le pegue) y ofrece abrir la consola completa igual.
 
+## Cómo habilitar el live tail
+
+El histórico funciona hoy sin tocar nada. El **tail en vivo** depende de que `/ws` sea alcanzable, y ahí falta una pieza de infra.
+
+### Estado verificado (2026-07-23, sobre `mcp-admin.indetec.com.ar`)
+
+```
+GET /ws        →  HTTP/1.1 200 OK   Content-Type: text/html   ← cae al fallback del SPA
+GET /ws/chat   →  HTTP/1.1 101 Switching Protocols            ← sí está proxeado
+```
+
+Hay que probarlo **con `--http1.1`**: sobre HTTP/2 (Cloudflare negocia h2 por default) el mecanismo `Upgrade:` no existe y `/ws/chat` devuelve un 404 engañoso.
+
+```bash
+curl -sI --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+  https://mcp-admin.indetec.com.ar/ws
+```
+
+El 200 con `text/html` dice que nginx nunca ruteó `/ws` al MCP: si hubiera llegado y el server no soportara WS, el `EndpointDoc` avisa que el síntoma sería un **401** (el handshake cae en el `BearerAuthMiddleware`), no un HTML.
+
+### Lo que falta en el nginx público
+
+`/ws` lo sirve **el mismo proceso** que `/api/management/*` (`mcp_server.management_http.ws`), que escucha en el **puerto 8765** del host — no es el supervisor del chat (`:8770`, otro upstream). Alcanza con un location propio:
+
+```nginx
+# Bus de eventos del MCP (live tail de logs). Mismo upstream que
+# /api/management/*, que ya está proxeado.
+location = /ws {
+    proxy_pass http://127.0.0.1:8765;
+
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host       $host;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # Conexión long-lived: sin esto nginx la corta a los 60s.
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    proxy_buffering off;
+}
+```
+
+- **`location = /ws` (match exacto), no `location /ws`.** El prefijo capturaría también `/ws/chat` y lo mandaría al 8765 en vez del supervisor. Con el match exacto no hay forma de pisar el chat.
+- **No hace falta tocar `Authorization`**: el bearer viaja en el primer frame del protocolo, no en headers.
+
+Cuando ese bloque exista, la consola se enciende sola: no hay flag ni código que borrar.
+
+### Live tail en localhost
+
+El MCP escucha en `localhost:8765` **del host**, no está publicado. Con un túnel alcanza:
+
+```bash
+ssh -N -L 8765:localhost:8765 <user>@<host-del-mcp>
+```
+
+Y después una de las dos, según convenga:
+
+| Variable | Efecto |
+|---|---|
+| `VITE_DEV_WS_TARGET=http://localhost:8765` | El dev server proxea `/ws` al túnel. Mismo origin, sin CORS. |
+| `VITE_MCP_WS_URL=ws://localhost:8765/ws` | El cliente va derecho al túnel, sin pasar por el proxy de Vite. |
+
+El proxy de dev declara **`/ws/chat` antes que `/ws`**: `http-proxy` matchea por orden de inserción (no por prefijo más largo, como nginx), así que sin esa entrada explícita apuntar el bus a un túnel se llevaría puesto el chat.
+
+Ambas variables están documentadas en `.env.example`. Sin ninguna, el histórico anda igual y el vivo queda en "sólo histórico".
+
 ## Pendientes / TODOs
 
 - **Nota #681**: alias `@` para `src/` e infra de tests (`vitest`). Candidatos naturales a primer test, todos handlers puros: `sourceSelection`, `serializeFilters`, `topicsForSelection`, `mergeLogLines`, `liveFilter`.
-- **`location /ws` en el nginx público** — hablado con Giuliano, sin bug ni FR abiertos por decisión del user. Mientras no exista, sólo se ejercita la rama de degradación del cliente WS.
+- **`location = /ws` en el nginx público** — sigue faltando (verificado 2026-07-23; ver "Cómo habilitar el live tail"). Mientras no exista, sólo se ejercita la rama de degradación del cliente WS. Sin bug ni FR abiertos por decisión del user.
 - **Histograma de volumen por nivel** — chart hand-rolled sobre la ventana consultada. Se dejó afuera para no agregar superficie especulativa antes de usar la consola en serio.
 - **Producción sin ingesta** — el selector de entorno ya la contempla; cuando se habilite, no hay cambio de código: aparecen fuentes en `by_env.prod`.
