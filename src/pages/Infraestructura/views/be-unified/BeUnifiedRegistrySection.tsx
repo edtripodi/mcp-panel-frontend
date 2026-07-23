@@ -111,32 +111,13 @@ export function BeUnifiedRegistrySection({
     const filtered = includeOrphans
       ? allBuilds
       : allBuilds.filter((b) => !orphanIds.has(b.id));
+    // Orden cronológico: más reciente primero. Si la fila que corre en prod
+    // (verde) no es la primera, se ve de una que hay algo más nuevo sin
+    // deployar. Las huérfanas (viejas) caen solas al fondo por fecha.
     return [...filtered]
-      .sort((a, b) => {
-        const aPrio = getPriority(a, orphanIds.has(a.id));
-        const bPrio = getPriority(b, orphanIds.has(b.id));
-        if (aPrio !== bPrio) return aPrio - bPrio;
-        return b.created_at.localeCompare(a.created_at);
-      })
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, 30);
-
-    function getPriority(b: BuildRequest, isOrphan: boolean): number {
-      const isProd =
-        prodCurrentVersion != null &&
-        b.result?.version === prodCurrentVersion;
-      const isSbx = shaMatches(b.result?.sha, appliedShaLong);
-      if (isProd) return 0;
-      if (isSbx) return 1;
-      if (isOrphan) return 3;
-      return 2;
-    }
-  }, [
-    allBuilds,
-    includeOrphans,
-    orphanIds,
-    prodCurrentVersion,
-    appliedShaLong,
-  ]);
+  }, [allBuilds, includeOrphans, orphanIds]);
 
   // Build success más reciente (por `created_at`) entre los visibles — el
   // candidato natural a deployar. Se pinta warning cuando NO es el que corre

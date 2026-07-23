@@ -58,11 +58,24 @@ export function BeUnifiedBranchCard({
   const [expanded, setExpanded] = useState(false);
   const { sbx, registry, isRunningInProd, isCanonical } = branch;
 
-  const border = isRunningInProd
-    ? "border-success-300 bg-success-50/40"
-    : isCanonical
-      ? "border-primary-200 bg-primary-50/30"
-      : "border-default-200";
+  // El deploy prod matchea por `version`. Cuando la rama corre en prod pero su
+  // último build NO es el deployado, prod está atrás → toda la card va warning
+  // para señalizar "hay algo más nuevo sin deployar".
+  const latestVersion = registry.lastSuccessBuild?.result?.version ?? null;
+  const latestIsInProd =
+    isRunningInProd &&
+    latestVersion != null &&
+    latestVersion === branch.prod.version;
+  const prodBehind =
+    isRunningInProd && !latestIsInProd && branch.prod.version != null;
+
+  const border = prodBehind
+    ? "border-warning-300 bg-warning-50/40"
+    : isRunningInProd
+      ? "border-success-300 bg-success-50/40"
+      : isCanonical
+        ? "border-primary-200 bg-primary-50/30"
+        : "border-default-200";
 
   const drawerKey =
     sbx.worktreeLabel != null
@@ -81,11 +94,13 @@ export function BeUnifiedBranchCard({
           <GitBranch
             size={14}
             className={
-              isRunningInProd
-                ? "text-success"
-                : isCanonical
-                  ? "text-primary"
-                  : "text-default-400"
+              prodBehind
+                ? "text-warning"
+                : isRunningInProd
+                  ? "text-success"
+                  : isCanonical
+                    ? "text-primary"
+                    : "text-default-400"
             }
           />
           <code className="text-sm font-mono text-foreground truncate">
@@ -205,7 +220,8 @@ export function BeUnifiedBranchCard({
         <RegistryCell
           registry={registry}
           prod={branch.prod}
-          isRunningInProd={isRunningInProd}
+          latestIsInProd={latestIsInProd}
+          prodBehind={prodBehind}
         />
       </div>
 
@@ -293,22 +309,16 @@ function SbxCell({
 function RegistryCell({
   registry,
   prod,
-  isRunningInProd,
+  latestIsInProd,
+  prodBehind,
 }: {
   registry: BranchCard["registry"];
   prod: BranchCard["prod"];
-  isRunningInProd: boolean;
+  latestIsInProd: boolean;
+  prodBehind: boolean;
 }) {
   const last = registry.lastSuccessBuild;
   const latestVersion = last?.result?.version ?? null;
-  // El deploy prod matchea por `version`. Comparamos el último build contra el
-  // que corre en prod para desambiguar "último build" vs "build en prod" — la
-  // raíz de la confusión: la card mostraba el último build al lado del chip
-  // "corre en Prod" aunque prod estuviera un build atrás.
-  const latestIsInProd =
-    isRunningInProd && latestVersion != null && latestVersion === prod.version;
-  const prodBehind =
-    isRunningInProd && !latestIsInProd && prod.version != null;
 
   return (
     <div className="border border-default-200 rounded-md p-2 space-y-1 bg-content1">
