@@ -14,6 +14,10 @@ export interface LogsFeedProps {
   /** Ausente ⇒ las líneas no son clickeables (no hay dónde abrirlas). */
   onSelectLine?: (line: LogLineVM) => void;
   selectedId?: string;
+  /** `service/component` resaltado. Estado local del contenedor del feed —
+   *  sin Context: sólo las filas reaccionan, ni el árbol ni los contadores. */
+  hoveredSource?: string | null;
+  onHoverSource?: (source: string | null) => void;
 }
 
 /** Alto exacto de una fila en modo compacto. El windowing depende de que
@@ -28,6 +32,7 @@ const WRAP_TAIL = 600;
  *  suma dependencias). Sólo se montan las filas visibles + overscan. */
 export function LogsFeed({
   items, wrap, follow, isLoading, emptyLabel, onSelectLine, selectedId,
+  hoveredSource = null, onHoverSource,
 }: LogsFeedProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState({ top: 0, height: 480 });
@@ -83,6 +88,7 @@ export function LogsFeed({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
+        onMouseLeave={() => onHoverSource?.(null)}
         className="flex-1 min-h-0 overflow-auto bg-content1"
         role="log"
         aria-live="off"
@@ -119,7 +125,9 @@ export function LogsFeed({
                   item={item}
                   wrap={wrap}
                   isSelected={item.kind === "line" && item.id === selectedId}
+                  hoveredSource={hoveredSource}
                   onSelectLine={onSelectLine}
+                  onHoverSource={onHoverSource}
                 />
               ))}
             </div>
@@ -134,10 +142,14 @@ interface FeedRowProps {
   item: LogFeedItem;
   wrap: boolean;
   isSelected: boolean;
+  hoveredSource: string | null;
   onSelectLine?: (line: LogLineVM) => void;
+  onHoverSource?: (source: string | null) => void;
 }
 
-function FeedRow({ item, wrap, isSelected, onSelectLine }: FeedRowProps) {
+function FeedRow({
+  item, wrap, isSelected, hoveredSource, onSelectLine, onHoverSource,
+}: FeedRowProps) {
   if (item.kind === "divider") {
     return (
       <div
@@ -179,10 +191,13 @@ function FeedRow({ item, wrap, isSelected, onSelectLine }: FeedRowProps) {
   const meta = levelMeta(line.level);
   const isLive = line.origin === "live";
   const clickable = Boolean(onSelectLine);
+  const sourceKey = `${line.service}/${line.component}`;
+  const isHoveredSource = hoveredSource === sourceKey;
 
   return (
     <div
       style={wrap ? undefined : { height: ROW_H }}
+      onMouseEnter={() => onHoverSource?.(sourceKey)}
       role={clickable ? "button" : undefined}
       tabIndex={clickable ? 0 : undefined}
       aria-label={clickable ? `Ver detalle de la línea de ${line.service}` : undefined}
@@ -207,8 +222,12 @@ function FeedRow({ item, wrap, isSelected, onSelectLine }: FeedRowProps) {
         {formatLogTime(line.ts)}
       </span>
       <span className={`w-[68px] shrink-0 ${meta.text}`}>{meta.label}</span>
-      <span className="w-[150px] shrink-0 text-default-500 truncate">
-        {line.service}/{line.component}
+      <span
+        className={`w-[150px] shrink-0 truncate ${
+          isHoveredSource ? "text-primary font-medium" : "text-default-500"
+        }`}
+      >
+        {sourceKey}
       </span>
       <span
         className={`flex-1 min-w-0 ${meta.text} ${

@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import {
-  ArrowDownToLine, Pause, Play, Radio, RefreshCw, WrapText,
+  ArrowDownToLine, Download, Eraser, Pause, Play, Radio, RefreshCw, WrapText,
 } from "lucide-react";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 
@@ -16,6 +16,11 @@ export interface LogsToolbarProps {
   onToggleFollow: () => void;
   onToggleLive: () => void;
   onTogglePause: () => void;
+  /** Vacía lo que está en pantalla sin tocar la conexión ni los filtros. */
+  onClear: () => void;
+  /** Baja el buffer visible como `.log`. Deshabilitado si no hay nada. */
+  onDownload: () => void;
+  canDownload: boolean;
   /** Vuelve a anclar la ventana del histórico al ahora y refetchea. */
   onReload: () => void;
   /** Contenido extra a la izquierda (chip de conexión, contadores). */
@@ -27,9 +32,9 @@ export interface LogsToolbarProps {
 /** Barra de acciones de la consola. Todo icon-only lleva `aria-label` +
  *  `AppTooltip variant="action"`. */
 export function LogsToolbar({
-  wrap, follow, live, paused, isFetching,
+  wrap, follow, live, paused, isFetching, canDownload,
   onToggleWrap, onToggleFollow, onToggleLive, onTogglePause, onReload,
-  startContent, endContent,
+  onClear, onDownload, startContent, endContent,
 }: LogsToolbarProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -114,6 +119,37 @@ export function LogsToolbar({
             onPress={onToggleWrap}
           >
             <WrapText size={16} />
+          </Button>
+        </AppTooltip>
+
+        <AppTooltip
+          variant="action"
+          title="Vaciar lo que está en pantalla (no toca filtros ni conexión)"
+        >
+          <Button
+            isIconOnly
+            size="sm"
+            variant="light"
+            aria-label="Vaciar la consola"
+            onPress={onClear}
+          >
+            <Eraser size={16} />
+          </Button>
+        </AppTooltip>
+
+        <AppTooltip
+          variant="action"
+          title="Descargar como .log lo que está en pantalla"
+        >
+          <Button
+            isIconOnly
+            size="sm"
+            variant="light"
+            aria-label="Descargar los logs visibles"
+            isDisabled={!canDownload}
+            onPress={onDownload}
+          >
+            <Download size={16} />
           </Button>
         </AppTooltip>
 

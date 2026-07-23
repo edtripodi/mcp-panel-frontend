@@ -29,7 +29,9 @@ import {
   resolveLogsRange,
   selectionToQueryPlan,
 } from "../utils/serializeFilters";
+import { downloadLogs } from "../utils/downloadLogs";
 import { topicsForSelection } from "../utils/topicsForSelection";
+import { LogLineModal } from "./LogLineModal";
 import { LogsConnectionChip } from "./LogsConnectionChip";
 import { LogsFeed } from "./LogsFeed";
 import { LogsFilters } from "./LogsFilters";
@@ -65,6 +67,12 @@ interface ConsoleState {
   follow: boolean;
   wrap: boolean;
   paused: boolean;
+  /** `service/component` resaltado al pasar el mouse. Local: ni el árbol ni
+   *  los contadores reaccionan. */
+  hoveredSource: string | null;
+  /** Ítems escondidos por "limpiar" — corte, no borrado: el backfill sigue
+   *  en la cache de TanStack. */
+  clearedAt: string | null;
   limit: number;
   /** Instante contra el que se calcula la ventana relativa del histórico.
    *  Ver `resolveLogsRange`. */
@@ -89,6 +97,8 @@ export function LogsConsolePanel({
     follow: true,
     wrap: false,
     paused: false,
+    hoveredSource: null,
+    clearedAt: null,
     limit: PAGE_SIZE,
     anchorMs: Date.now(),
   });
@@ -207,12 +217,30 @@ export function LogsConsolePanel({
     [live.lines, selection, envs, filters],
   );
 
-  const lines = useMemo(
+  const merged = useMemo(
     () => mergeBackfillAndLive(backfill, liveVisible, LIVE_CAP),
     [backfill, liveVisible],
   );
 
-  const items = useMemo(() => buildFeedItems(lines, live.lags), [lines, live.lags]);
+  // "Limpiar" es un corte por timestamp, no un borrado: lo que llega después
+  // sigue entrando y el backfill queda intacto en la cache.
+  const lines = useMemo(
+    () =>
+      state.clearedAt
+        ? merged.filter((l) => compareLogTs(l.ts, state.clearedAt ?? "") > 0)
+        : merged,
+    [merged, state.clearedAt],
+  );
+
+  const items = useMemo(
+    () => buildFeedItems(lines, live.lags),
+    [lines, live.lags],
+  );
+
+  const openLine = useMemo(
+    () => (view.line ? lines.find((l) => l.id === view.line) ?? null : null),
+    [view.line, lines],
+  );
 
   // ---- Render -------------------------------------------------------------
 
@@ -238,8 +266,11 @@ export function LogsConsolePanel({
         onTogglePause={() => patch({ paused: !state.paused })}
         onReload={() => {
           setLive({ lines: [], lags: [] });
-          patch({ anchorMs: Date.now(), limit: PAGE_SIZE });
+          patch({ anchorMs: Date.now(), limit: PAGE_SIZE, clearedAt: null });
         }}
+        onClear={() => patch({ clearedAt: new Date().toISOString() })}
+        onDownload={() => downloadLogs(lines, downloadContext(filters, selection))}
+        canDownload={lines.length > 0}
         startContent={
           <>
             <Chip size="sm" variant="flat" color="default">
@@ -327,9 +358,43 @@ export function LogsConsolePanel({
         follow={state.follow}
         isLoading={historyQuery.isLoading}
         emptyLabel={emptyLabel}
+        hoveredSource={state.hoveredSource}
+        onHoverSource={(hoveredSource) => patch({ hoveredSource })}
+        selectedId={view.line || undefined}
+        onSelectLine={
+          variant === "full"
+            ? (line) => onPatchView({ line: line.id })
+            : undefined
+        }
       />
+
+      {variant === "full" && (
+        <LogLineModal
+          line={openLine}
+          onClose={() => onPatchView({ line: "" })}
+        />
+      )}
     </div>
   );
+}
+
+/** Contexto que se escribe en la cabecera del `.log` exportado, para que el
+ *  archivo se explique solo cuando se comparte. */
+function downloadContext(
+  filters: LogsFiltersState,
+  selection: SourceSelection,
+): string {
+  const parts = [`env=${filters.env}`];
+  parts.push(
+    selection.length > 0
+      ? `fuentes=${selection.join(" ")}`
+      : "fuentes=todo el entorno",
+  );
+  if (filters.levels.length > 0) parts.push(`nivel=${filters.levels.join(",")}`);
+  if (filters.logger) parts.push(`logger=${filters.logger}`);
+  if (filters.q) parts.push(`texto=${filters.q}`);
+  if (filters.regex) parts.push(`regex=${filters.regex}`);
+  return parts.join(" · ");
 }
 
 /** Vuelca un lote del WS al buffer. El orden se garantiza DENTRO de cada
