@@ -1,13 +1,21 @@
 import { Button } from "@heroui/button";
-import { ArrowDownToLine, RefreshCw, WrapText } from "lucide-react";
+import {
+  ArrowDownToLine, Pause, Play, Radio, RefreshCw, WrapText,
+} from "lucide-react";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 
 export interface LogsToolbarProps {
   wrap: boolean;
   follow: boolean;
+  /** Enganchar el bus de eventos (view-mode `live`). */
+  live: boolean;
+  /** Congelar el volcado del buffer sin cortar la conexión. */
+  paused: boolean;
   isFetching: boolean;
   onToggleWrap: () => void;
   onToggleFollow: () => void;
+  onToggleLive: () => void;
+  onTogglePause: () => void;
   /** Vuelve a anclar la ventana del histórico al ahora y refetchea. */
   onReload: () => void;
   /** Contenido extra a la izquierda (chip de conexión, contadores). */
@@ -19,7 +27,8 @@ export interface LogsToolbarProps {
 /** Barra de acciones de la consola. Todo icon-only lleva `aria-label` +
  *  `AppTooltip variant="action"`. */
 export function LogsToolbar({
-  wrap, follow, isFetching, onToggleWrap, onToggleFollow, onReload,
+  wrap, follow, live, paused, isFetching,
+  onToggleWrap, onToggleFollow, onToggleLive, onTogglePause, onReload,
   startContent, endContent,
 }: LogsToolbarProps) {
   return (
@@ -29,6 +38,47 @@ export function LogsToolbar({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        <AppTooltip
+          variant="action"
+          title={live ? "Desenganchar el tail en vivo" : "Enganchar el tail en vivo"}
+        >
+          <Button
+            isIconOnly
+            size="sm"
+            variant={live ? "flat" : "light"}
+            color={live ? "success" : "default"}
+            aria-label={
+              live ? "Desenganchar el tail en vivo" : "Enganchar el tail en vivo"
+            }
+            aria-pressed={live}
+            onPress={onToggleLive}
+          >
+            <Radio size={16} />
+          </Button>
+        </AppTooltip>
+
+        <AppTooltip
+          variant="action"
+          title={
+            paused
+              ? "Reanudar el volcado de líneas nuevas"
+              : "Congelar el feed sin cortar la conexión"
+          }
+        >
+          <Button
+            isIconOnly
+            size="sm"
+            variant={paused ? "flat" : "light"}
+            color={paused ? "warning" : "default"}
+            isDisabled={!live}
+            aria-label={paused ? "Reanudar el feed" : "Pausar el feed"}
+            aria-pressed={paused}
+            onPress={onTogglePause}
+          >
+            {paused ? <Play size={16} /> : <Pause size={16} />}
+          </Button>
+        </AppTooltip>
+
         <AppTooltip
           variant="action"
           title={follow ? "Dejar de seguir el final" : "Seguir el final del feed"}

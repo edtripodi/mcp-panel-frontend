@@ -2,8 +2,13 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  useEffect, useMemo, useRef, useState, useSyncExternalStore,
+} from "react";
 import { getBuscarLogs } from "../../../api/logsClient";
+import { logsWs, type LogsWsPayload } from "../../../api/logsWsClient";
+import type { LogEnv } from "../../../api/types";
+import { getAccessToken } from "../../../auth/token";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import {
   EMPTY_LOGS_FILTERS,
@@ -13,13 +18,19 @@ import {
   type SourceSelection,
 } from "../types/filters";
 import type { LogFeedItem, LogLineVM } from "../types/logLine";
-import { formatLogDay } from "../utils/formatLogTime";
-import { mergeHistoryPages } from "../utils/mergeLogLines";
+import type { LogsLagMark } from "../types/logsWs";
+import { formatLogDay, formatLogTime } from "../utils/formatLogTime";
+import { matchesLiveFilters, matchesSelection } from "../utils/liveFilter";
+import {
+  compareLogTs, mergeBackfillAndLive, mergeHistoryPages,
+} from "../utils/mergeLogLines";
 import {
   filtersToServerParams,
   resolveLogsRange,
   selectionToQueryPlan,
 } from "../utils/serializeFilters";
+import { topicsForSelection } from "../utils/topicsForSelection";
+import { LogsConnectionChip } from "./LogsConnectionChip";
 import { LogsFeed } from "./LogsFeed";
 import { LogsFilters } from "./LogsFilters";
 import { LogsToolbar } from "./LogsToolbar";
@@ -31,8 +42,8 @@ export interface LogsConsolePanelProps {
   onPatchFilters: (patch: Partial<LogsFiltersState>) => void;
   view: LogsViewState;
   onPatchView: (patch: Partial<LogsViewState>) => void;
-  /** `full`: toolbar completa + modal de detalle. `embedded`: toolbar
-   *  mínima, alto acotado. */
+  /** `full`: toolbar completa + modal de detalle. `embedded`: filtros
+   *  adentro (no hay columna lateral) y alto acotado. */
   variant?: "full" | "embedded";
   /** Sólo embebido; ausente ⇒ no se rendea el CTA. */
   onOpenFullConsole?: () => void;
@@ -42,17 +53,30 @@ export interface LogsConsolePanelProps {
  *  endpoint (2000). */
 const PAGE_SIZE = 200;
 const MAX_LIMIT = 2000;
+/** Cada cuánto se vuelca el buffer del WS al estado. Un `setState` por
+ *  línea repintaría la consola ~27 veces por segundo. */
+const FLUSH_MS = 250;
+/** Techo del ring del vivo + de la lista final. */
+const LIVE_CAP = 5000;
+const LAG_CAP = 50;
+const BOTH_ENVS: readonly LogEnv[] = ["sandbox", "prod"];
 
 interface ConsoleState {
   follow: boolean;
   wrap: boolean;
+  paused: boolean;
   limit: number;
   /** Instante contra el que se calcula la ventana relativa del histórico.
    *  Ver `resolveLogsRange`. */
   anchorMs: number;
 }
 
-/** Consola de logs: backfill histórico + (Fase 4) tail en vivo.
+interface LiveBuffer {
+  lines: LogLineVM[];
+  lags: LogsLagMark[];
+}
+
+/** Consola de logs: backfill histórico + tail en vivo.
  *
  *  Agnóstica al contenedor — no rendea `Card`, `Modal`, `Drawer`, `<h1>` ni
  *  botón de cierre. En `/logs` el padre es una `Card`; en `/infraestructura`
@@ -64,11 +88,22 @@ export function LogsConsolePanel({
   const [state, setState] = useState<ConsoleState>({
     follow: true,
     wrap: false,
+    paused: false,
     limit: PAGE_SIZE,
     anchorMs: Date.now(),
   });
   const patch = (p: Partial<ConsoleState>) =>
     setState((prev) => ({ ...prev, ...p }));
+
+  const [live, setLive] = useState<LiveBuffer>({ lines: [], lags: [] });
+  const wsState = useSyncExternalStore(logsWs.subscribe, logsWs.getState);
+
+  const envs = useMemo<readonly LogEnv[]>(
+    () => (filters.env === "all" ? BOTH_ENVS : [filters.env]),
+    [filters.env],
+  );
+
+  // ---- Histórico (server-side) -------------------------------------------
 
   const queryPlan = useMemo(
     () => selectionToQueryPlan(selection),
@@ -109,7 +144,77 @@ export function LogsConsolePanel({
     [historyQuery.data, state.limit],
   );
 
-  const items = useMemo(() => buildFeedItems(backfill), [backfill]);
+  // ---- Tail en vivo (WS) --------------------------------------------------
+
+  const topicsPlan = useMemo(
+    () => topicsForSelection(selection, envs),
+    [selection, envs],
+  );
+
+  // El flush corre en un `setInterval` de larga vida: no puede depender de
+  // `state.paused` por closure sin recrear la conexión en cada toggle.
+  const pausedRef = useRef(state.paused);
+  useEffect(() => {
+    pausedRef.current = state.paused;
+  }, [state.paused]);
+
+  const pendingRef = useRef<LogsWsPayload[]>([]);
+
+  useEffect(() => {
+    if (!view.live) {
+      logsWs.disconnect();
+      return;
+    }
+    logsWs.connect(getAccessToken);
+    const off = logsWs.onEvent((payload) => {
+      pendingRef.current.push(payload);
+      // Sin límite, una pausa larga con tráfico alto crece sin techo.
+      if (pendingRef.current.length > LIVE_CAP) {
+        pendingRef.current = pendingRef.current.slice(-LIVE_CAP);
+      }
+    });
+    const timer = window.setInterval(() => {
+      if (pausedRef.current) return;
+      if (pendingRef.current.length === 0) return;
+      const batch = pendingRef.current;
+      pendingRef.current = [];
+      setLive((prev) => appendBatch(prev, batch));
+    }, FLUSH_MS);
+
+    // Sin StrictMode no hay doble montaje que enmascare una fuga: este
+    // cleanup es el único que corre.
+    return () => {
+      off();
+      window.clearInterval(timer);
+      logsWs.disconnect();
+    };
+  }, [view.live]);
+
+  useEffect(() => {
+    if (!view.live) return;
+    logsWs.setTopics(topicsPlan.topics);
+  }, [view.live, topicsPlan.topics]);
+
+  // Filtro client-side autorizado: el WS sólo filtra por topic; nivel/q/regex
+  // se aplican al buffer live. El histórico sigue 100% server-side.
+  const liveVisible = useMemo(
+    () =>
+      live.lines.filter(
+        (l) =>
+          matchesSelection(l, selection, envs) &&
+          matchesLiveFilters(l, filters),
+      ),
+    [live.lines, selection, envs, filters],
+  );
+
+  const lines = useMemo(
+    () => mergeBackfillAndLive(backfill, liveVisible, LIVE_CAP),
+    [backfill, liveVisible],
+  );
+
+  const items = useMemo(() => buildFeedItems(lines, live.lags), [lines, live.lags]);
+
+  // ---- Render -------------------------------------------------------------
 
   const canLoadMore =
     backfill.length >= state.limit && state.limit < MAX_LIMIT;
@@ -124,15 +229,28 @@ export function LogsConsolePanel({
       <LogsToolbar
         wrap={state.wrap}
         follow={state.follow}
+        live={view.live}
+        paused={state.paused}
         isFetching={historyQuery.isFetching}
         onToggleWrap={() => patch({ wrap: !state.wrap })}
         onToggleFollow={() => patch({ follow: !state.follow })}
-        onReload={() => patch({ anchorMs: Date.now(), limit: PAGE_SIZE })}
+        onToggleLive={() => onPatchView({ live: !view.live })}
+        onTogglePause={() => patch({ paused: !state.paused })}
+        onReload={() => {
+          setLive({ lines: [], lags: [] });
+          patch({ anchorMs: Date.now(), limit: PAGE_SIZE });
+        }}
         startContent={
           <>
             <Chip size="sm" variant="flat" color="default">
-              {backfill.length} líneas
+              {lines.length} líneas
             </Chip>
+            {view.live && (
+              <LogsConnectionChip
+                state={wsState}
+                onReconnect={() => logsWs.connect(getAccessToken)}
+              />
+            )}
             {variant === "full" && (
               <span className="text-xs text-default-500 truncate min-w-0">
                 {rangeLabel(range, view.preset)}
@@ -149,6 +267,17 @@ export function LogsConsolePanel({
         }
       />
 
+      {/* En `/logs` los filtros viven en la columna izquierda de la página;
+          el embed no tiene esa columna, así que se los lleva adentro. */}
+      {variant === "embedded" && (
+        <LogsFilters
+          filters={filters}
+          onPatch={onPatchFilters}
+          onReset={() => onPatchFilters(EMPTY_LOGS_FILTERS)}
+          showEnvFilter={false}
+        />
+      )}
+
       {queryPlan.collapsedToServices && (
         <div className="bg-warning-50 border border-warning-200 rounded-md p-2 text-xs text-warning">
           Seleccionaste más fuentes de las que el histórico puede consultar en
@@ -160,15 +289,18 @@ export function LogsConsolePanel({
         </div>
       )}
 
-      {/* En `/logs` los filtros viven en la columna izquierda de la página;
-          el embed no tiene esa columna, así que se los lleva adentro. */}
-      {variant === "embedded" && (
-        <LogsFilters
-          filters={filters}
-          onPatch={onPatchFilters}
-          onReset={() => onPatchFilters(EMPTY_LOGS_FILTERS)}
-          showEnvFilter={false}
-        />
+      {topicsPlan.dropped > 0 && view.live && (
+        <div className="bg-warning-50 border border-warning-200 rounded-md p-2 text-xs text-warning">
+          El bus acepta hasta 50 canales por conexión: {topicsPlan.dropped}{" "}
+          quedaron sin suscribir. Acotá la selección para verlos en vivo.
+        </div>
+      )}
+
+      {state.paused && (
+        <div className="bg-warning-50 border border-warning-200 rounded-md p-2 text-xs text-warning">
+          Feed congelado — las líneas nuevas se siguen acumulando y aparecen
+          al reanudar.
+        </div>
       )}
 
       {historyQuery.isError && <ApiErrorMessage error={historyQuery.error} />}
@@ -200,12 +332,54 @@ export function LogsConsolePanel({
   );
 }
 
-/** Líneas → ítems del feed, insertando el corte de día. El corte se calcula
- *  sobre la fecha en ART, que es la que ve el usuario. */
-function buildFeedItems(lines: readonly LogLineVM[]): LogFeedItem[] {
+/** Vuelca un lote del WS al buffer. El orden se garantiza DENTRO de cada
+ *  topic, no entre topics: se ordena el lote por `ts` y se anexa — la
+ *  ventana de reordenamiento es la del flush (250ms), que es exactamente lo
+ *  que el contrato permite prometer. */
+function appendBatch(prev: LiveBuffer, batch: LogsWsPayload[]): LiveBuffer {
+  const newLines: LogLineVM[] = [];
+  const newLags: LogsLagMark[] = [];
+  for (const p of batch) {
+    if (p.kind === "line") newLines.push(p.line);
+    else newLags.push(p.mark);
+  }
+  newLines.sort((a, b) => compareLogTs(a.ts, b.ts));
+
+  const lines = [...prev.lines, ...newLines];
+  const lags = [...prev.lags, ...newLags];
+  return {
+    lines: lines.length > LIVE_CAP ? lines.slice(lines.length - LIVE_CAP) : lines,
+    lags: lags.length > LAG_CAP ? lags.slice(lags.length - LAG_CAP) : lags,
+  };
+}
+
+/** Líneas + marcas de lag → ítems del feed, con los cortes que el usuario
+ *  necesita: el día (en ART, que es lo que ve), el arranque del vivo, y los
+ *  tramos donde el server descartó eventos. */
+function buildFeedItems(
+  lines: readonly LogLineVM[],
+  lags: readonly LogsLagMark[],
+): LogFeedItem[] {
   const out: LogFeedItem[] = [];
+  const sortedLags = [...lags].sort((a, b) => compareLogTs(a.at, b.at));
+  let lagIdx = 0;
   let lastDay = "";
+  let liveMarked = false;
+
+  const pushLagsUpTo = (ts: string) => {
+    while (
+      lagIdx < sortedLags.length &&
+      compareLogTs(sortedLags[lagIdx].at, ts) <= 0
+    ) {
+      const mark = sortedLags[lagIdx];
+      out.push({ kind: "lag", id: mark.id, topic: mark.topic, at: mark.at });
+      lagIdx += 1;
+    }
+  };
+
   for (const line of lines) {
+    pushLagsUpTo(line.ts);
+
     const day = formatLogDay(line.ts);
     if (day !== lastDay) {
       out.push({
@@ -216,8 +390,26 @@ function buildFeedItems(lines: readonly LogLineVM[]): LogFeedItem[] {
       });
       lastDay = day;
     }
+
+    if (!liveMarked && line.origin === "live") {
+      out.push({
+        kind: "divider",
+        id: `live-${line.id}`,
+        label: `en vivo desde ${formatLogTime(line.ts)}`,
+        tone: "live",
+      });
+      liveMarked = true;
+    }
+
     out.push({ kind: "line", id: line.id, line });
   }
+
+  while (lagIdx < sortedLags.length) {
+    const mark = sortedLags[lagIdx];
+    out.push({ kind: "lag", id: mark.id, topic: mark.topic, at: mark.at });
+    lagIdx += 1;
+  }
+
   return out;
 }
 
@@ -226,7 +418,9 @@ function rangeLabel(
   preset: LogsViewState["preset"],
 ): string {
   if (preset !== "custom") return `Ventana: ${LOGS_RANGE_LABELS[preset]}`;
-  if (!range.since && !range.until) return "Ventana: 24 horas (default del server)";
+  if (!range.since && !range.until) {
+    return "Ventana: 24 horas (default del server)";
+  }
   if (range.since && range.until) {
     return `${formatLogDay(range.since)} → ${formatLogDay(range.until)}`;
   }
