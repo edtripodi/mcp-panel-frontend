@@ -42,7 +42,9 @@ export function LogsEnvTabs({ value, onChange }: Props) {
             aria-selected={isActive}
             onClick={() => onChange(t.env)}
             className={[
-              "min-h-11 flex-1 min-w-0 px-2 flex items-center justify-center gap-1.5",
+              // 44px de target táctil en mobile; en desktop se compacta.
+              "min-h-11 md:min-h-9 flex-1 min-w-0 px-2",
+              "flex items-center justify-center gap-1.5",
               "border-b-2 text-sm transition-colors outline-none",
               "focus-visible:ring-2 focus-visible:ring-primary rounded-t",
               isActive
@@ -50,7 +52,7 @@ export function LogsEnvTabs({ value, onChange }: Props) {
                 : "border-transparent text-default-500 hover:text-foreground hover:border-default-300",
             ].join(" ")}
           >
-            <Icon size={16} className="shrink-0" />
+            <Icon size={14} className="shrink-0" />
             <span className="truncate">{t.label}</span>
           </button>
         );

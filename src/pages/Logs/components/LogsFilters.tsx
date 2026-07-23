@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getBuscarLogs } from "../../../api/logsClient";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import SelectorRangoHoras from "../../../components/SelectorRangoHoras/SelectorRangoHoras";
 import {
   SearchModeSelector, type SearchMode,
@@ -174,8 +175,13 @@ export function LogsFilters({
     text.search !== (mode === "regex" ? filters.regex : filters.q);
   const loggerDirty = text.logger !== filters.logger;
 
+  const active = hasActiveLogsFilters(filters);
+
+  // Sin labels: en una columna de 3/12 cada label flotante cuesta ~20px de
+  // alto por control. El placeholder dice lo mismo y el `aria-label` cubre la
+  // accesibilidad, así que los cuatro controles quedan a 32px parejos.
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {showEnvFilter && (
         <LogsEnvTabs
           value={filters.env}
@@ -183,37 +189,18 @@ export function LogsFilters({
         />
       )}
 
-      {/* Columna angosta del layout (3/12): los controles ocupan el ancho
-          completo en los tres breakpoints. */}
-      <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-3">
-        <div className="col-span-4 md:col-span-8 xl:col-span-12">
-          <SelectorRangoHoras
-            periodo={preset}
-            desde={filters.since}
-            hasta={filters.until}
-            onChange={(periodo, desde, hasta) => {
-              onPresetChange(periodo);
-              onPatch({ since: desde, until: hasta });
-            }}
-            onReset={() => {
-              onPresetChange(DEFAULT_LOGS_VIEW.preset);
-              onPatch({ since: "", until: "" });
-            }}
-          />
-        </div>
-
-        <div className="col-span-4 md:col-span-8 xl:col-span-12">
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0">
           <Select
             size="sm"
             variant="bordered"
-            label="Nivel"
             aria-label="Nivel"
+            placeholder="Nivel — todos"
             selectionMode="multiple"
             selectedKeys={new Set(filters.levels)}
             onSelectionChange={(keys) =>
               onPatch({ levels: Array.from(keys).map(String) })
             }
-            description="Vacío = todos los niveles."
           >
             {LOG_LEVEL_OPTIONS.map((lvl) => (
               <SelectItem key={lvl} textValue={lvl}>
@@ -223,113 +210,124 @@ export function LogsFilters({
           </Select>
         </div>
 
-        <div className="col-span-4 md:col-span-8 xl:col-span-12">
-          <Autocomplete
-            size="sm"
-            variant="bordered"
-            label="Logger"
-            aria-label="Logger"
-            placeholder={
-              loggersQuery.isLoading
-                ? "Buscando loggers…"
-                : "Todos los loggers"
-            }
-            allowsCustomValue
-            isLoading={loggersQuery.isLoading}
-            color={loggerDirty ? "warning" : "default"}
-            items={loggerOptions}
-            inputValue={text.logger}
-            onInputChange={(v) => {
-              loggerTextRef.current = v;
-              setText((prev) => ({ ...prev, logger: v }));
-            }}
-            onSelectionChange={(key) => {
-              // `null` llega tanto al aceptar un valor fuera de la lista
-              // (`allowsCustomValue`) como al limpiar con la X: en los dos
-              // casos el texto del input ya es el valor real.
-              const value = key == null ? loggerTextRef.current : String(key);
-              loggerTextRef.current = value;
-              setText((prev) => ({ ...prev, logger: value }));
-              commitLogger(value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commitLogger(loggerTextRef.current);
-            }}
-            onBlur={() => commitLogger(loggerTextRef.current)}
-            description={
-              loggerOptions.length > 0
-                ? `${loggerOptions.length} en la ventana — o escribí uno.`
-                : "Aparecen los que hayan logueado en la ventana elegida."
-            }
-          >
-            {(item) => (
-              <AutocompleteItem key={item.logger} textValue={item.logger}>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-mono text-xs">
-                    {item.logger}
-                  </span>
-                  {item.count > 0 && (
-                    <span className="text-[10px] text-default-400 tabular-nums shrink-0">
-                      {item.count}
-                    </span>
-                  )}
-                </div>
-              </AutocompleteItem>
-            )}
-          </Autocomplete>
-        </div>
+        <SelectorRangoHoras
+          iconOnly
+          periodo={preset}
+          desde={filters.since}
+          hasta={filters.until}
+          onChange={(periodo, desde, hasta) => {
+            onPresetChange(periodo);
+            onPatch({ since: desde, until: hasta });
+          }}
+          onReset={() => {
+            onPresetChange(DEFAULT_LOGS_VIEW.preset);
+            onPatch({ since: "", until: "" });
+          }}
+        />
 
-        <div className="col-span-4 md:col-span-8 xl:col-span-12">
-          <Input
-            size="sm"
-            variant="bordered"
-            label="Buscar en el mensaje"
-            aria-label={
-              mode === "regex"
-                ? "Buscar por expresión regular POSIX"
-                : "Buscar texto en el mensaje"
-            }
-            placeholder={
-              mode === "regex" ? "POSIX — Enter para aplicar" : "Enter para aplicar"
-            }
-            color={searchDirty ? "warning" : "default"}
-            value={text.search}
-            onValueChange={(v) => setText((prev) => ({ ...prev, search: v }))}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commitSearch(text.search, mode);
-              }
-            }}
-            onBlur={() => commitSearch(text.search, mode)}
-            startContent={
-              <SearchModeSelector
-                value={mode}
-                onChange={handleModeChange}
-                labels={SEARCH_LABELS}
-                modes={SEARCH_MODES}
-              />
-            }
-            description={
-              mode === "regex"
-                ? "Se compila server-side: uno inválido devuelve error."
-                : "Substring, sin distinguir mayúsculas."
-            }
-          />
-        </div>
-      </div>
-
-      <div className="flex justify-end">
-        <Button
-          size="sm"
-          variant="light"
-          startContent={<RotateCcw size={14} />}
-          isDisabled={!hasActiveLogsFilters(filters)}
-          onPress={onReset}
+        <AppTooltip
+          variant="action"
+          title={
+            active
+              ? "Limpiar todos los filtros"
+              : "No hay filtros activos para limpiar"
+          }
         >
-          Limpiar filtros
-        </Button>
+          <span className="inline-flex">
+            <Button
+              isIconOnly
+              size="sm"
+              variant="light"
+              aria-label="Limpiar todos los filtros"
+              isDisabled={!active}
+              onPress={onReset}
+            >
+              <RotateCcw size={16} />
+            </Button>
+          </span>
+        </AppTooltip>
       </div>
+
+      <Input
+        size="sm"
+        variant="bordered"
+        aria-label={
+          mode === "regex"
+            ? "Buscar por expresión regular POSIX"
+            : "Buscar texto en el mensaje"
+        }
+        placeholder={
+          mode === "regex" ? "POSIX — Enter para aplicar" : "Enter para aplicar"
+        }
+        color={searchDirty ? "warning" : "default"}
+        value={text.search}
+        onValueChange={(v) => setText((prev) => ({ ...prev, search: v }))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commitSearch(text.search, mode);
+          }
+        }}
+        onBlur={() => commitSearch(text.search, mode)}
+        startContent={
+          <SearchModeSelector
+            value={mode}
+            onChange={handleModeChange}
+            labels={SEARCH_LABELS}
+            modes={SEARCH_MODES}
+          />
+        }
+      />
+
+      {/* El logger va después de la búsqueda: se elige sobre lo que ya se
+          está mirando, no antes de mirar. */}
+      <Autocomplete
+        size="sm"
+        variant="bordered"
+        aria-label="Logger"
+        placeholder={
+          loggersQuery.isLoading
+            ? "Buscando loggers…"
+            : loggerOptions.length > 0
+              ? `Logger — ${loggerOptions.length} en la ventana`
+              : "Logger — todos"
+        }
+        allowsCustomValue
+        isLoading={loggersQuery.isLoading}
+        color={loggerDirty ? "warning" : "default"}
+        items={loggerOptions}
+        inputValue={text.logger}
+        onInputChange={(v) => {
+          loggerTextRef.current = v;
+          setText((prev) => ({ ...prev, logger: v }));
+        }}
+        onSelectionChange={(key) => {
+          // `null` llega tanto al aceptar un valor fuera de la lista
+          // (`allowsCustomValue`) como al limpiar con la X: en los dos casos
+          // el texto del input ya es el valor real.
+          const value = key == null ? loggerTextRef.current : String(key);
+          loggerTextRef.current = value;
+          setText((prev) => ({ ...prev, logger: value }));
+          commitLogger(value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commitLogger(loggerTextRef.current);
+        }}
+        onBlur={() => commitLogger(loggerTextRef.current)}
+      >
+        {(item) => (
+          <AutocompleteItem key={item.logger} textValue={item.logger}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="truncate font-mono text-xs">{item.logger}</span>
+              {item.count > 0 && (
+                <span className="text-[10px] text-default-400 tabular-nums shrink-0">
+                  {item.count}
+                </span>
+              )}
+            </div>
+          </AutocompleteItem>
+        )}
+      </Autocomplete>
     </div>
   );
 }

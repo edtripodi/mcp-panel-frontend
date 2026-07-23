@@ -9,9 +9,11 @@ import {
 } from "@internationalized/date";
 import { Clock, RotateCcw } from "lucide-react";
 
+import { AppTooltip } from "../ChartTooltipCard";
 import {
   formatearRangoVisual,
   OPCIONES_RANGO_HORAS,
+  RANGO_HORAS_LABELS,
   type RangoHorasKey,
 } from "./utils/rangoHoras";
 
@@ -35,6 +37,10 @@ interface Props {
   /** Variante inline: omite el header (label + "Reiniciar") y renderiza sólo
    *  el Select. */
   inline?: boolean;
+  /** Variante icon-only: un botón con reloj que abre el menú de presets (y,
+   *  dentro del mismo popover, el rango personalizado). Para barras de
+   *  filtros compactas donde el Select completo no entra. */
+  iconOnly?: boolean;
   /** Override del startContent del Select (default: ícono `Clock`). */
   startContent?: React.ReactNode;
   /** Contenido adicional al final del Select. */
@@ -63,11 +69,14 @@ const SelectorRangoHoras: React.FC<Props> = ({
   onReset,
   label = "Ventana",
   inline = false,
+  iconOnly = false,
   startContent,
   endContent,
 }) => {
   const [isSelectOpen, setIsSelectOpen] = useState(false);
   const [isCustomPopoverOpen, setIsCustomPopoverOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [showCustomInMenu, setShowCustomInMenu] = useState(false);
   const [tempDesde, setTempDesde] = useState(desde);
   const [tempHasta, setTempHasta] = useState(hasta);
 
@@ -93,6 +102,121 @@ const SelectorRangoHoras: React.FC<Props> = ({
   };
 
   const hasValue = periodo === "custom" ? desde !== "" || hasta !== "" : true;
+
+  /** Texto del rango vigente — trigger del modo icon-only y su tooltip. */
+  const resumen =
+    periodo === "custom"
+      ? `${formatearRangoVisual(desde) || "inicio"} → ${
+          formatearRangoVisual(hasta) || "ahora"
+        }`
+      : RANGO_HORAS_LABELS[periodo];
+
+  const rangePicker = (
+    <I18nProvider locale="es-AR">
+      <DateRangePicker
+        aria-label="Rango manual con hora"
+        size="sm"
+        granularity="minute"
+        hideTimeZone
+        maxValue={now(getLocalTimeZone())}
+        value={
+          toZoned(tempDesde) && toZoned(tempHasta)
+            ? { start: toZoned(tempDesde)!, end: toZoned(tempHasta)! }
+            : null
+        }
+        onChange={(r) => {
+          if (!r) return;
+          setTempDesde(r.start.toDate().toISOString());
+          setTempHasta(r.end.toDate().toISOString());
+        }}
+      />
+    </I18nProvider>
+  );
+
+  if (iconOnly) {
+    return (
+      <Popover
+        isOpen={isMenuOpen}
+        onOpenChange={(open) => {
+          setIsMenuOpen(open);
+          if (!open) setShowCustomInMenu(false);
+        }}
+        placement="bottom-end"
+      >
+        {/* El `<span>` intermedio es el patrón del panel para combinar
+            tooltip + trigger de popover sin pisarse los refs. */}
+        <AppTooltip variant="action" title={`${label}: ${resumen}`}>
+          <span className="inline-flex">
+            <PopoverTrigger>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="flat"
+                aria-label={`${label}: ${resumen}`}
+              >
+                <Clock size={16} />
+              </Button>
+            </PopoverTrigger>
+          </span>
+        </AppTooltip>
+
+        <PopoverContent className="p-1 w-auto bg-content2 border-2 border-default-300 shadow-large rounded-medium">
+          <ul className="flex flex-col whitespace-nowrap" role="listbox">
+            {OPCIONES_RANGO_HORAS.map((p) => {
+              const selected = periodo === p.id;
+              return (
+                <li key={p.id} role="option" aria-selected={selected}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (p.id === "custom") {
+                        setTempDesde(desde);
+                        setTempHasta(hasta);
+                        setShowCustomInMenu(true);
+                        return;
+                      }
+                      setShowCustomInMenu(false);
+                      setIsMenuOpen(false);
+                      onChange(p.id, "", "");
+                    }}
+                    className={
+                      "w-full text-left px-3 py-1.5 text-sm rounded transition " +
+                      (selected
+                        ? "bg-primary-50 text-primary font-medium"
+                        : "hover:bg-default-100 text-foreground")
+                    }
+                  >
+                    {p.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          {showCustomInMenu && (
+            <div className="mt-1 pt-2 border-t border-divider flex flex-col gap-2 p-2 min-w-[300px]">
+              {rangePicker}
+              <p className="text-xs text-default-500">
+                Horario de Argentina. Sin fecha desde, el server usa las
+                últimas 24 horas.
+              </p>
+              <Button
+                color="primary"
+                size="sm"
+                onPress={() => {
+                  onChange("custom", tempDesde, tempHasta);
+                  setShowCustomInMenu(false);
+                  setIsMenuOpen(false);
+                }}
+              >
+                Aceptar
+              </Button>
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-1 w-full">
@@ -181,28 +305,7 @@ const SelectorRangoHoras: React.FC<Props> = ({
             </span>
           </div>
 
-          <I18nProvider locale="es-AR">
-            <DateRangePicker
-              aria-label="Rango manual con hora"
-              size="sm"
-              granularity="minute"
-              hideTimeZone
-              maxValue={now(getLocalTimeZone())}
-              value={
-                toZoned(tempDesde) && toZoned(tempHasta)
-                  ? {
-                      start: toZoned(tempDesde)!,
-                      end: toZoned(tempHasta)!,
-                    }
-                  : null
-              }
-              onChange={(r) => {
-                if (!r) return;
-                setTempDesde(r.start.toDate().toISOString());
-                setTempHasta(r.end.toDate().toISOString());
-              }}
-            />
-          </I18nProvider>
+          {rangePicker}
 
           <p className="text-xs text-default-500">
             Horario de Argentina. Sin fecha desde, el server usa las últimas

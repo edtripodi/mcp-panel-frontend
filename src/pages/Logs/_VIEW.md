@@ -49,17 +49,32 @@ Fuera de la carpeta: `src/api/logsClient.ts` (REST), `src/api/logsWsClient.ts` (
 
 Los filtros van **arriba** de la columna izquierda y el árbol abajo, con el scroll: los filtros fijan el universo (entorno, ventana, nivel, logger, texto) y el árbol elige dentro de ese universo. Es también el orden en que se lee el estado de la consola sin tener que scrollear hasta el pie.
 
+```
+┌ tabs de entorno ─────────────────────────────┐
+│  Sandbox  │  Producción  │  Ambos            │
+├──────────────────────────────────────────────┤
+│ [ Nivel — todos          ▾ ]  [🕐]  [↺]      │   ← una fila
+│ [ Texto ▾ | Enter para aplicar             ] │
+│ [ Logger — 42 en la ventana                ] │
+└──────────────────────────────────────────────┘
+```
+
 | Control | Widget | Por qué |
 |---|---|---|
 | Entorno | **3 tabs** (`LogsEnvTabs`) | Es el eje excluyente del contrato — fuentes, topics y particiones están separadas por env. Merece un control siempre visible, no un desplegable. Mismo lenguaje visual que `InfraStackSubTabs`. |
-| Ventana | `SelectorRangoHoras` | Ver abajo. |
 | Nivel | `Select` multi | Es el único filtro que el server acepta como csv; el multi-select mapea 1:1. |
-| Logger | `Autocomplete` con `allowsCustomValue` | Ver abajo. |
+| Ventana | `SelectorRangoHoras` **icon-only** | Comparte fila con el nivel. El rango vigente se lee en el tooltip y el menú de presets vive en el popover. Ver abajo. |
+| Limpiar | Icon button + `AppTooltip variant="action"` | Sin label inline: es una acción secundaria y compite por el ancho de una columna de 3/12. Deshabilitado sin filtros activos, con el tooltip explicando por qué. |
 | Búsqueda | `Input` + `SearchModeSelector` (`Texto` / `Regex`) | Ver abajo. |
+| Logger | `Autocomplete` con `allowsCustomValue` | **Después** de la búsqueda: se elige sobre lo que ya se está mirando, no antes de mirar. Ver abajo. |
+
+**Densidad**: ningún control lleva `label` ni `description`. En una columna de 3/12 cada label flotante cuesta ~20px de alto y cada description otros ~16px; el placeholder dice lo mismo (`"Nivel — todos"`, `"Logger — 42 en la ventana"`) y el `aria-label` cubre la accesibilidad. Los cuatro controles quedan parejos a 32px. Las tabs mantienen `min-h-11` en mobile (target táctil) y se compactan a `md:min-h-9`.
 
 ### `SelectorRangoHoras` (`src/components/SelectorRangoHoras/`)
 
 Hermano de `SelectorRangoFechas`: misma forma (header con label + "Reiniciar", `Select` `size="sm" variant="bordered"` con `renderValue` que muestra el rango literal en modo personalizado, y popover con el picker + "Aceptar") en la unidad que necesita una consola de runtime — minutos y horas en vez de días, semanas y meses. Presets `15m/1h/6h/24h/7d` + `custom` con `DateRangePicker granularity="minute"`.
+
+Tiene además un modo **`iconOnly`** — el que usa `/logs`: un botón con reloj cuyo tooltip muestra la ventana vigente, y un popover que lista los presets y despliega el rango personalizado adentro del mismo panel. El tooltip sobre el trigger usa el patrón del repo (`AppTooltip > <span className="inline-flex"> > PopoverTrigger`), igual que `SwitchWorktreePopover`: sin el `<span>` intermedio, tooltip y popover se pisan los refs.
 
 Dos diferencias con el hermano, ambas deliberadas:
 

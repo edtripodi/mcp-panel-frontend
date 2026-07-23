@@ -297,32 +297,35 @@ export function BeUnifiedDetailPanel(props: Props) {
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4">
+      {/* En `xl` el body NO scrollea: cada columna del split 5+3 es su propio
+          scroller, así Producción queda anclada mientras se recorre Sandbox.
+          Debajo de `xl` las columnas apilan y el scroll vuelve al body. */}
+      <div className="flex-1 min-h-0 p-4 flex flex-col overflow-y-auto overflow-x-hidden xl:overflow-hidden">
         {mountQuery.isLoading && (
-          <div className="flex items-center gap-2 text-default-500 mb-4">
+          <div className="flex-shrink-0 flex items-center gap-2 text-default-500 mb-4">
             <Spinner size="sm" />
             <span className="text-sm">Cargando estado del mount…</span>
           </div>
         )}
         {mountQuery.error && (
-          <div className="mb-4">
+          <div className="flex-shrink-0 mb-4">
             <ApiErrorMessage error={mountQuery.error} />
           </div>
         )}
         {buildsQuery.error && (
-          <div className="mb-4">
+          <div className="flex-shrink-0 mb-4">
             <ApiErrorMessage error={buildsQuery.error} />
           </div>
         )}
         {deploysQuery.error && (
-          <div className="mb-4">
+          <div className="flex-shrink-0 mb-4">
             <ApiErrorMessage error={deploysQuery.error} />
           </div>
         )}
 
         {mount && (
-          <div className="grid grid-cols-1 xl:grid-cols-8 gap-4">
-            <section className="xl:col-span-5 flex flex-col gap-4 min-w-0">
+          <div className="grid grid-cols-1 xl:grid-cols-8 xl:grid-rows-[minmax(0,1fr)] gap-4 xl:flex-1 xl:min-h-0">
+            <section className="xl:col-span-5 flex flex-col gap-4 min-w-0 xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1">
               <SbxSnapshotSubheader sbx={sbxSnapshot} />
 
               <BeUnifiedCanonicalCard
@@ -381,7 +384,7 @@ export function BeUnifiedDetailPanel(props: Props) {
               />
             </section>
 
-            <div className="xl:col-span-3 min-w-0">
+            <div className="xl:col-span-3 min-w-0 xl:min-h-0 xl:overflow-y-auto xl:overflow-x-hidden xl:pr-1">
               <BeUnifiedProdColumn
                 serviceSlug={props.selectedSlug}
                 sbxSnapshot={sbxSnapshot}
