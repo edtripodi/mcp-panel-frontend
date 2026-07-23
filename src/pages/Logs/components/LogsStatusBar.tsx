@@ -8,8 +8,10 @@ export interface LogsStatusBarProps {
   lineCount: number;
   /** Ventana del histórico, ya resuelta a texto ("1 hora", "24/07 → 25/07"). */
   rangeLabel: string;
-  /** Niveles filtrados; vacío = todos. */
+  /** Niveles filtrados; vacío = el implícito, que depende de `includeDebug`. */
   levels: readonly string[];
+  /** Sin niveles elegidos, ¿entra DEBUG? Ver `effectiveLevels`. */
+  includeDebug: boolean;
   /** Fuentes que mira el terminal; 0 = todo el entorno. */
   sourceCount: number;
   /** Marcas de backpressure en pantalla. */
@@ -31,7 +33,7 @@ export interface LogsStatusBarProps {
  *  de "N líneas" y "Ventana: 1 hora", el estado de la conexión, y el botón
  *  de "cargar 200 líneas más viejas" (que tenía una fila para él solo). */
 export function LogsStatusBar({
-  lineCount, rangeLabel, levels, sourceCount, lagCount,
+  lineCount, rangeLabel, levels, includeDebug, sourceCount, lagCount,
   detachedAt, paused, live, wsState, onReconnect,
   canLoadMore, isFetching, onLoadMore,
 }: LogsStatusBarProps) {
@@ -57,7 +59,11 @@ export function LogsStatusBar({
       <Cell>{rangeLabel}</Cell>
 
       <Cell>
-        {levels.length === 0 ? "todos los niveles" : levels.join(",")}
+        {levels.length > 0
+          ? levels.join(",")
+          : includeDebug
+            ? "todos los niveles"
+            : "sin debug"}
       </Cell>
 
       <Cell>

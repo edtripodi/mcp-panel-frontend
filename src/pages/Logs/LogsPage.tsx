@@ -272,6 +272,8 @@ export function LogsPage() {
                     preset={view.preset}
                     onPresetChange={(preset) => handlePatchView({ preset })}
                     catalogAnchorMs={catalogAnchorMs}
+                    includeDebug={view.debug}
+                    onIncludeDebugChange={(debug) => handlePatchView({ debug })}
                   />
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto border-t border-divider pt-3">

@@ -109,3 +109,29 @@ export const LEVEL_META = META;
 export const LOG_LEVEL_OPTIONS: readonly LogLevel[] = [...LOG_LEVEL_VALUES].sort(
   (a, b) => META[a].order - META[b].order,
 );
+
+/** El implícito de "no elegí ningún nivel". Referencia estable de módulo:
+ *  entra en query keys y en deps de `useMemo`, y un array nuevo por llamada
+ *  las invalidaría. */
+const WITHOUT_DEBUG: readonly string[] = ["INFO", "WARNING", "ERROR", "CRITICAL"];
+
+/** Vacío = "sin filtro de nivel". */
+const ALL_LEVELS: readonly string[] = [];
+
+/** Niveles que se piden de verdad.
+ *
+ *  **Sin elección explícita, DEBUG no entra.** El bus manda DEBUG (el
+ *  histórico no lo persiste: Vector lo filtra antes, ver el `EndpointDoc` de
+ *  `GET /api/management/logs`), y en el stack sandbox el 99.7% de eso es
+ *  `daphne.http_protocol` emitiendo una línea por chunk HTTP: con DEBUG
+ *  prendido el tail en vivo es ilegible.
+ *
+ *  Si el usuario elige niveles a mano **se respeta tal cual, DEBUG incluido**
+ *  — un `?level=DEBUG` viejo sigue funcionando igual que antes. */
+export function effectiveLevels(
+  levels: readonly string[],
+  includeDebug: boolean,
+): readonly string[] {
+  if (levels.length > 0) return levels;
+  return includeDebug ? ALL_LEVELS : WITHOUT_DEBUG;
+}

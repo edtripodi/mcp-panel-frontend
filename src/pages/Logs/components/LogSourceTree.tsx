@@ -118,13 +118,12 @@ export function LogSourceTree({
         const state = envState(selection, envNode);
         return (
           <section key={envNode.env} className="space-y-1">
-            <div className="flex items-center gap-1.5">
-              <TriCheck
-                state={state}
-                label={`Seleccionar todo ${ENV_LABEL[envNode.env]}`}
-                isDisabled={envNode.slugs.length === 0}
-                onToggle={() => onChange(toggleEnv(selection, envNode))}
-              />
+            <SelectableRow
+              state={state}
+              label={`Seleccionar todo ${ENV_LABEL[envNode.env]}`}
+              isDisabled={envNode.slugs.length === 0}
+              onToggle={() => onChange(toggleEnv(selection, envNode))}
+            >
               <DisclosureButton
                 isOpen={!collapsed}
                 label={`${collapsed ? "Desplegar" : "Plegar"} ${ENV_LABEL[envNode.env]}`}
@@ -143,7 +142,7 @@ export function LogSourceTree({
               <Chip size="sm" variant="flat" color="default">
                 {envNode.slugs.length}
               </Chip>
-            </div>
+            </SelectableRow>
 
             {envNode.slugs.length === 0 && (
               <p className="pl-8 text-xs text-default-500">
@@ -270,12 +269,12 @@ function SlugRow({
 
   return (
     <div className="pl-4">
-      <div className="flex items-center gap-1.5 min-h-11 md:min-h-0 md:py-0.5">
-        <TriCheck
-          state={state}
-          label={`Seleccionar ${slug.slug}`}
-          onToggle={() => onChange(toggleSlug(selection, envNode, slug))}
-        />
+      <SelectableRow
+        state={state}
+        label={`Seleccionar ${slug.slug}`}
+        onToggle={() => onChange(toggleSlug(selection, envNode, slug))}
+        className="min-h-11 md:min-h-0 md:py-0.5"
+      >
         <DisclosureButton
           isOpen={isExpanded}
           label={`${isExpanded ? "Plegar" : "Desplegar"} componentes de ${slug.slug}`}
@@ -303,7 +302,7 @@ function SlugRow({
             </Chip>
           </AppTooltip>
         )}
-      </div>
+      </SelectableRow>
 
       {isExpanded && (
         <ul className="pl-8 space-y-0.5">
@@ -313,19 +312,11 @@ function SlugRow({
             );
             const src = byKey.get(c.log_key);
             return (
-              <li
-                key={c.log_key}
-                className="flex items-center gap-1.5 min-h-11 md:min-h-0 md:py-0.5"
-              >
-                <TriCheck
-                  state={checked ? "all" : "none"}
-                  label={`Seleccionar componente ${c.component} de ${slug.slug}`}
-                  onToggle={() =>
-                    onChange(
-                      toggleComponent(selection, envNode, slug, c.log_key),
-                    )
-                  }
-                />
+              <li key={c.log_key}>
+                {/* El tooltip envuelve la FILA, no un `<span tabIndex>`
+                    aparte: la fila ya es el único focusable, así que el
+                    detalle del componente aparece al enfocarla en vez de
+                    pedir un tab stop propio. */}
                 <AppTooltip
                   variant="dense"
                   title={c.log_key}
@@ -346,20 +337,30 @@ function SlugRow({
                       : undefined
                   }
                 >
-                  <span
-                    className={`text-xs truncate min-w-0 rounded focus-visible:ring-2 focus-visible:ring-primary outline-none ${
-                      c.stale ? "text-default-400" : "text-default-600"
-                    }`}
-                    tabIndex={0}
+                  <SelectableRow
+                    state={checked ? "all" : "none"}
+                    label={`Seleccionar componente ${c.component} de ${slug.slug}`}
+                    onToggle={() =>
+                      onChange(
+                        toggleComponent(selection, envNode, slug, c.log_key),
+                      )
+                    }
+                    className="min-h-11 md:min-h-0 md:py-0.5"
                   >
-                    {c.component}
-                  </span>
+                    <span
+                      className={`text-xs truncate min-w-0 ${
+                        c.stale ? "text-default-400" : "text-default-600"
+                      }`}
+                    >
+                      {c.component}
+                    </span>
+                    {c.stale && (
+                      <span className="text-[10px] text-warning shrink-0">
+                        stale
+                      </span>
+                    )}
+                  </SelectableRow>
                 </AppTooltip>
-                {c.stale && (
-                  <span className="text-[10px] text-warning shrink-0">
-                    stale
-                  </span>
-                )}
               </li>
             );
           })}
@@ -397,41 +398,82 @@ function PaneBadges({ paneSelections, isActive }: PaneBadgesProps) {
   );
 }
 
-interface TriCheckProps {
+interface SelectableRowProps {
   state: NodeState;
+  /** Qué se selecciona. Va al `aria-label` de la fila entera. */
   label: string;
   isDisabled?: boolean;
   onToggle: () => void;
+  className?: string;
+  children: React.ReactNode;
 }
 
-/** Checkbox tri-estado. No hay `@heroui/checkbox` en el proyecto, así que es
- *  un `<button role="checkbox">` con `aria-checked="mixed"` para el estado
- *  parcial. */
-function TriCheck({ state, label, isDisabled = false, onToggle }: TriCheckProps) {
+/** Fila seleccionable del árbol: **la fila entera es el checkbox**.
+ *
+ *  Antes cada fila tenía tres focusables anidados — el `<button
+ *  role="checkbox">`, el disclosure y un `<span tabIndex={0}>` con el
+ *  tooltip — y había que apuntarle a un cuadradito de 16px para elegir una
+ *  fuente. Envolver todo en un `<button>` no era opción: daría botones
+ *  anidados (HTML inválido) y el disclosure dejaría de funcionar.
+ *
+ *  Forma correcta: el rol va en el **contenedor**, el cuadradito pasa a ser
+ *  decorativo (`aria-hidden`) y el disclosure queda como hermano que corta la
+ *  propagación. Un solo tab stop por fila, y el área clickeable es toda la
+ *  fila. */
+function SelectableRow({
+  state, label, isDisabled = false, onToggle, className = "", children,
+}: SelectableRowProps) {
   const checkedAttr = state === "all" ? true : state === "some" ? "mixed" : false;
   return (
-    <button
-      type="button"
+    <div
       role="checkbox"
       aria-checked={checkedAttr}
       aria-label={label}
-      disabled={isDisabled}
-      onClick={onToggle}
-      className="shrink-0 h-11 w-11 md:h-4 md:w-4 flex items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      aria-disabled={isDisabled || undefined}
+      tabIndex={isDisabled ? -1 : 0}
+      onClick={isDisabled ? undefined : onToggle}
+      onKeyDown={(e) => {
+        // Sólo cuando el foco está en la fila: si no, `Space` sobre el
+        // disclosure abriría el nodo Y cambiaría la selección.
+        if (isDisabled || e.target !== e.currentTarget) return;
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          onToggle();
+        }
+      }}
+      className={`flex items-center gap-1.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        isDisabled ? "cursor-not-allowed" : "cursor-pointer hover:bg-default-100"
+      } ${className}`}
     >
-      <span
-        className={`h-4 w-4 rounded border flex items-center justify-center transition-colors ${
-          isDisabled
-            ? "border-default-200 opacity-50 cursor-not-allowed"
-            : state === "none"
-              ? "border-default-300 hover:border-default-400"
-              : "border-primary bg-primary text-primary-foreground"
-        }`}
-      >
-        {state === "all" && <Check size={11} strokeWidth={3} />}
-        {state === "some" && <Minus size={11} strokeWidth={3} />}
-      </span>
-    </button>
+      <TriCheck state={state} isDisabled={isDisabled} />
+      {children}
+    </div>
+  );
+}
+
+interface TriCheckProps {
+  state: NodeState;
+  isDisabled?: boolean;
+}
+
+/** El cuadradito tri-estado. **Decorativo**: el estado accesible lo lleva el
+ *  `role="checkbox"` de la fila (`SelectableRow`), así que acá no hay ni rol
+ *  ni foco — sólo el dibujo. No hay `@heroui/checkbox` en el proyecto. */
+function TriCheck({ state, isDisabled = false }: TriCheckProps) {
+  return (
+    <span
+      aria-hidden
+      className={`shrink-0 h-4 w-4 rounded border flex items-center justify-center transition-colors ${
+        isDisabled
+          ? "border-default-200 opacity-50"
+          : state === "none"
+            ? "border-default-300"
+            : "border-primary bg-primary text-primary-foreground"
+      }`}
+    >
+      {state === "all" && <Check size={11} strokeWidth={3} />}
+      {state === "some" && <Minus size={11} strokeWidth={3} />}
+    </span>
   );
 }
 
@@ -442,6 +484,8 @@ interface DisclosureButtonProps {
   onToggle: () => void;
 }
 
+/** Hermano del checkbox dentro de la fila. **Corta la propagación**: sin eso,
+ *  desplegar un nodo lo seleccionaría de paso. */
 function DisclosureButton({
   isOpen, label, isDisabled = false, onToggle,
 }: DisclosureButtonProps) {
@@ -451,8 +495,11 @@ function DisclosureButton({
       aria-label={label}
       aria-expanded={isOpen}
       disabled={isDisabled}
-      onClick={onToggle}
-      className="shrink-0 h-11 w-11 md:h-4 md:w-4 flex items-center justify-center text-default-400 hover:text-foreground disabled:opacity-30 rounded outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+      className="shrink-0 h-8 w-8 md:h-4 md:w-4 flex items-center justify-center text-default-400 hover:text-foreground disabled:opacity-30 rounded outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
     </button>

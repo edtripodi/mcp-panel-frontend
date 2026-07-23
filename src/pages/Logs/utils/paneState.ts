@@ -97,6 +97,7 @@ export function logsStateFromUrl(sp: URLSearchParams): LogsUrlState {
   const rawPreset = sp.get("preset") ?? "";
   const live = sp.get("live");
   const tree = sp.get("tree");
+  const debug = sp.get("debug");
 
   const view: LogsViewState = {
     preset: LOGS_RANGE_PRESETS.includes(rawPreset as LogsRangePreset)
@@ -104,6 +105,7 @@ export function logsStateFromUrl(sp: URLSearchParams): LogsUrlState {
       : DEFAULT_LOGS_VIEW.preset,
     live: live == null ? DEFAULT_LOGS_VIEW.live : live === "1",
     tree: tree == null ? DEFAULT_LOGS_VIEW.tree : tree === "1",
+    debug: debug == null ? DEFAULT_LOGS_VIEW.debug : debug === "1",
     layout: parseViewMode<LogsLayoutMode>(
       sp.get("ui"),
       DEFAULT_LOGS_VIEW.layout,
@@ -154,6 +156,7 @@ export function logsStateToUrl(state: LogsUrlState): URLSearchParams {
   if (view.preset !== DEFAULT_LOGS_VIEW.preset) sp.set("preset", view.preset);
   if (view.live !== DEFAULT_LOGS_VIEW.live) sp.set("live", view.live ? "1" : "0");
   if (view.tree !== DEFAULT_LOGS_VIEW.tree) sp.set("tree", view.tree ? "1" : "0");
+  if (view.debug !== DEFAULT_LOGS_VIEW.debug) sp.set("debug", view.debug ? "1" : "0");
   if (view.layout !== DEFAULT_LOGS_VIEW.layout) sp.set("ui", view.layout);
   if (view.focus !== DEFAULT_LOGS_VIEW.focus) sp.set("focus", String(view.focus));
   if (view.zoom !== 0) sp.set("zoom", String(view.zoom));

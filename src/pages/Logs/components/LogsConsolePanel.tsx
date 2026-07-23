@@ -214,12 +214,17 @@ export function LogsConsolePanel({
         since: range.since ?? "",
         until: range.until ?? "",
         limit: state.limit,
+        // Cambia los niveles que se piden, así que es parte de la key aunque
+        // hoy el histórico no persista DEBUG.
+        debug: view.debug,
       },
     ],
     queryFn: () =>
       Promise.all(
         queryPlan.targets.map((t) =>
-          getBuscarLogs(filtersToServerParams(filters, t, range, state.limit)),
+          getBuscarLogs(
+            filtersToServerParams(filters, t, range, state.limit, view.debug),
+          ),
         ),
       ),
     placeholderData: keepPreviousData,
@@ -245,10 +250,10 @@ export function LogsConsolePanel({
     return liveLines.filter(
       (l) =>
         matchesSelection(l, selection, envs) &&
-        matchesLiveFilters(l, filters) &&
+        matchesLiveFilters(l, filters, view.debug) &&
         (cut === null || compareLogTs(l.ts, cut) <= 0),
     );
-  }, [liveLines, selection, envs, filters, state.pausedAt]);
+  }, [liveLines, selection, envs, filters, view.debug, state.pausedAt]);
 
   const visibleLags = useMemo(() => {
     const cut = state.pausedAt;
@@ -476,6 +481,8 @@ export function LogsConsolePanel({
           preset={view.preset}
           onPresetChange={(preset) => onPatchView({ preset })}
           showEnvFilter={false}
+          includeDebug={view.debug}
+          onIncludeDebugChange={(debug) => onPatchView({ debug })}
         />
       )}
 
@@ -514,6 +521,7 @@ export function LogsConsolePanel({
         lineCount={lines.length}
         rangeLabel={rangeLabel(range, view.preset)}
         levels={filters.levels}
+        includeDebug={view.debug}
         sourceCount={selection.length}
         lagCount={visibleLags.length}
         detachedAt={state.detachedAt}

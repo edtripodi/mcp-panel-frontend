@@ -10,6 +10,7 @@ import {
   type LogsViewState,
   type SourceSelection,
 } from "../types/filters";
+import { effectiveLevels } from "./levelMeta";
 
 // ---- Rango temporal ------------------------------------------------------
 
@@ -119,18 +120,25 @@ export function selectionToQueryPlan(
 }
 
 /** Params de `GET /api/management/logs` para UN target. Todo el filtrado del
- *  histórico es server-side. */
+ *  histórico es server-side.
+ *
+ *  `includeDebug` viaja igual aunque hoy sea no-op: el `EndpointDoc` dice que
+ *  Vector filtra DEBUG **antes de persistir**, así que el histórico no lo
+ *  tiene. Se manda de todos modos para que el día que el server lo persista
+ *  no haya nada que cambiar acá. */
 export function filtersToServerParams(
   f: LogsFiltersState,
   target: LogsQueryTarget,
   range: LogsRange,
   limit: number,
+  includeDebug = false,
 ): ParamsGetBuscarLogs {
   const params: ParamsGetBuscarLogs = { env: f.env, limit };
+  const levels = effectiveLevels(f.levels, includeDebug);
   if (target.service) params.service = target.service;
   if (target.component) params.component = target.component;
   if (f.logger) params.logger = f.logger;
-  if (f.levels.length > 0) params.level = f.levels.join(",");
+  if (levels.length > 0) params.level = levels.join(",");
   if (range.since) params.since = range.since;
   if (range.until) params.until = range.until;
   if (f.q) params.q = f.q;

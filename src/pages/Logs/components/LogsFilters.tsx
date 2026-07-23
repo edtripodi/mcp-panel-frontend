@@ -43,6 +43,13 @@ export interface LogsFiltersProps {
    *  MISMA query key y TanStack sirva una sola request. Sin ella (el embed),
    *  el bloque se fija la suya al montar. */
   catalogAnchorMs?: number;
+  /** Incluir DEBUG cuando no hay niveles elegidos. Es **view-mode del
+   *  workspace**, no un filtro del terminal: el toggle vive acá porque es
+   *  parte de "qué niveles estoy mirando" — puesto en el encabezado del
+   *  terminal, con cuatro abiertos, se leería como si fuera de ese terminal
+   *  solo. */
+  includeDebug?: boolean;
+  onIncludeDebugChange?: (next: boolean) => void;
 }
 
 /** Líneas que se muestrean para armar el desplegable de loggers. */
@@ -64,6 +71,7 @@ const SEARCH_LABELS: Partial<Record<SearchMode, string>> = {
 export function LogsFilters({
   filters, onPatch, onReset, selection, preset, onPresetChange,
   showEnvFilter = true, catalogAnchorMs,
+  includeDebug = false, onIncludeDebugChange,
 }: LogsFiltersProps) {
   const [text, setText] = useState({
     logger: filters.logger,
@@ -201,7 +209,12 @@ export function LogsFilters({
             size="sm"
             variant="bordered"
             aria-label="Nivel"
-            placeholder="Nivel — todos"
+            // El placeholder dice el implícito, que dejó de ser "todos": sin
+            // elección explícita DEBUG queda afuera, y eso hay que poder
+            // leerlo sin abrir el desplegable.
+            placeholder={
+              includeDebug ? "Nivel — todos" : "Nivel — todos menos DEBUG"
+            }
             selectionMode="multiple"
             selectedKeys={new Set(filters.levels)}
             onSelectionChange={(keys) =>
@@ -215,6 +228,39 @@ export function LogsFilters({
             ))}
           </Select>
         </div>
+
+        {/* Con niveles elegidos a mano el toggle no tiene nada que hacer: la
+            elección explícita se respeta tal cual, DEBUG incluido. Queda
+            deshabilitado con el motivo en el tooltip, envuelto en un `span`
+            porque un botón deshabilitado no dispara los eventos que el
+            tooltip necesita. */}
+        {onIncludeDebugChange && (
+          <AppTooltip
+            variant="action"
+            title={
+              filters.levels.length > 0
+                ? "El nivel está elegido a mano: se respeta tal cual, DEBUG incluido si lo marcaste"
+                : includeDebug
+                  ? "Dejar DEBUG afuera — en sandbox es casi todo ruido de daphne"
+                  : "Incluir DEBUG en el tail en vivo (el histórico no lo guarda)"
+            }
+          >
+            <span className="inline-flex shrink-0">
+              <Button
+                size="sm"
+                variant={includeDebug ? "flat" : "light"}
+                color={includeDebug ? "primary" : "default"}
+                className="min-w-0 px-2 font-mono text-[11px]"
+                aria-label="Incluir DEBUG"
+                aria-pressed={includeDebug}
+                isDisabled={filters.levels.length > 0}
+                onPress={() => onIncludeDebugChange(!includeDebug)}
+              >
+                DBG
+              </Button>
+            </span>
+          </AppTooltip>
+        )}
 
         <SelectorRangoHoras
           iconOnly

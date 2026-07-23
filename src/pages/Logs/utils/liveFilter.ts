@@ -1,7 +1,7 @@
 import type { LogEnv } from "../../../api/types";
 import type { LogsFiltersState, SourceSelection } from "../types/filters";
 import type { LogLineVM } from "../types/logLine";
-import { normalizeLogLevel } from "./levelMeta";
+import { effectiveLevels, normalizeLogLevel } from "./levelMeta";
 import { parseLogKey } from "./serializeFilters";
 
 // Filtro client-side autorizado: el WS sólo filtra por topic; nivel/q/regex
@@ -50,13 +50,18 @@ export function matchesSelection(
   });
 }
 
+/** `includeDebug` es la única puerta por la que DEBUG entra al feed: el bus
+ *  **sí** lo manda (el histórico no lo tiene), así que sin este filtro el tail
+ *  en vivo del sandbox es 99% `daphne.http_protocol`. Ver `effectiveLevels`. */
 export function matchesLiveFilters(
   line: LogLineVM,
   filters: LogsFiltersState,
+  includeDebug = false,
 ): boolean {
-  if (filters.levels.length > 0) {
+  const levels = effectiveLevels(filters.levels, includeDebug);
+  if (levels.length > 0) {
     const level = normalizeLogLevel(line.level) ?? line.level.toUpperCase();
-    if (!filters.levels.includes(level)) return false;
+    if (!levels.includes(level)) return false;
   }
   if (filters.logger && !(line.logger ?? "").includes(filters.logger)) {
     return false;

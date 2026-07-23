@@ -136,6 +136,12 @@ export interface LogsViewState {
   focus: number;
   /** Terminal maximizado (id, 1-based); 0 = ninguno. */
   zoom: number;
+  /** Incluir DEBUG cuando no hay niveles elegidos a mano. Es view-mode y no
+   *  filtro: vive fuera de `hasActiveLogsFilters` — "Limpiar filtros" no lo
+   *  reactiva — y **no ensucia el `?level=`**, así que un deep-link con
+   *  niveles explícitos sigue significando exactamente lo mismo que antes.
+   *  Ver `effectiveLevels`. */
+  debug: boolean;
 }
 
 export type LogsLayoutMode = "stack" | "grid";
@@ -149,6 +155,7 @@ export const DEFAULT_LOGS_VIEW: LogsViewState = {
   layout: "stack",
   focus: 1,
   zoom: 0,
+  debug: false,
 };
 
 /** Techo de terminales. Cuatro es lo que entra en una pantalla sin que cada
