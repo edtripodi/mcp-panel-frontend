@@ -92,9 +92,19 @@ export function BeUnifiedBranchCard({
             {branch.name}
           </code>
           {isRunningInProd && (
-            <Chip size="sm" color="success" variant="flat">
-              corre en Prod
-            </Chip>
+            <AppTooltip
+              variant="action"
+              title="Esta rama tiene el deploy activo en prod — no necesariamente su último build"
+            >
+              <Chip
+                size="sm"
+                color="success"
+                variant="flat"
+                className="cursor-help"
+              >
+                corre en Prod
+              </Chip>
+            </AppTooltip>
           )}
           {isCanonical && (
             <Chip size="sm" color="primary" variant="flat">
@@ -192,7 +202,11 @@ export function BeUnifiedBranchCard({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
         <SbxCell sbx={sbx} devsById={devsById} />
-        <RegistryCell registry={registry} />
+        <RegistryCell
+          registry={registry}
+          prod={branch.prod}
+          isRunningInProd={isRunningInProd}
+        />
       </div>
 
       {expanded && (
@@ -276,21 +290,59 @@ function SbxCell({
   );
 }
 
-function RegistryCell({ registry }: { registry: BranchCard["registry"] }) {
+function RegistryCell({
+  registry,
+  prod,
+  isRunningInProd,
+}: {
+  registry: BranchCard["registry"];
+  prod: BranchCard["prod"];
+  isRunningInProd: boolean;
+}) {
   const last = registry.lastSuccessBuild;
+  const latestVersion = last?.result?.version ?? null;
+  // El deploy prod matchea por `version`. Comparamos el último build contra el
+  // que corre en prod para desambiguar "último build" vs "build en prod" — la
+  // raíz de la confusión: la card mostraba el último build al lado del chip
+  // "corre en Prod" aunque prod estuviera un build atrás.
+  const latestIsInProd =
+    isRunningInProd && latestVersion != null && latestVersion === prod.version;
+  const prodBehind =
+    isRunningInProd && !latestIsInProd && prod.version != null;
+
   return (
     <div className="border border-default-200 rounded-md p-2 space-y-1 bg-content1">
-      <CellLabel>Registry</CellLabel>
+      <CellLabel>Último build</CellLabel>
       {!last ? (
         <p className="text-default-500 text-[11px]">
           Sin build success para esta rama.
         </p>
       ) : (
         <>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <code className="text-[11px] text-default-700 font-mono">
-              {last.result?.version ?? "—"}
+              {latestVersion ?? "—"}
             </code>
+            {latestIsInProd && (
+              <Chip size="sm" color="success" variant="flat">
+                en prod
+              </Chip>
+            )}
+            {prodBehind && (
+              <AppTooltip
+                variant="action"
+                title="Hay un build más nuevo que el que corre en producción — falta deployar"
+              >
+                <Chip
+                  size="sm"
+                  color="warning"
+                  variant="flat"
+                  className="cursor-help"
+                >
+                  más nuevo que prod
+                </Chip>
+              </AppTooltip>
+            )}
           </div>
           {last.result?.sha && (
             <code className="text-[11px] text-default-500 font-mono">
@@ -308,6 +360,21 @@ function RegistryCell({ registry }: { registry: BranchCard["registry"] }) {
               </span>
             </AppTooltip>
           </p>
+          {prodBehind && (
+            <div className="mt-1 pt-1 border-t border-default-200 flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] uppercase tracking-wide text-success-700 font-semibold">
+                En prod
+              </span>
+              <code className="text-[11px] font-mono font-semibold text-success-700">
+                {prod.version}
+              </code>
+              {prod.sha && (
+                <code className="text-[11px] font-mono text-success-700/80">
+                  {prod.sha.slice(0, 8)}
+                </code>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>
