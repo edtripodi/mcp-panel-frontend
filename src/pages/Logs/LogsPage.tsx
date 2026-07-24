@@ -31,7 +31,6 @@ import {
   patchPane,
   removePane,
   renamePane,
-  setMinimized,
   type LogsUrlState,
 } from "./utils/paneState";
 
@@ -248,9 +247,6 @@ export function LogsPage() {
             }
             onRenamePane={(id, name) =>
               writeState((prev) => renamePane(prev, id, name))
-            }
-            onToggleMinimizePane={(id, minimized) =>
-              writeState((prev) => setMinimized(prev, id, minimized))
             }
             onAddPane={
               canAddPane
