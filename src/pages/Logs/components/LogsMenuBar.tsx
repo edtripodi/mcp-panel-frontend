@@ -1,11 +1,11 @@
 import { Check, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 // Primitivas de una **barra de menú de aplicación de escritorio** (Archivo /
 // Editar / Ver…), con los estilos del panel. No hay nada equivalente en
-// HeroUI: `Dropdown` no encadena submenús y `Popover` portaliza al body, que
-// es justo lo que hace imposible el cascade (el submenú tiene que
-// posicionarse contra su fila, no contra el viewport).
+// HeroUI: `Dropdown` no encadena submenús y `Popover` portaliza al body pero
+// no sabe posicionar un submenú contra su fila.
 //
 // Las tres reglas del patrón, que son las que lo hacen sentir nativo:
 //   1. Un solo menú abierto a la vez.
@@ -14,8 +14,20 @@ import { useEffect, useRef, useState } from "react";
 //   3. Los submenús se abren al hover de su fila y se cierran cuando el mouse
 //      sale de la fila **y** de su submenú.
 //
+// **Los paneles se portalizan al `body`.** No es preferencia: la barra vive
+// dentro de un terminal, que vive dentro de un `CardBody` con
+// `overflow-hidden`, y un panel `absolute` queda recortado en el borde de la
+// Card — se abre, existe en el DOM y no se ve (trampa K del CLAUDE.md §12).
+// Por eso cada panel se posiciona con `position: fixed` contra el rect de su
+// trigger, que es coordenada de viewport y no necesita compensar scroll.
+//
 // El estado del "cuál está abierto" lo tiene el consumidor (`LogsFilterBar`):
 // sin Context nuevo, que es regla del repo, y sin clonar children.
+
+/** Marca de los paneles portalizados: el cierre por click afuera tiene que
+ *  reconocerlos, y ya no alcanza con preguntar por el contenedor de la barra
+ *  porque los paneles dejaron de ser sus descendientes en el DOM. */
+const MENU_ATTR = "data-logs-menu";
 
 export interface MenuBarProps {
   /** Título abierto, o `null`. */
@@ -31,10 +43,11 @@ export function MenuBar({ open, onOpenChange, children }: MenuBarProps) {
   useEffect(() => {
     if (open === null) return;
     const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (target && ref.current && !ref.current.contains(target)) {
-        onOpenChange(null);
-      }
+      const target = e.target as Element | null;
+      if (!target) return;
+      const insideBar = ref.current?.contains(target);
+      const insidePanel = target.closest?.(`[${MENU_ATTR}]`);
+      if (!insideBar && !insidePanel) onOpenChange(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onOpenChange(null);
@@ -57,6 +70,46 @@ export function MenuBar({ open, onOpenChange, children }: MenuBarProps) {
   );
 }
 
+interface PanelPos {
+  top: number;
+  left: number;
+  maxHeight: number;
+}
+
+/** Panel flotante de un menú o submenú, portalizado al `body`. */
+function MenuPanel({
+  pos, label, className, children,
+}: {
+  pos: PanelPos;
+  label: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return createPortal(
+    <div
+      {...{ [MENU_ATTR]: "" }}
+      role="menu"
+      aria-label={label}
+      style={{
+        position: "fixed",
+        top: pos.top,
+        left: pos.left,
+        maxHeight: pos.maxHeight,
+      }}
+      className={`z-[70] overflow-y-auto py-1 rounded-md border border-divider bg-content1 shadow-lg ${className}`}
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+/** Ancho estimado para decidir si el panel se sale de la ventana. Medir el
+ *  panel exigiría rendearlo primero y reposicionarlo después, con el salto
+ *  visible que eso implica; con el ancho real de los menús de esta barra
+ *  (180-320px) la estimación alcanza. */
+const PANEL_W = 300;
+
 export interface MenuBarItemProps {
   /** Identidad del menú dentro de la barra. */
   id: string;
@@ -78,9 +131,32 @@ export function MenuBarItem({
   panelClass = "min-w-[220px]", children,
 }: MenuBarItemProps) {
   const isOpen = open === id;
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [pos, setPos] = useState<PanelPos | null>(null);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !triggerRef.current) {
+      setPos(null);
+      return;
+    }
+    const r = triggerRef.current.getBoundingClientRect();
+    const top = r.bottom + 2;
+    setPos({
+      top,
+      // Si el panel se saliera por la derecha, se alinea por el borde
+      // derecho del trigger en vez de por el izquierdo.
+      left:
+        r.left + PANEL_W > window.innerWidth
+          ? Math.max(8, r.right - PANEL_W)
+          : r.left,
+      maxHeight: Math.max(160, window.innerHeight - top - 8),
+    });
+  }, [isOpen]);
+
   return (
-    <div className="relative">
+    <>
       <button
+        ref={triggerRef}
         type="button"
         role="menuitem"
         aria-haspopup="menu"
@@ -104,16 +180,12 @@ export function MenuBarItem({
         )}
       </button>
 
-      {isOpen && (
-        <div
-          role="menu"
-          aria-label={label}
-          className={`absolute left-0 top-full mt-0.5 z-50 py-1 rounded-md border border-divider bg-content1 shadow-lg ${panelClass}`}
-        >
+      {isOpen && pos && (
+        <MenuPanel pos={pos} label={label} className={panelClass}>
           {children}
-        </div>
+        </MenuPanel>
       )}
-    </div>
+    </>
   );
 }
 
@@ -138,21 +210,57 @@ export interface MenuItemProps {
   className?: string;
 }
 
-/** Una fila del menú. Con `submenu` se comporta como padre de cascada: el
- *  submenú vive **dentro** de la fila, así que el mouse puede cruzar de una a
- *  otro sin que se cierre (el `onMouseLeave` es del contenedor común). */
+/** Una fila del menú. Con `submenu` se comporta como padre de cascada.
+ *
+ *  El submenú también se portaliza, así que el mouse "sale" de la fila al
+ *  entrar en él: el cierre no puede colgar del `onMouseLeave` de la fila
+ *  sola. Se usa un timer corto que el submenú cancela al recibir el mouse —
+ *  el mismo truco que usan los menús de escritorio para tolerar el
+ *  movimiento en diagonal. */
 export function MenuItem({
   label, checked, hint, isDisabled = false, onSelect, onDoubleSelect,
   submenu, submenuClass = "min-w-[200px]", dividerAfter = false,
   strong = false, className = "",
 }: MenuItemProps) {
-  const [openSub, setOpenSub] = useState(false);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<PanelPos | null>(null);
+  const closeTimer = useRef<number | null>(null);
   /** El doble click dispara dos `click` antes del `dblclick`: sin este
    *  descarte, la cascada se marcaría y desmarcaría de paso. */
   const clickTimer = useRef<number | null>(null);
 
+  const cancelClose = () => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+
+  const openSub = () => {
+    cancelClose();
+    if (!rowRef.current) return;
+    const r = rowRef.current.getBoundingClientRect();
+    const top = Math.max(8, r.top - 4);
+    setPos({
+      top,
+      // Si no entra a la derecha, el submenú abre hacia la izquierda de la
+      // fila — como cualquier menú de escritorio contra el borde.
+      left:
+        r.right + PANEL_W > window.innerWidth
+          ? Math.max(8, r.left - PANEL_W)
+          : r.right + 2,
+      maxHeight: Math.max(160, window.innerHeight - top - 8),
+    });
+  };
+
+  const scheduleClose = () => {
+    cancelClose();
+    closeTimer.current = window.setTimeout(() => setPos(null), 160);
+  };
+
   useEffect(
     () => () => {
+      cancelClose();
       if (clickTimer.current !== null) window.clearTimeout(clickTimer.current);
     },
     [],
@@ -181,34 +289,33 @@ export function MenuItem({
   };
 
   return (
-    <div
-      className="relative"
-      onMouseEnter={() => submenu && setOpenSub(true)}
-      onMouseLeave={() => submenu && setOpenSub(false)}
-    >
+    <>
       <div
+        ref={rowRef}
         role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
         aria-checked={checked === undefined ? undefined : checked}
         aria-haspopup={submenu ? "menu" : undefined}
-        aria-expanded={submenu ? openSub : undefined}
+        aria-expanded={submenu ? pos !== null : undefined}
         aria-disabled={isDisabled || undefined}
         tabIndex={isDisabled ? -1 : 0}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
+        onMouseEnter={() => submenu && openSub()}
+        onMouseLeave={() => submenu && scheduleClose()}
         onKeyDown={(e) => {
           if (isDisabled || e.target !== e.currentTarget) return;
           if (e.key === " " || e.key === "Enter") {
             e.preventDefault();
             onSelect?.();
           }
-          if (e.key === "ArrowRight" && submenu) setOpenSub(true);
-          if (e.key === "ArrowLeft" && submenu) setOpenSub(false);
+          if (e.key === "ArrowRight" && submenu) openSub();
+          if (e.key === "ArrowLeft" && submenu) setPos(null);
         }}
         className={`flex items-center gap-1.5 pl-1.5 pr-2 min-h-11 md:min-h-7 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           isDisabled
             ? "cursor-not-allowed opacity-50"
             : "cursor-pointer hover:bg-default-100"
-        } ${openSub ? "bg-default-100" : ""}`}
+        } ${pos !== null ? "bg-default-100" : ""}`}
       >
         {/* La casilla ocupa lugar aunque el ítem no sea checkeable: en un menú
             de escritorio las etiquetas arrancan todas en la misma columna. */}
@@ -246,17 +353,15 @@ export function MenuItem({
         )}
       </div>
 
-      {submenu && openSub && (
-        <div
-          role="menu"
-          aria-label={label}
-          className={`absolute left-full top-0 -mt-1 ml-0.5 z-50 py-1 rounded-md border border-divider bg-content1 shadow-lg ${submenuClass}`}
-        >
-          {submenu}
+      {submenu && pos && (
+        <div onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>
+          <MenuPanel pos={pos} label={label} className={submenuClass}>
+            {submenu}
+          </MenuPanel>
         </div>
       )}
 
       {dividerAfter && <div className="my-1 border-t border-divider" />}
-    </div>
+    </>
   );
 }

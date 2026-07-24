@@ -10,9 +10,11 @@ import {
 import SelectorRangoHoras from "../../../components/SelectorRangoHoras/SelectorRangoHoras";
 import {
   DEFAULT_LOG_LEVELS,
+  LOGS_RANGE_LABELS,
   envsForFilter,
   type LogsFiltersState,
 } from "../types/filters";
+import { formatLogDay } from "../utils/formatLogTime";
 import { LOG_LEVEL_OPTIONS, levelMeta } from "../utils/levelMeta";
 import {
   filtersToCatalogParams,
@@ -238,8 +240,10 @@ export function LogsFilterBar({
       </div>
 
       {/* La ventana temporal va icon-only al lado del buscador: es un ajuste
-          puntual, no algo que se navegue como un menú. */}
-      <span className="shrink-0">
+          puntual, no algo que se navegue como un menú. El label al costado
+          evita tener que abrir el popover (o esperar el tooltip) para saber
+          qué ventana se está mirando. */}
+      <span className="shrink-0 flex items-center gap-1">
         <SelectorRangoHoras
           iconOnly
           periodo={filters.preset}
@@ -250,11 +254,27 @@ export function LogsFilterBar({
           }
           onReset={() => onPatch({ preset: "1h", since: "", until: "" })}
         />
+        <span className="max-w-[150px] truncate font-mono text-[11px] text-default-500">
+          {rangeLabel(filters)}
+        </span>
       </span>
 
       <div className="ml-auto shrink-0 flex items-center gap-1">{actions}</div>
     </div>
   );
+}
+
+/** La ventana elegida, para el label de al lado del reloj. Con un preset se
+ *  dice por su nombre (`1 hora`); con un rango a mano, las dos fechas — que
+ *  es justo el caso donde el nombre no alcanza. */
+function rangeLabel(f: LogsFiltersState): string {
+  if (f.preset !== "custom") return LOGS_RANGE_LABELS[f.preset];
+  if (f.since && f.until) {
+    return `${formatLogDay(f.since)} → ${formatLogDay(f.until)}`;
+  }
+  if (f.since) return `desde ${formatLogDay(f.since)}`;
+  if (f.until) return `hasta ${formatLogDay(f.until)}`;
+  return "rango a medida";
 }
 
 /** `INFO,WARNING,ERROR,CRITICAL` en una etiqueta que entre en la barra. */

@@ -93,7 +93,7 @@ Tiene la forma de una **barra de menú de aplicación de escritorio** (Archivo /
 | **Niveles** | Los cinco niveles como casillas, "Seleccionar todos" primero. DEBUG es **una opción más** — viene destildado, sin ceremonia. |
 | **Logger** | Todos los loggers de la ventana, ordenados por frecuencia, con "Todos los loggers" para limpiar. |
 
-Afuera de los menús, porque no se navegan sino que se ajustan: el **buscador** (texto/regex con `SearchModeSelector`, commit en Enter/blur) y el **selector de ventana** icon-only.
+Afuera de los menús, porque no se navegan sino que se ajustan: el **buscador** (texto/regex con `SearchModeSelector`, commit en Enter/blur) y el **selector de ventana** icon-only, con la ventana elegida **escrita al lado** (`6 horas`, o las dos fechas si el rango es a medida) — si no, saber qué se está mirando exige abrir el popover o esperar el tooltip.
 
 **Tres reglas hacen que se sienta nativa** y están en `LogsMenuBar.tsx`, no en cada consumidor:
 
@@ -101,7 +101,9 @@ Afuera de los menús, porque no se navegan sino que se ajustan: el **buscador** 
 2. Con la barra abierta, **pasar el mouse por otro título lo abre** — sin click. Es lo que separa una barra de menú de una fila de botones. Sin ningún menú abierto el hover no hace nada: si no, la barra se dispararía sola al pasar el mouse camino a otro control.
 3. Los submenús se abren al hover de su fila y viven **dentro** de ella, así que el mouse puede cruzar de la fila al submenú sin que se cierre.
 
-**Por qué a mano y no con HeroUI**: `Dropdown` no encadena submenús y `Popover` portaliza al `body`, que es justo lo que hace imposible la cascada — el submenú tiene que posicionarse contra su fila, no contra el viewport.
+**Por qué a mano y no con HeroUI**: `Dropdown` no encadena submenús y `Popover` no sabe posicionar un submenú contra su fila.
+
+**Los paneles se portalizan al `body` y se posicionan con `position: fixed` contra el rect de su trigger.** No es preferencia: la barra vive dentro de un terminal, que vive dentro de un `CardBody` con `overflow-hidden`, así que un panel `absolute` **se abre, existe en el DOM y no se ve** — queda recortado en el borde de la Card (trampa K del CLAUDE.md §12). Es el bug con el que salió la primera versión: verificar que el nodo exista no es verificar que se vea; hay que preguntarle a `elementFromPoint` si el panel está realmente ahí. Consecuencia: el cierre por click afuera ya no puede preguntar sólo por el contenedor de la barra —los paneles dejaron de ser sus descendientes— y reconoce además cualquier `[data-logs-menu]`.
 
 **El doble click en "Seleccionar todos" baja la selección a los descendientes** uno por uno en vez de usar el comodín del nivel. El resultado visible es el mismo —un `logs.<env>.<slug>.*` ya cubre a sus componentes— pero deja la selección explícita, que es lo que querés cuando después vas a destildar dos componentes sueltos. El click simple marca con **el comodín más alto que cubra el conjunto**: el techo del bus son 50 topics por conexión, así que la granularidad se paga en canales.
 
