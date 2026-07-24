@@ -36,7 +36,11 @@ export interface LogsFilterBarProps {
   sourcesError: unknown;
   /** Ancla del muestreo del catálogo de loggers. */
   anchorMs: number;
-  /** Acciones del terminal (la toolbar icon-only + zoom + cerrar). */
+  /** Contenido del menú **Preferencias**: lo que antes era la hilera de icon
+   *  buttons. Lo arma el terminal (`LogsPreferencesMenu`) porque los handlers
+   *  son suyos; la barra sólo le da el título y el panel. */
+  preferences?: React.ReactNode;
+  /** Los dos botones que no van al menú: tail en vivo y pausa. */
   actions?: React.ReactNode;
 }
 
@@ -70,7 +74,7 @@ const ENV_OPTIONS: readonly { key: LogEnvFilter; label: string }[] = [
  *  elegir uno. */
 export function LogsFilterBar({
   index, filters, onPatch, sources, sourcesLoading, sourcesError,
-  anchorMs, actions,
+  anchorMs, preferences, actions,
 }: LogsFilterBarProps) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [text, setText] = useState({ search: filters.regex || filters.q });
@@ -184,6 +188,18 @@ export function LogsFilterBar({
             }}
           />
         </MenuBarItem>
+
+        {preferences && (
+          <MenuBarItem
+            id="prefs"
+            label="Preferencias"
+            open={openMenu}
+            onOpenChange={setOpenMenu}
+            panelClass="min-w-[240px]"
+          >
+            {preferences}
+          </MenuBarItem>
+        )}
       </MenuBar>
 
       {/* Buscador: aparte de los menús, como pidió el diseño. */}

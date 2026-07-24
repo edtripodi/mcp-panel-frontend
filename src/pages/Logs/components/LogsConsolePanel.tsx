@@ -1,12 +1,9 @@
 import { Button } from "@heroui/button";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Maximize2, Minimize2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { getBuscarLogs, getListarFuentesLogs } from "../../../api/logsClient";
-import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../components/CopyButton";
-import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
 import {
   getStoredVisibility,
   setStoredVisibility,
@@ -53,6 +50,7 @@ import {
   type LineSelection,
 } from "../utils/selectionRange";
 import { LogsFilterBar } from "./LogsFilterBar";
+import { LogsPreferencesMenu } from "./LogsPreferencesMenu";
 import { LogsSplitFeed } from "./LogsSplitFeed";
 import { LogsStatusBar } from "./LogsStatusBar";
 import { LogsToolbar } from "./LogsToolbar";
@@ -427,29 +425,41 @@ export function LogsConsolePanel({
         sourcesLoading={sourcesQuery.isLoading}
         sourcesError={sourcesQuery.isError ? sourcesQuery.error : null}
         anchorMs={state.anchorMs}
+        preferences={
+          <LogsPreferencesMenu
+            follow={follow}
+            onToggleFollow={() => handleFollowChange(!follow)}
+            wrap={state.wrap}
+            onToggleWrap={() => patch({ wrap: !state.wrap })}
+            columns={LOG_COLUMNS}
+            columnsValue={storedColumns}
+            onColumnsChange={handleColumnsChange}
+            // El buffer del vivo es compartido y no se vacía desde acá:
+            // recargar vuelve a anclar la ventana y suelta el corte de
+            // "limpiar". Lo que el histórico vuelva a traer se dedupea contra
+            // el vivo por identidad de línea, así que no se duplica nada.
+            onReload={() =>
+              patch({ anchorMs: Date.now(), limit: PAGE_SIZE, clearedAt: null })
+            }
+            isFetching={historyQuery.isFetching}
+            onClear={() => patch({ clearedAt: new Date().toISOString() })}
+            onDownload={() =>
+              downloadLogs(lines, downloadContext(filters, selection))
+            }
+            canDownload={lines.length > 0}
+            isZoomed={isZoomed}
+            onToggleZoom={onToggleZoom}
+            onClose={onClose}
+          />
+        }
         actions={
       <LogsToolbar
-        wrap={state.wrap}
-        follow={follow}
         live={view.live}
         paused={paused}
-        isFetching={historyQuery.isFetching}
-        onToggleWrap={() => patch({ wrap: !state.wrap })}
-        onToggleFollow={() => handleFollowChange(!follow)}
         onToggleLive={() => onPatchView({ live: !view.live })}
         onTogglePause={() =>
           patch({ pausedAt: paused ? null : new Date().toISOString() })
         }
-        // El buffer del vivo es compartido y no se vacía desde acá: recargar
-        // vuelve a anclar la ventana y suelta el corte de "limpiar". Lo que
-        // el histórico vuelva a traer se dedupea contra el vivo por
-        // identidad de línea, así que no se duplica nada.
-        onReload={() =>
-          patch({ anchorMs: Date.now(), limit: PAGE_SIZE, clearedAt: null })
-        }
-        onClear={() => patch({ clearedAt: new Date().toISOString() })}
-        onDownload={() => downloadLogs(lines, downloadContext(filters, selection))}
-        canDownload={lines.length > 0}
         endContent={
           <>
             {picked.length > 0 && (
@@ -460,51 +470,6 @@ export function LogsConsolePanel({
                 variant="flat"
                 color="primary"
               />
-            )}
-            {/* El menú muestra y escribe la preferencia GUARDADA, no la
-                efectiva: si mostrara la efectiva, apagar "Fuente" solo por
-                mirar una fuente quedaría persistido sin que nadie lo pida. */}
-            <TableColumnsMenu
-              columns={LOG_COLUMNS}
-              value={storedColumns}
-              onChange={handleColumnsChange}
-            />
-            {onToggleZoom && (
-              <AppTooltip
-                variant="action"
-                title={
-                  isZoomed
-                    ? "Devolver el alto a los demás terminales"
-                    : "Maximizar este terminal (los otros quedan en un rail)"
-                }
-              >
-                <Button
-                  isIconOnly
-                  size="sm"
-                  variant={isZoomed ? "flat" : "light"}
-                  color={isZoomed ? "primary" : "default"}
-                  aria-label={
-                    isZoomed ? "Restaurar el terminal" : "Maximizar el terminal"
-                  }
-                  aria-pressed={isZoomed}
-                  onPress={onToggleZoom}
-                >
-                  {isZoomed ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                </Button>
-              </AppTooltip>
-            )}
-            {onClose && (
-              <AppTooltip variant="action" title="Cerrar este terminal">
-                <Button
-                  isIconOnly
-                  size="sm"
-                  variant="light"
-                  aria-label={`Cerrar el terminal ${index}`}
-                  onPress={onClose}
-                >
-                  <X size={16} />
-                </Button>
-              </AppTooltip>
             )}
             {onOpenFullConsole && (
               <Button size="sm" variant="flat" onPress={onOpenFullConsole}>

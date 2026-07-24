@@ -49,12 +49,13 @@ src/pages/Logs/
     ├── LogsFilterBar.tsx      ★ barra de menú del terminal: los 4 menús + buscador + rango
     ├── LogsMenuBar.tsx         primitivas de barra de menú de escritorio (cascada, hover)
     ├── LogsSourcesMenu.tsx     catálogo como cascada de submenús + "Seleccionar todos"
+    ├── LogsPreferencesMenu.tsx contenido del menú Preferencias (lo que eran icon buttons)
     ├── LogsSplitFeed.tsx       banda congelada arriba / tail en vivo abajo + separador
     ├── LogsStatusBar.tsx       status line de 20px al pie del terminal
     ├── ResizeHandle.tsx        separador arrastrable, `horizontal | vertical`, sin librería
     ├── LogsFeed.tsx            viewport + windowing propio + selección por rango
     ├── LogsEnvTabs.tsx         3 tabs de entorno (lo usa el embed, no la barra)
-    ├── LogsToolbar.tsx         vivo · pausa · seguir · wrap · limpiar · descargar · recargar
+    ├── LogsToolbar.tsx         los dos controles que NO van al menú: vivo y pausa
     └── LogsConnectionChip.tsx  estado del bus + reintento manual (vive en la status bar)
 ```
 
@@ -83,7 +84,7 @@ La **barra de menú** dice qué mira el terminal y deja cambiarlo sin salir de �
 Tiene la forma de una **barra de menú de aplicación de escritorio** (Archivo / Editar / Ver…), con los estilos del panel: títulos que despliegan, submenús en cascada y la casilla de cada ítem alineada en su columna.
 
 ```
-[1]  Entorno sandbox │ Contenedores gotita │ Niveles sin debug │ Logger │ [Texto▾ buscar…] 🕐 │ ⏸ ⛶ ✕
+[1]  Entorno sandbox │ Contenedores gotita │ Niveles sin debug │ Logger │ Preferencias │ [Texto▾ buscar…] 🕐 6 horas │ ((•)) ⏸
 ```
 
 | Menú | Qué tiene |
@@ -92,6 +93,9 @@ Tiene la forma de una **barra de menú de aplicación de escritorio** (Archivo /
 | **Contenedores** | El catálogo en cascada `entorno > kind > proyecto > componente`, con **"Seleccionar todos" como primer ítem de cada nivel**. |
 | **Niveles** | Los cinco niveles como casillas, "Seleccionar todos" primero. DEBUG es **una opción más** — viene destildado, sin ceremonia. |
 | **Logger** | Todos los loggers de la ventana, ordenados por frecuencia, con "Todos los loggers" para limpiar. |
+| **Preferencias** | Seguir el final · Envolver mensajes largos · Columnas (submenú) · Recargar · Vaciar · Descargar `.log` · Maximizar · Cerrar el terminal. |
+
+**Qué queda afuera del menú y por qué**: **el tail en vivo y la pausa** siguen siendo botones. Son los dos controles que se tocan en el medio de una sesión —"pará que quiero leer esto"— y esconderlos detrás de dos clicks los volvería inútiles; el resto son ajustes que se eligen una vez y se olvidan, que es exactamente lo que va en un menú. El botón de copiar también queda afuera, pero por otro motivo: aparece sólo cuando hay líneas seleccionadas, así que es contextual y no una opción.
 
 Afuera de los menús, porque no se navegan sino que se ajustan: el **buscador** (texto/regex con `SearchModeSelector`, commit en Enter/blur) y el **selector de ventana** icon-only, con la ventana elegida **escrita al lado** (`6 horas`, o las dos fechas si el rango es a medida) — si no, saber qué se está mirando exige abrir el popover o esperar el tooltip.
 
