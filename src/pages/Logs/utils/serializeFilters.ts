@@ -7,10 +7,8 @@ import {
 import {
   EMPTY_LOGS_FILTERS,
   type LogsFiltersState,
-  type LogsViewState,
   type SourceSelection,
 } from "../types/filters";
-import { effectiveLevels } from "./levelMeta";
 
 // ---- Rango temporal ------------------------------------------------------
 
@@ -27,12 +25,9 @@ export interface LogsRange {
  *  hasta que abrí", y de ahí en adelante manda el live tail. */
 export function resolveLogsRange(
   f: LogsFiltersState,
-  /** Sólo el preset: los consumidores que muestrean el catálogo no tienen
-   *  (ni necesitan) un `LogsViewState` entero. */
-  view: Pick<LogsViewState, "preset">,
   anchorMs: number,
 ): LogsRange {
-  const relativo = calcularRangoHoras(view.preset, anchorMs);
+  const relativo = calcularRangoHoras(f.preset, anchorMs);
   if (!relativo) {
     return {
       since: f.since || undefined,
@@ -86,12 +81,19 @@ export function selectionToQueryPlan(
    *  ver `targetBudget` en `paneState.ts`. */
   maxTargets: number = MAX_LOGS_QUERY_TARGETS,
 ): LogsQueryPlan {
+  // **Sin selección no se pide nada.** Desde el #2250 una lista vacía
+  // significa "todavía no elegiste", no "todo el entorno": el consumidor
+  // apaga la query y el feed explica qué falta.
+  if (selection.length === 0) {
+    return { targets: [], collapsedToServices: false, droppedTargets: 0 };
+  }
+
   const parsed = selection
     .map(parseLogKey)
     .filter((p): p is ParsedLogKey => p !== null);
 
-  // Sin selección, o con el comodín de entorno, el filtro por service no
-  // aporta nada: una sola query trae todo el entorno.
+  // Con el comodín de entorno el filtro por service no aporta nada: una sola
+  // query trae todo el entorno.
   if (parsed.length === 0 || parsed.some((p) => p.slug === "*")) {
     return { targets: [{}], collapsedToServices: false, droppedTargets: 0 };
   }
@@ -122,23 +124,22 @@ export function selectionToQueryPlan(
 /** Params de `GET /api/management/logs` para UN target. Todo el filtrado del
  *  histórico es server-side.
  *
- *  `includeDebug` viaja igual aunque hoy sea no-op: el `EndpointDoc` dice que
- *  Vector filtra DEBUG **antes de persistir**, así que el histórico no lo
- *  tiene. Se manda de todos modos para que el día que el server lo persista
- *  no haya nada que cambiar acá. */
+ *  Los niveles viajan **siempre** que haya alguno marcado, DEBUG incluido si
+ *  el usuario lo marcó: el `EndpointDoc` dice que Vector filtra DEBUG antes
+ *  de persistir, así que hoy es no-op, pero mandarlo deja el día que el
+ *  server lo persista sin nada que cambiar acá. Sin niveles marcados no se
+ *  llama a esta función — el terminal no pide nada. */
 export function filtersToServerParams(
   f: LogsFiltersState,
   target: LogsQueryTarget,
   range: LogsRange,
   limit: number,
-  includeDebug = false,
 ): ParamsGetBuscarLogs {
   const params: ParamsGetBuscarLogs = { env: f.env, limit };
-  const levels = effectiveLevels(f.levels, includeDebug);
   if (target.service) params.service = target.service;
   if (target.component) params.component = target.component;
   if (f.logger) params.logger = f.logger;
-  if (levels.length > 0) params.level = levels.join(",");
+  if (f.levels.length > 0) params.level = f.levels.join(",");
   if (range.since) params.since = range.since;
   if (range.until) params.until = range.until;
   if (f.q) params.q = f.q;

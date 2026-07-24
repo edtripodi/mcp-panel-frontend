@@ -5,13 +5,15 @@
 - **Path**: `src/pages/Logs/`
 - **Ruta router**: `/logs` (`App.tsx`), NAV del sidebar con icono `ScrollText` entre Infraestructura y Chat IA.
 - **Módulo**: panel raíz (`src/pages/`) — este repo no usa la forma `src/modules/serviceXxx/src/pages/`.
-- **Última revisión**: 2026-07-23 · plan MCP **#2249** (rediseño a multiplexor, fases 1-7) · sucesor del **#2231** (que creó la página) · sprint #92.
+- **Última revisión**: 2026-07-23 · plan MCP **#2250** (barra de menú por terminal) · sucesor del **#2249** (rediseño a multiplexor) y del **#2231** (que creó la página) · sprint #92.
 
 ## Propósito
 
 Consola de los logs de runtime de los 9 stacks Django + los FE, tratada como **un multiplexor de terminales** (tmux) y no como una página de listado: hasta **4 terminales** simultáneos, cada uno con sus fuentes y sus filtros, apilados o en grilla.
 
-Combina el **histórico** (`GET /api/management/logs`, retención 14 días, sin DEBUG) con el **tail en vivo** (`GET /ws`, bus Redis pub/sub donde publica Vector). El árbol de la izquierda sale de `GET /api/management/logs/sources` — el catálogo se llena solo desde la ingesta, así que lista lo que **logueó**, no lo que existe.
+Combina el **histórico** (`GET /api/management/logs`, retención 14 días, sin DEBUG) con el **tail en vivo** (`GET /ws`, bus Redis pub/sub donde publica Vector). El catálogo del menú de contenedores sale de `GET /api/management/logs/sources` — se llena solo desde la ingesta, así que lista lo que **logueó**, no lo que existe.
+
+**La página no tiene filtros propios.** Cada terminal se encuadra solo desde su barra de menú: entorno, contenedores, niveles, logger, búsqueda y ventana. No hay columna lateral ni terminal "enfocado".
 
 El mismo `LogsWorkspace` se embebe en `/infraestructura` (drawer `logs:<slug>`) con **un** terminal, para ver desde el detalle de un service/FE qué está logueando lo que corre ahora.
 
@@ -19,14 +21,14 @@ El mismo `LogsWorkspace` se embebe en `/infraestructura` (drawer `logs:<slug>`) 
 
 ```
 src/pages/Logs/
-├── LogsPage.tsx                URL (global + por terminal) · columna de fuentes · drawer mobile
+├── LogsPage.tsx                URL ⇄ terminales · header · workspace (sin filtros propios)
 ├── _VIEW.md                    este archivo
 ├── types/
-│   ├── filters.ts              filtros globales ⊕ por terminal · LogsViewState · presets
+│   ├── filters.ts              LogsFiltersState (todo por terminal) · LogsViewState · presets
 │   ├── logLine.ts              LogLineVM · LogFeedItem · logLineId
 │   └── logsWs.ts               frames del contrato · LogsWsStatus · LogsWsState · LogsLagMark
 ├── utils/
-│   ├── paneState.ts            URL ⇄ N terminales (sufijo numérico) · foco · zoom · presupuesto
+│   ├── paneState.ts            URL ⇄ N terminales (sufijo numérico) · zoom · presupuesto
 │   ├── serializeFilters.ts     params del server · rango · selección → targets del histórico
 │   ├── sourceSelection.ts      álgebra del árbol (coverage, toggle, collapse, stale)
 │   ├── topicsForSelection.ts   selección → topics del WS (techo 50, colapso en 2 pasos)
@@ -34,7 +36,7 @@ src/pages/Logs/
 │   ├── liveFilter.ts           filtro client-side autorizado del buffer + matchesSelection
 │   ├── selectionRange.ts       {anchorId, focusId} → rango derivado de líneas
 │   ├── formatLogLines.ts       formateo compartido copia ↔ descarga (texto y JSON)
-│   ├── levelMeta.ts            paleta única por dominio · letra por nivel · effectiveLevels
+│   ├── levelMeta.ts            paleta única por dominio · letra por nivel · normalización
 │   ├── sourceColor.ts          hash estable slug → token (prefijo estilo kubectl --prefix)
 │   ├── layoutStorage.ts        fracciones del layout en localStorage
 │   ├── formatLogTime.ts        HH:mm:ss.SSS en ART (entero y en piezas)
@@ -44,15 +46,14 @@ src/pages/Logs/
     ├── LogsWorkspace.tsx      ★ dueño del bus: conexión, ring buffer, flush, unión de topics
     ├── LogsPaneGrid.tsx        layout apilado | grilla + separadores como pistas del grid
     ├── LogsConsolePanel.tsx   ★ UN terminal, agnóstico al contenedor; lo usan ambas páginas
-    ├── LogsPaneHeader.tsx      número, qué mira, acciones del terminal
+    ├── LogsFilterBar.tsx      ★ barra de menú del terminal: los 4 menús + buscador + rango
+    ├── LogsMenuBar.tsx         primitivas de barra de menú de escritorio (cascada, hover)
+    ├── LogsSourcesMenu.tsx     catálogo como cascada de submenús + "Seleccionar todos"
     ├── LogsSplitFeed.tsx       banda congelada arriba / tail en vivo abajo + separador
     ├── LogsStatusBar.tsx       status line de 20px al pie del terminal
     ├── ResizeHandle.tsx        separador arrastrable, `horizontal | vertical`, sin librería
     ├── LogsFeed.tsx            viewport + windowing propio + selección por rango
-    ├── LogSourceTree.tsx       árbol env > kind > slug > componente; la fila ES el checkbox
-    ├── LogsFilters.tsx         entorno · ventana · nivel · DEBUG · logger · búsqueda
-    ├── LogsLevelSummary.tsx    volumen por nivel de la ventana (SVG a mano, sin librería)
-    ├── LogsEnvTabs.tsx         3 tabs de entorno (sandbox | producción | ambos)
+    ├── LogsEnvTabs.tsx         3 tabs de entorno (lo usa el embed, no la barra)
     ├── LogsToolbar.tsx         vivo · pausa · seguir · wrap · limpiar · descargar · recargar
     └── LogsConnectionChip.tsx  estado del bus + reintento manual (vive en la status bar)
 ```
@@ -62,7 +63,7 @@ Fuera de la carpeta: `src/api/logsClient.ts` (REST), `src/api/logsWsClient.ts` (
 ## Anatomía de un terminal
 
 ```
-┌ [1] gotita/celery_worker                 <pausa><wrap><zoom><x> ┐  header
+┌ [1] Entorno▾ Contenedores▾ Niveles▾ Logger▾ [buscar] 🕐  ⏸⛶✕ ┐  barra
 ├─────────────────────────────────────────────────────────────────┤
 │ hora        l  mensaje                                          │  columnas
 │ 17:46:00.029 I  Task repartos…                                  │
@@ -75,40 +76,59 @@ Fuera de la carpeta: `src/api/logsClient.ts` (REST), `src/api/logsWsClient.ts` (
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-El **encabezado** dice qué mira y qué se le puede hacer; la **status bar** (20px) se llevó lo que antes eran dos bandas horizontales enteras: contadores, ventana, nivel, estado de la conexión y el botón de "cargar 200 más viejas".
+La **barra de menú** dice qué mira el terminal y deja cambiarlo sin salir de él; la **status bar** (20px) se llevó lo que antes eran dos bandas horizontales enteras: contadores, ventana, nivel, estado de la conexión y el botón de "cargar 200 más viejas".
 
-## Layout de la columna de filtros
+## La barra de menú del terminal
 
-Los filtros van **arriba** de la columna izquierda, el árbol en el medio (con el scroll) y el resumen por nivel al pie: los filtros fijan el universo, el árbol elige dentro de ese universo, y el resumen dice qué hay ahí adentro. La columna se pliega a un rail de 48px (`?tree=0`) cuando el ancho lo vale más que la selección.
+Tiene la forma de una **barra de menú de aplicación de escritorio** (Archivo / Editar / Ver…), con los estilos del panel: títulos que despliegan, submenús en cascada y la casilla de cada ítem alineada en su columna.
 
-| Control | Widget | Por qué |
-|---|---|---|
-| Entorno | **3 tabs** (`LogsEnvTabs`) | Es el eje excluyente del contrato — fuentes, topics y particiones están separadas por env. Merece un control siempre visible. Mismo lenguaje visual que `InfraStackSubTabs`. |
-| Nivel | `Select` multi | Es el único filtro que el server acepta como csv; el multi-select mapea 1:1. |
-| DEBUG | Botón toggle `DBG` | View-mode, no filtro. Ver "DEBUG" abajo. |
-| Ventana | `SelectorRangoHoras` **icon-only** | Comparte fila con el nivel. El rango vigente se lee en el tooltip. |
-| Limpiar | Icon button + `AppTooltip variant="action"` | Acción secundaria; deshabilitado sin filtros activos, con el tooltip explicando por qué. |
-| Búsqueda | `Input` + `SearchModeSelector` (`Texto` / `Regex`) | Un solo input: el server acepta `q` y `regex` juntos, pero mandar los dos desde un campo sería mentir sobre qué se aplica. |
-| Logger | `Autocomplete` con `allowsCustomValue` | **Después** de la búsqueda: se elige sobre lo que ya se está mirando. |
+```
+[1]  Entorno sandbox │ Contenedores gotita │ Niveles sin debug │ Logger │ [Texto▾ buscar…] 🕐 │ ⏸ ⛶ ✕
+```
 
-**Densidad**: ningún control lleva `label` ni `description` — el placeholder dice lo mismo y el `aria-label` cubre la accesibilidad.
+| Menú | Qué tiene |
+|---|---|
+| **Entorno** | `Todos` · `Sandbox` · `Producción`. Excluyentes: es el eje que particiona topics y particiones en el contrato, así que se comportan como radios. |
+| **Contenedores** | El catálogo en cascada `entorno > kind > proyecto > componente`, con **"Seleccionar todos" como primer ítem de cada nivel**. |
+| **Niveles** | Los cinco niveles como casillas, "Seleccionar todos" primero. DEBUG es **una opción más** — viene destildado, sin ceremonia. |
+| **Logger** | Todos los loggers de la ventana, ordenados por frecuencia, con "Todos los loggers" para limpiar. |
 
-**Logger — de dónde sale la lista.** El MCP no expone endpoint de loggers (`/logs/sources` llega hasta `(env, kind, slug, component)`), así que se deriva de una **muestra** de 500 líneas por target, ordenada por frecuencia. La query no manda `logger`/`level`/`q`/`regex`: el desplegable ofrece todos los de la ventana, no sólo los que sobreviven al filtro actual. Comparte ancla y query key con `LogsLevelSummary`, así que TanStack sirve **una sola** request para los dos.
+Afuera de los menús, porque no se navegan sino que se ajustan: el **buscador** (texto/regex con `SearchModeSelector`, commit en Enter/blur) y el **selector de ventana** icon-only.
 
-**`SelectorRangoHoras`** (compartido, hermano de `SelectorRangoFechas`): presets `15m/1h/6h/24h/7d` + `custom`, con el editor del rango **abierto** (`RangeCalendar` + dos `TimeInput` + "Aceptar") en vez de un `DateRangePicker` colapsado — ahorra el click y evita que el overlay del calendario tape el botón. Dos diferencias con el hermano: el preset es **controlado** (vive en la URL como view-mode) y `onChange` emite preset + rango juntos, porque con preset relativo los timestamps van vacíos y la ventana se resuelve contra el ancla del consumidor (`resolveLogsRange`).
+**Tres reglas hacen que se sienta nativa** y están en `LogsMenuBar.tsx`, no en cada consumidor:
+
+1. Un solo menú abierto a la vez.
+2. Con la barra abierta, **pasar el mouse por otro título lo abre** — sin click. Es lo que separa una barra de menú de una fila de botones. Sin ningún menú abierto el hover no hace nada: si no, la barra se dispararía sola al pasar el mouse camino a otro control.
+3. Los submenús se abren al hover de su fila y viven **dentro** de ella, así que el mouse puede cruzar de la fila al submenú sin que se cierre.
+
+**Por qué a mano y no con HeroUI**: `Dropdown` no encadena submenús y `Popover` portaliza al `body`, que es justo lo que hace imposible la cascada — el submenú tiene que posicionarse contra su fila, no contra el viewport.
+
+**El doble click en "Seleccionar todos" baja la selección a los descendientes** uno por uno en vez de usar el comodín del nivel. El resultado visible es el mismo —un `logs.<env>.<slug>.*` ya cubre a sus componentes— pero deja la selección explícita, que es lo que querés cuando después vas a destildar dos componentes sueltos. El click simple marca con **el comodín más alto que cubra el conjunto**: el techo del bus son 50 topics por conexión, así que la granularidad se paga en canales.
+
+**Logger — de dónde sale la lista.** El MCP no expone endpoint de loggers (`/logs/sources` llega hasta `(env, kind, slug, component)`), así que se deriva de una **muestra** de 500 líneas de las fuentes elegidas, ordenada por frecuencia. La query no manda `logger`/`level`/`q`/`regex`: el menú ofrece todos los de la ventana, no sólo los que sobreviven al filtro actual — si no, elegir uno colapsaría la lista a ese mismo. **El panel se monta sólo mientras el menú está abierto**, así que ese muestreo no se dispara hasta que alguien va a elegir un logger (con cuatro terminales, eran cuatro requests por carga que nadie pidió).
+
+**`SelectorRangoHoras`** (compartido, hermano de `SelectorRangoFechas`): presets `15m/1h/6h/24h/7d` + `custom`, con el editor del rango **abierto** (`RangeCalendar` + dos `TimeInput` + "Aceptar") en vez de un `DateRangePicker` colapsado — ahorra el click y evita que el overlay del calendario tape el botón. El preset es **controlado** y `onChange` emite preset + rango juntos, porque con preset relativo los timestamps van vacíos y la ventana se resuelve contra el ancla del terminal (`resolveLogsRange`).
+
+## Nada seleccionado ⇒ nada que mostrar
+
+Hasta el #2249 una lista vacía significaba "todas": cómodo hasta que abrís cuatro terminales y tres te muestran el entorno entero porque todavía no los configuraste. Desde el **#2250** vacío significa **"todavía no elegiste"**, en fuentes y en niveles por igual:
+
+- Sin contenedores o sin niveles el terminal **no pide nada** (ni query del histórico ni topics del bus) y el feed dice qué falta elegir.
+- El histórico que ya había cargado **se suelta**: `keepPreviousData` sostiene la última respuesta para que cambiar un filtro no parpadee en blanco, pero cuando el terminal deja de tener algo que pedir, seguir mostrando las líneas de antes sería mentir.
+- **`level` ausente y `level=` vacío significan cosas distintas**: ausente cae al default (todos menos DEBUG), vacío es "destildé todo". Sin esa distinción, cada link viejo sin `?level=` se abriría en blanco.
 
 ## Estado, URL y persistencia
 
 | Dónde | Qué |
 |---|---|
-| **URL global** | `env`, `since`, `until` (filtros) · `preset`, `live`, `tree`, `debug`, `ui`, `focus`, `zoom` (view-mode) |
-| **URL por terminal** | `src`, `level`, `logger`, `q`, `regex` — con **sufijo numérico** del 2 al 4 (`src2`, `level2`, …). El terminal 1 no lleva sufijo, así que **un link viejo de un solo terminal sigue funcionando tal cual**. La cantidad de terminales se **deriva** de qué sufijos están presentes. |
+| **URL global** | `live` (la conexión al bus es una sola) · `ui` y `zoom` (cómo se reparten la pantalla). Nada más: todo lo demás es de un terminal. |
+| **URL por terminal** | `env`, `preset`, `since`, `until`, `src`, `level`, `logger`, `q`, `regex` — con **sufijo numérico** del 2 al 4 (`env2`, `src2`, `level2`, …). El terminal 1 no lleva sufijo, así que **un link viejo de un solo terminal sigue funcionando tal cual**. La cantidad de terminales se **deriva** de qué sufijos están presentes. |
 | **localStorage** | `mcp-panel:cols:logs-feed` (columnas) · `mcp-panel:view-mode:logs-panes` (apilada/grilla) · `mcp-panel:logs:layout` = `{split, stackRows[], gridCol, gridRow}` |
 | **`LogsWorkspace`** | ring buffer del vivo + lags + `pendingRef` + fracciones del layout |
 | **`LogsConsolePanel`** | `detachedAt`, `pausedAt`, `wrap`, `{anchorId, focusId}`, `clearedAt`, `limit`, `anchorMs`, `hoveredSource` |
 | **`LogsFeed`** | `viewport {top, height, width}`, `atBottom` |
-| **`LogSourceTree`** | `{collapsedEnvs, expandedSlugs}` |
-| **`LogsFilters`** | `{logger, search}` local + `mode` (texto/regex) |
+| **`LogsFilterBar`** | qué menú está abierto + `{search}` local y `mode` (texto/regex) del buscador |
+| **`LogsMenuBar`** | qué submenú está abierto, por fila |
 
 `logsStateToUrl(global, panes, view)` es el **único escritor** y toma las tres mitades juntas a propósito: construye un `URLSearchParams` nuevo, así que si el view-mode no entrara por parámetro, "Limpiar filtros" se llevaría puesto el preset, el live y el layout. `setSp` va en **forma funcional** en todos los writers: leer `sp` del closure pierde updates cuando entran dos patches en el mismo tick.
 
@@ -166,14 +186,14 @@ Windowing propio sobre filas de alto fijo (`ROW_H = 20`, `text-[11px]`); con `wr
 
 El histórico **no tiene DEBUG**: Vector lo filtra antes de persistir (confirmado en el `EndpointDoc` de `mcp GET /api/management/logs` — el 99.7% del DEBUG del stack era `daphne.http_protocol` emitiendo una línea por chunk HTTP, ~1.2 GB/día). Por el **bus sí viaja**.
 
-Semántica (`effectiveLevels`): sin niveles elegidos, el implícito es `INFO,WARNING,ERROR,CRITICAL`. Con niveles elegidos a mano **se respeta la elección tal cual, DEBUG incluido** — un `?level=DEBUG` viejo sigue significando lo mismo, y ahí el toggle queda deshabilitado con el motivo en el tooltip. El toggle es view-mode (`?debug=1`): no ensucia el `?level=` y sobrevive a "Limpiar filtros".
+Por eso viene **destildado por default** (`DEFAULT_LOG_LEVELS` = todos menos DEBUG): con DEBUG prendido el tail en vivo del sandbox es ilegible. Pero es **una opción más del menú Niveles** — el botón `DBG` aparte del #2249 se dio de baja junto con el view-mode `?debug=`, que era un segundo lugar donde vivía la misma decisión.
 
 ## Responsive
 
-- **`md` y arriba**: columna de fuentes + consola, con la columna plegable a un rail de 48px. El ancho va por **variable CSS en un solo grid** — dos layouts distintos por breakpoint sería render dual.
-- **Debajo de `md`**: la columna no se rendea y la consola se queda con la pantalla entera; el panel de fuentes vive en un `<Drawer>` que abre el botón "Fuentes" del encabezado. El breakpoint se lee con `useSyncExternalStore` + `matchMedia` y **no** con un `useEffect` de sincronización, que es lo que garantiza que `LogsFilters` y `LogSourceTree` se monten **una sola vez** (tienen query y estado de inputs propios).
-- La **grilla cae a apilado por derivación** en mobile: el `?ui=grid` queda intacto y vuelve solo al girar el teléfono o al abrir el link en una pantalla grande. Partir 375px en dos daría dos terminales de 185px.
-- El switch de layout no se ofrece en mobile: un control que no puede cambiar nada es peor que no tenerlo.
+- **`md` y arriba**: la consola ocupa el ancho entero; cada terminal lleva su barra de menú.
+- **Debajo de `md`**: la **grilla cae a apilado por derivación** — el `?ui=grid` queda intacto y vuelve solo al girar el teléfono o al abrir el link en una pantalla grande. Partir 375px en dos daría dos terminales de 185px. El switch de layout no se ofrece ahí: un control que no puede cambiar nada es peor que no tenerlo.
+- El breakpoint se lee con `useSyncExternalStore` + `matchMedia`, no con un `useEffect` de sincronización.
+- Los ítems de menú mantienen `min-h-11` en mobile (target táctil) y bajan a `md:min-h-7`.
 
 ## Componentes shared usados
 
@@ -200,7 +220,11 @@ Semántica (`effectiveLevels`): sin niveles elegidos, el implícito es `INFO,WAR
 17. **Los separadores son pistas del grid, no elementos `absolute`.** Un `absolute` con voladizo lo recorta cualquier ancestro con `overflow` distinto de `visible` (trampa K); una pista de 6px no tiene nada que recortar. Las pistas de los terminales van en `minmax(0, Xfr)` y no en `Xfr`: el mínimo automático de una pista es su `min-content`, así que la fila de columnas fijas del feed ensanchaba la celda por encima de su fracción y el segundo terminal se derramaba fuera de la Card. Por lo mismo, toda la cadena de flex-column del terminal lleva `min-w-0` además de `min-h-0`.
 18. **En la grilla hay una sola división vertical para las dos filas.** Con cuatro terminales se dibujan **dos** separadores verticales (uno por fila) que escriben la misma fracción: cruzar uno solo con el horizontal los dejaría superpuestos en el centro peleándose el hit-testing, y dos divisiones distintas harían leer la grilla como cuatro paneles sueltos. Con tres, el de abajo ocupa el ancho entero y el vertical mueve sólo la fila de arriba.
 19. **Header de página de una línea.** El resto del panel usa `h1` + párrafo; acá el alto es el recurso escaso y el párrafo no aporta nada después de la primera visita. Excepción consciente a la consistencia del panel.
-20. **El foco de terminal se toma con `mousedown` en fase de captura**: hay que ganarle al `click` de la fila (que selecciona) y a los botones de la toolbar, que si no tendrían que avisar cada uno. Cerrar un terminal **renumera** los que siguen y recalcula foco y zoom ahí mismo, en vez de dejarlos apuntando a algo que ya no existe.
+20. **Cerrar un terminal renumera los que siguen** (`[3]` → `[2]`) y recalcula el zoom ahí mismo, en vez de dejarlo apuntando a algo que ya no existe. Es la misma promesa que hace la URL sufijada.
+21. **Cada terminal es autónomo — no hay terminal "enfocado"** (#2250). La columna lateral se dio de baja entera: con los filtros adentro de cada barra no queda nada compartido a lo que apuntarle, y con eso se fueron `?tree=`, `?focus=` y el rótulo "editando [N]", que existían sólo para desambiguar a quién le pegaba la columna.
+22. **El entorno y la ventana también son de cada terminal** (#2250), revirtiendo la decisión #1 del #2249. El costo es que cada terminal ancla su histórico por separado; la ganancia es poder mirar la última hora de sandbox al lado de las 24h de prod, que es el caso que motivó el pedido.
+23. **La copia es timestamp completo + mensaje**, y ya no sigue a las columnas visibles. Es lo que se pega en un ticket: nivel, fuente y logger son ruido cuando lo que mostrás es *qué pasó y cuándo*. Lo que se pierde no se pierde — `Ctrl+Shift+C` copia el registro crudo del server con todos los campos.
+24. **El guard anti-arrastre no aplica con `Shift`.** El click de fila se ignora cuando `getSelection()` no está vacío, para no pisar el arrastre de texto nativo; pero con `Shift` el browser **extiende** la selección de texto desde el click anterior, así que ese guard hacía imposible extender el rango de filas. Con `Shift` la intención es explícita: se limpia el texto marcado y se extiende el rango.
 
 ## Edge cases
 

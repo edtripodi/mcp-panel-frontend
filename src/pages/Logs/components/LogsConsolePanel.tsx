@@ -1,7 +1,9 @@
 import { Button } from "@heroui/button";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { getBuscarLogs } from "../../../api/logsClient";
+import { getBuscarLogs, getListarFuentesLogs } from "../../../api/logsClient";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../components/CopyButton";
 import { TableColumnsMenu } from "../../../components/TableColumnsMenu";
@@ -16,9 +18,9 @@ import {
   type LogColumnKey,
 } from "../utils/logColumns";
 import {
-  EMPTY_LOGS_FILTERS,
   LOGS_RANGE_LABELS,
-  envsForFilter,
+  hasSomethingToShow,
+  missingSelectionLabel,
   type LogsFiltersState,
   type LogsViewState,
   type SourceSelection,
@@ -50,8 +52,7 @@ import {
   toIdSet,
   type LineSelection,
 } from "../utils/selectionRange";
-import { LogsFilters } from "./LogsFilters";
-import { LogsPaneHeader } from "./LogsPaneHeader";
+import { LogsFilterBar } from "./LogsFilterBar";
 import { LogsSplitFeed } from "./LogsSplitFeed";
 import { LogsStatusBar } from "./LogsStatusBar";
 import { LogsToolbar } from "./LogsToolbar";
@@ -59,7 +60,7 @@ import { LogsToolbar } from "./LogsToolbar";
 export interface LogsConsolePanelProps {
   /** Número visible del terminal dentro del workspace. */
   index: number;
-  /** Qué fuentes mirar. Vacía = todas las del entorno filtrado. */
+  /** Qué fuentes mirar. **Vacía = nada**: el terminal pide que elijas. */
   selection: SourceSelection;
   filters: LogsFiltersState;
   onPatchFilters: (patch: Partial<LogsFiltersState>) => void;
@@ -78,17 +79,14 @@ export interface LogsConsolePanelProps {
   /** Requests paralelos que este terminal tiene permitido pedirle al
    *  histórico. Es el presupuesto global repartido — ver `targetBudget`. */
   targetBudget?: number;
-  /** El terminal que editan el árbol y los filtros de la página. */
-  isFocused?: boolean;
-  onFocus?: () => void;
   isZoomed?: boolean;
   /** Otro terminal está maximizado: éste se rendea como rail. */
   isCollapsed?: boolean;
   onToggleZoom?: () => void;
   /** Ausente ⇒ el terminal no se puede cerrar (es el único). */
   onClose?: () => void;
-  /** `full`: toolbar completa + modal de detalle. `embedded`: filtros
-   *  adentro (no hay columna lateral) y alto acotado. */
+  /** `embedded` sólo cambia el CTA de "abrir consola completa": desde el
+   *  #2250 los filtros viven en la barra del terminal en las dos variantes. */
   variant?: "full" | "embedded";
   /** Sólo embebido; ausente ⇒ no se rendea el CTA. */
   onOpenFullConsole?: () => void;
@@ -143,7 +141,7 @@ export function LogsConsolePanel({
   index, selection, filters, onPatchFilters, view, onPatchView,
   liveLines, lags, wsState, onReconnect,
   splitFraction, onSplitFractionChange, targetBudget,
-  isFocused = false, onFocus, isZoomed = false, isCollapsed = false,
+  isZoomed = false, isCollapsed = false,
   onToggleZoom, onClose,
   variant = "full", onOpenFullConsole,
 }: LogsConsolePanelProps) {
@@ -175,8 +173,6 @@ export function LogsConsolePanel({
     setStoredVisibility(LOGS_FEED_TABLE_ID, next);
   };
 
-  const envs = envsForFilter(filters.env);
-
   // Con una sola fuente, la columna repite 200 veces lo que el encabezado del
   // terminal ya dice: se apaga sola y devuelve 150px al mensaje. **El menú de
   // columnas define el máximo; el contexto del terminal define qué entra de
@@ -189,6 +185,16 @@ export function LogsConsolePanel({
     return single ? { ...storedColumns, source: false } : storedColumns;
   }, [storedColumns, selection]);
 
+  // Catálogo de fuentes del entorno de ESTE terminal, para su menú de
+  // contenedores. La query key es sólo el entorno, así que cuatro terminales
+  // mirando sandbox comparten una única request.
+  const sourcesQuery = useQuery({
+    queryKey: ["getListarFuentesLogs", filters.env],
+    queryFn: () =>
+      getListarFuentesLogs(filters.env === "all" ? {} : { env: filters.env }),
+    staleTime: 60_000,
+  });
+
   // ---- Histórico (server-side) -------------------------------------------
 
   const queryPlan = useMemo(
@@ -197,9 +203,13 @@ export function LogsConsolePanel({
   );
 
   const range = useMemo(
-    () => resolveLogsRange(filters, view, state.anchorMs),
-    [filters, view, state.anchorMs],
+    () => resolveLogsRange(filters, state.anchorMs),
+    [filters, state.anchorMs],
   );
+
+  // Sin fuentes o sin niveles el terminal no pide nada: no hay query que
+  // disparar ni topic al que suscribirse, y el feed lo explica.
+  const ready = hasSomethingToShow(filters);
 
   const historyQuery = useQuery({
     queryKey: [
@@ -214,25 +224,25 @@ export function LogsConsolePanel({
         since: range.since ?? "",
         until: range.until ?? "",
         limit: state.limit,
-        // Cambia los niveles que se piden, así que es parte de la key aunque
-        // hoy el histórico no persista DEBUG.
-        debug: view.debug,
       },
     ],
     queryFn: () =>
       Promise.all(
         queryPlan.targets.map((t) =>
-          getBuscarLogs(
-            filtersToServerParams(filters, t, range, state.limit, view.debug),
-          ),
+          getBuscarLogs(filtersToServerParams(filters, t, range, state.limit)),
         ),
       ),
+    enabled: ready,
     placeholderData: keepPreviousData,
   });
 
+  // `keepPreviousData` sostiene la última respuesta para que cambiar un
+  // filtro no parpadee en blanco — pero cuando el terminal deja de tener algo
+  // que pedir hay que soltarla, o destildar todos los niveles seguiría
+  // mostrando las líneas de antes.
   const backfill = useMemo(
-    () => mergeHistoryPages(historyQuery.data ?? [], state.limit),
-    [historyQuery.data, state.limit],
+    () => (ready ? mergeHistoryPages(historyQuery.data ?? [], state.limit) : NO_LINES),
+    [ready, historyQuery.data, state.limit],
   );
 
   // ---- Vista del vivo (derivada del buffer compartido) --------------------
@@ -247,13 +257,14 @@ export function LogsConsolePanel({
   // no un segundo estado.
   const liveVisible = useMemo(() => {
     const cut = state.pausedAt;
+    if (!ready) return NO_LINES;
     return liveLines.filter(
       (l) =>
-        matchesSelection(l, selection, envs) &&
-        matchesLiveFilters(l, filters, view.debug) &&
+        matchesSelection(l, selection) &&
+        matchesLiveFilters(l, filters) &&
         (cut === null || compareLogTs(l.ts, cut) <= 0),
     );
-  }, [liveLines, selection, envs, filters, view.debug, state.pausedAt]);
+  }, [liveLines, selection, filters, ready, state.pausedAt]);
 
   const visibleLags = useMemo(() => {
     const cut = state.pausedAt;
@@ -345,7 +356,7 @@ export function LogsConsolePanel({
       void navigator.clipboard.writeText(
         e.shiftKey
           ? formatLogLinesAsJson(picked)
-          : formatLogLinesAsText(picked, columns),
+          : formatLogLinesAsText(picked),
       );
     }
   };
@@ -366,10 +377,11 @@ export function LogsConsolePanel({
   const canLoadMore =
     backfill.length >= state.limit && state.limit < MAX_LIMIT;
 
+  // Sin fuentes o sin niveles el terminal no está vacío por falta de datos:
+  // está esperando que le digan qué mirar, y el copy lo dice con ese verbo.
   const emptyLabel =
-    selection.length === 0
-      ? "Elegí una o varias fuentes en el árbol, o dejá la selección vacía para ver todo el entorno."
-      : "No hay logs para estos filtros en la ventana elegida. Probá ampliar el rango o sacar el filtro de nivel.";
+    missingSelectionLabel(filters) ??
+    "No hay logs para estos filtros en la ventana elegida. Probá ampliar el rango o marcar más niveles.";
 
   // Colapsado por el zoom de otro terminal: se rendea sólo el rail. El
   // componente **sigue montado** — desmontarlo perdería su histórico
@@ -404,19 +416,17 @@ export function LogsConsolePanel({
       // una celda angosta, y sin esto el ancho mínimo automático del flex
       // (su `min-content`: la fila de columnas fijas del feed) lo derramaba
       // sobre el terminal de al lado en vez de dejar que el feed scrollee.
-      className={`flex flex-col h-full min-h-0 min-w-0 gap-2 border-l-2 ${
-        isFocused ? "border-primary" : "border-transparent"
-      }`}
+      className="flex flex-col h-full min-h-0 min-w-0 gap-2"
       onKeyDown={handleKeyDown}
-      onMouseDownCapture={onFocus}
     >
-      <LogsPaneHeader
+      <LogsFilterBar
         index={index}
-        selection={selection}
-        isFocused={isFocused}
-        isZoomed={isZoomed}
-        onToggleZoom={onToggleZoom}
-        onClose={onClose}
+        filters={filters}
+        onPatch={onPatchFilters}
+        sources={sourcesQuery.data}
+        sourcesLoading={sourcesQuery.isLoading}
+        sourcesError={sourcesQuery.isError ? sourcesQuery.error : null}
+        anchorMs={state.anchorMs}
         actions={
       <LogsToolbar
         wrap={state.wrap}
@@ -444,9 +454,9 @@ export function LogsConsolePanel({
           <>
             {picked.length > 0 && (
               <CopyButton
-                text={formatLogLinesAsText(picked, columns)}
+                text={formatLogLinesAsText(picked)}
                 ariaLabel={`Copiar las ${picked.length} líneas seleccionadas`}
-                tooltip={`Copiar ${picked.length} ${picked.length === 1 ? "línea" : "líneas"} con las columnas visibles · Ctrl+Shift+C para el JSON crudo`}
+                tooltip={`Copiar ${picked.length} ${picked.length === 1 ? "línea" : "líneas"}: hora y mensaje · Ctrl+Shift+C para el JSON crudo`}
                 variant="flat"
                 color="primary"
               />
@@ -459,6 +469,43 @@ export function LogsConsolePanel({
               value={storedColumns}
               onChange={handleColumnsChange}
             />
+            {onToggleZoom && (
+              <AppTooltip
+                variant="action"
+                title={
+                  isZoomed
+                    ? "Devolver el alto a los demás terminales"
+                    : "Maximizar este terminal (los otros quedan en un rail)"
+                }
+              >
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant={isZoomed ? "flat" : "light"}
+                  color={isZoomed ? "primary" : "default"}
+                  aria-label={
+                    isZoomed ? "Restaurar el terminal" : "Maximizar el terminal"
+                  }
+                  aria-pressed={isZoomed}
+                  onPress={onToggleZoom}
+                >
+                  {isZoomed ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </Button>
+              </AppTooltip>
+            )}
+            {onClose && (
+              <AppTooltip variant="action" title="Cerrar este terminal">
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="light"
+                  aria-label={`Cerrar el terminal ${index}`}
+                  onPress={onClose}
+                >
+                  <X size={16} />
+                </Button>
+              </AppTooltip>
+            )}
             {onOpenFullConsole && (
               <Button size="sm" variant="flat" onPress={onOpenFullConsole}>
                 Abrir consola completa
@@ -469,22 +516,6 @@ export function LogsConsolePanel({
       />
         }
       />
-
-      {/* En `/logs` los filtros viven en la columna izquierda de la página;
-          el embed no tiene esa columna, así que se los lleva adentro. */}
-      {variant === "embedded" && (
-        <LogsFilters
-          filters={filters}
-          onPatch={onPatchFilters}
-          onReset={() => onPatchFilters(EMPTY_LOGS_FILTERS)}
-          selection={selection}
-          preset={view.preset}
-          onPresetChange={(preset) => onPatchView({ preset })}
-          showEnvFilter={false}
-          includeDebug={view.debug}
-          onIncludeDebugChange={(debug) => onPatchView({ debug })}
-        />
-      )}
 
       {queryPlan.collapsedToServices && (
         <div className="bg-warning-50 border border-warning-200 rounded-md p-2 text-xs text-warning">
@@ -519,9 +550,8 @@ export function LogsConsolePanel({
 
       <LogsStatusBar
         lineCount={lines.length}
-        rangeLabel={rangeLabel(range, view.preset)}
+        rangeLabel={rangeLabel(range, filters.preset)}
         levels={filters.levels}
-        includeDebug={view.debug}
         sourceCount={selection.length}
         lagCount={visibleLags.length}
         detachedAt={state.detachedAt}
@@ -675,7 +705,7 @@ function buildFeedItems(
 
 function rangeLabel(
   range: { since?: string; until?: string },
-  preset: LogsViewState["preset"],
+  preset: LogsFiltersState["preset"],
 ): string {
   if (preset !== "custom") return LOGS_RANGE_LABELS[preset];
   if (!range.since && !range.until) return "24 horas (default del server)";

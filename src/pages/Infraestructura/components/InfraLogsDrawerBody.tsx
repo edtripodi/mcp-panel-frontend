@@ -6,7 +6,7 @@ import { getListarFuentesLogs } from "../../../api/logsClient";
 import type { LogSourceTreeSlug } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import {
-  LogsWorkspace, type LogsPaneState,
+  LogsWorkspace,
 } from "../../Logs/components/LogsWorkspace";
 import {
   DEFAULT_LOGS_VIEW,
@@ -47,10 +47,11 @@ export function InfraLogsDrawerBody({
   const [filters, setFilters] = useState<LogsFiltersState>({
     ...EMPTY_LOGS_FILTERS,
     env: "sandbox",
+    // El drawer mira "qué está logueando esto ahora": ventana corta y vivo.
+    preset: "15m",
   });
   const [view, setView] = useState<LogsViewState>({
     ...DEFAULT_LOGS_VIEW,
-    preset: "15m",
     live: true,
   });
 
@@ -81,9 +82,12 @@ export function InfraLogsDrawerBody({
     return comp ? [comp.log_key] : [node.log_key_pattern];
   }, [node, component]);
 
-  const panes = useMemo<LogsPaneState[]>(
-    () => [{ id: 1, selection, filters }],
-    [selection, filters],
+  // El drawer fija las fuentes desde el slug (y el chip de componente), así
+  // que el menú de contenedores del terminal muestra esa selección y el user
+  // la puede ampliar sin salir del drawer.
+  const panes = useMemo<LogsFiltersState[]>(
+    () => [{ ...filters, sources: selection }],
+    [filters, selection],
   );
 
   /** Abre `/logs` reproduciendo exactamente lo que se está mirando en el
@@ -92,17 +96,8 @@ export function InfraLogsDrawerBody({
    *  serializar su `LogsFiltersState` plano. */
   const handleOpenFull = () => {
     const sp = logsStateToUrl({
-      global: { env: filters.env, since: filters.since, until: filters.until },
-      panes: [
-        {
-          sources: selection,
-          levels: filters.levels,
-          logger: filters.logger,
-          q: filters.q,
-          regex: filters.regex,
-        },
-      ],
-      view: { ...DEFAULT_LOGS_VIEW, preset: view.preset, live: view.live },
+      panes: [{ ...filters, sources: selection }],
+      view: { ...DEFAULT_LOGS_VIEW, live: view.live },
     });
     navigate(`/logs?${sp.toString()}`);
   };
@@ -158,7 +153,7 @@ export function InfraLogsDrawerBody({
       <div className="flex-1 min-h-0">
         <LogsWorkspace
           panes={panes}
-          onPatchPaneFilters={(_paneId, p) =>
+          onPatchPane={(_paneId, p) =>
             setFilters((prev) => ({ ...prev, ...p }))
           }
           view={view}

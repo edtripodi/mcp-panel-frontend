@@ -373,7 +373,17 @@ function FeedRow({
               // `click`: sin esto, soltar el mouse se llevaría puesta la
               // selección de texto que el usuario acaba de hacer. Por eso
               // tampoco se pone `select-none` en la fila.
-              if (window.getSelection()?.toString()) return;
+              //
+              // **Con `Shift` el guard no aplica**: el browser extiende la
+              // selección de texto desde el click anterior, así que
+              // `getSelection()` NUNCA está vacío y el rango por filas no se
+              // podía extender nunca. Con `Shift` la intención es explícita —
+              // se limpia el texto marcado y se extiende el rango.
+              if (e.shiftKey) {
+                window.getSelection()?.removeAllRanges();
+              } else if (window.getSelection()?.toString()) {
+                return;
+              }
               onSelectLine?.(line, e.shiftKey);
             }
           : undefined

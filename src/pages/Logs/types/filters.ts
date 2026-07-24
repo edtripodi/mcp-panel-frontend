@@ -1,4 +1,5 @@
-import type { LogEnv, LogEnvFilter } from "../../../api/types";
+import type { LogEnv, LogEnvFilter, LogLevel } from "../../../api/types";
+import { LOG_LEVEL_VALUES } from "../../../api/types";
 import {
   OPCIONES_RANGO_HORAS,
   RANGO_HORAS_LABELS,
@@ -10,14 +11,28 @@ import {
  *  el comodín de entorno `logs.<env>.*.*`. Nunca se concatena un topic en el
  *  cliente — los keys puntuales salen del catálogo.
  *
- *  Vacía = "todas las fuentes del entorno filtrado". */
+ *  **Vacía = nada que mostrar**, no "todas". Ver `DEFAULT_LOG_LEVELS`. */
 export type SourceSelection = readonly string[];
 
-/** Filtros que viajan al histórico (`GET /api/management/logs`). Todos
- *  server-side. `since`/`until` sólo se usan con `preset="custom"`: con un
- *  preset relativo la ventana se calcula contra el ancla del panel. */
+/** Presets del rango temporal. Los define `SelectorRangoHoras` (el selector
+ *  compartido, hermano de `SelectorRangoFechas`) — acá sólo se re-exporta el
+ *  alias para no duplicar la tabla de ventanas. */
+export type LogsRangePreset = RangoHorasKey;
+
+export const LOGS_RANGE_LABELS = RANGO_HORAS_LABELS;
+
+export const LOGS_RANGE_PRESETS: readonly LogsRangePreset[] =
+  OPCIONES_RANGO_HORAS.map((o) => o.id);
+
+/** Todo lo que define QUÉ mira un terminal. **Es entero de cada terminal**,
+ *  entorno y ventana incluidos: el caso real es "gotita entero de la última
+ *  hora en el 1, sólo los ERROR de boxit_v2 de las últimas 24h en el 2".
+ *
+ *  `since`/`until` sólo se usan con `preset="custom"`: con un preset relativo
+ *  la ventana se calcula contra el ancla del terminal. */
 export interface LogsFiltersState {
   env: LogEnvFilter;
+  preset: LogsRangePreset;
   sources: string[];
   levels: string[];
   logger: string;
@@ -26,11 +41,23 @@ export interface LogsFiltersState {
   since: string;
   until: string;
 }
+
+/** Niveles marcados cuando nadie eligió nada todavía: **todos menos DEBUG**.
+ *  El bus manda DEBUG (el histórico no lo persiste: lo filtra Vector antes,
+ *  ver el `EndpointDoc` de `GET /api/management/logs`) y en el stack sandbox
+ *  el 99.7% de eso es `daphne.http_protocol` emitiendo una línea por chunk
+ *  HTTP — con DEBUG prendido el tail en vivo es ilegible.
+ *
+ *  Referencia estable de módulo: entra en query keys y en deps de `useMemo`. */
+export const DEFAULT_LOG_LEVELS: readonly LogLevel[] = LOG_LEVEL_VALUES.filter(
+  (l) => l !== "DEBUG",
+);
 
 export const EMPTY_LOGS_FILTERS: LogsFiltersState = {
   env: "sandbox",
+  preset: "1h",
   sources: [],
-  levels: [],
+  levels: [...DEFAULT_LOG_LEVELS],
   logger: "",
   q: "",
   regex: "",
@@ -38,62 +65,42 @@ export const EMPTY_LOGS_FILTERS: LogsFiltersState = {
   until: "",
 };
 
-/** Lo que es de CADA terminal. El caso real es "gotita entero en el 1, sólo
- *  los ERROR de boxit_v2 en el 2". */
-export interface LogsPaneFilters {
-  sources: string[];
-  levels: string[];
-  logger: string;
-  q: string;
-  regex: string;
+/** ¿El terminal tiene algo que pedir? **Sin fuentes o sin niveles no se
+ *  muestra nada** — ni histórico ni vivo — y el feed explica qué falta elegir.
+ *
+ *  Es el cambio semántico central del plan #2250: hasta el #2249 una lista
+ *  vacía significaba "todas", que es cómodo hasta que abrís cuatro terminales
+ *  y tres te muestran el entorno entero porque todavía no los configuraste. */
+export function hasSomethingToShow(f: LogsFiltersState): boolean {
+  return f.sources.length > 0 && f.levels.length > 0;
 }
 
-export const EMPTY_PANE_FILTERS: LogsPaneFilters = {
-  sources: [],
-  levels: [],
-  logger: "",
-  q: "",
-  regex: "",
-};
-
-/** Lo que es del workspace entero. `env` particiona topics y fuentes en el
- *  contrato — tener cuatro entornos abiertos no significa nada — y la ventana
- *  define el ancla del histórico: cuatro anclas distintas serían
- *  incomprensibles. (Decisión #1 del plan #2249.) */
-export interface LogsGlobalFilters {
-  env: LogEnvFilter;
-  since: string;
-  until: string;
+/** Qué le falta elegir al terminal, en palabras. `null` si no falta nada. */
+export function missingSelectionLabel(f: LogsFiltersState): string | null {
+  if (f.sources.length === 0 && f.levels.length === 0) {
+    return "Elegí contenedores y niveles en la barra de arriba para empezar a ver logs.";
+  }
+  if (f.sources.length === 0) {
+    return "Elegí uno o más contenedores en la barra de arriba: sin fuentes no hay nada que mostrar.";
+  }
+  return "Ningún nivel marcado. Marcá al menos uno en el menú Nivel para ver líneas.";
 }
 
-export const EMPTY_GLOBAL_FILTERS: LogsGlobalFilters = {
-  env: "sandbox",
-  since: "",
-  until: "",
-};
-
-/** Global ⊕ terminal. Es lo que consumen el histórico
- *  (`filtersToServerParams`), el filtro del vivo (`matchesLiveFilters`) y el
- *  bloque de filtros de la UI: ninguno de los tres necesita saber que el
- *  estado está partido en dos. */
-export function effectiveFilters(
-  global: LogsGlobalFilters,
-  pane: LogsPaneFilters,
-): LogsFiltersState {
-  return { ...global, ...pane };
-}
-
+/** Los filtros que el usuario puede limpiar. El entorno y la ventana no
+ *  cuentan: son el encuadre del terminal, no un filtro que se apila. */
 export function hasActiveLogsFilters(f: LogsFiltersState): boolean {
   return (
-    f.env !== EMPTY_LOGS_FILTERS.env ||
-    f.sources.length > 0 ||
-    f.levels.length > 0 ||
     f.logger !== "" ||
     f.q !== "" ||
     f.regex !== "" ||
-    f.since !== "" ||
-    f.until !== ""
+    !sameLevels(f.levels, DEFAULT_LOG_LEVELS)
   );
+}
+
+function sameLevels(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const set = new Set(a);
+  return b.every((l) => set.has(l));
 }
 
 const BOTH_ENVS: readonly LogEnv[] = ["sandbox", "prod"];
@@ -108,40 +115,19 @@ export function envsForFilter(env: LogEnvFilter): readonly LogEnv[] {
   return env === "prod" ? PROD_ONLY : SANDBOX_ONLY;
 }
 
-/** Presets del rango temporal. Los define `SelectorRangoHoras` (el selector
- *  compartido, hermano de `SelectorRangoFechas`) — acá sólo se re-exporta el
- *  alias para no duplicar la tabla de ventanas. */
-export type LogsRangePreset = RangoHorasKey;
-
-export const LOGS_RANGE_LABELS = RANGO_HORAS_LABELS;
-
-export const LOGS_RANGE_PRESETS: readonly LogsRangePreset[] =
-  OPCIONES_RANGO_HORAS.map((o) => o.id);
-
-/** View-mode de la consola: no son filtros del contrato y por eso viven
- *  fuera de `hasActiveLogsFilters` — sobreviven a "Limpiar filtros", igual
- *  que el `?group=` de los listados de planes. */
+/** View-mode del workspace: no son filtros del contrato y por eso viven
+ *  fuera de `hasActiveLogsFilters`. Lo que queda acá es lo que **no** puede
+ *  ser de un terminal solo: la conexión al bus (una sola para todos) y cómo
+ *  se reparten la pantalla. */
 export interface LogsViewState {
-  preset: LogsRangePreset;
-  /** Enganchar el WS después del backfill. */
+  /** Enganchar el WS después del backfill. Es del bus, no de un terminal. */
   live: boolean;
-  /** Columna de filtros + árbol desplegada. Plegada deja un rail de 48px y
-   *  le devuelve ~300px de ancho al mensaje. */
-  tree: boolean;
   /** Cómo se reparten la pantalla los terminales. `stack` es el default: una
    *  línea de log es ancha, no alta, así que partir el ancho a la mitad es la
    *  operación más cara que se le puede hacer a esta pantalla. */
   layout: LogsLayoutMode;
-  /** Terminal que editan el árbol y los filtros (id, 1-based). */
-  focus: number;
   /** Terminal maximizado (id, 1-based); 0 = ninguno. */
   zoom: number;
-  /** Incluir DEBUG cuando no hay niveles elegidos a mano. Es view-mode y no
-   *  filtro: vive fuera de `hasActiveLogsFilters` — "Limpiar filtros" no lo
-   *  reactiva — y **no ensucia el `?level=`**, así que un deep-link con
-   *  niveles explícitos sigue significando exactamente lo mismo que antes.
-   *  Ver `effectiveLevels`. */
-  debug: boolean;
 }
 
 export type LogsLayoutMode = "stack" | "grid";
@@ -149,13 +135,9 @@ export type LogsLayoutMode = "stack" | "grid";
 export const LOGS_LAYOUT_MODES = new Set<string>(["stack", "grid"]);
 
 export const DEFAULT_LOGS_VIEW: LogsViewState = {
-  preset: "1h",
   live: true,
-  tree: true,
   layout: "stack",
-  focus: 1,
   zoom: 0,
-  debug: false,
 };
 
 /** Techo de terminales. Cuatro es lo que entra en una pantalla sin que cada

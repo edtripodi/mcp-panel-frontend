@@ -4,12 +4,7 @@ import {
 import { logsWs, type LogsWsPayload } from "../../../api/logsWsClient";
 import type { LogEnv } from "../../../api/types";
 import { getAccessToken } from "../../../auth/token";
-import {
-  envsForFilter,
-  type LogsFiltersState,
-  type LogsViewState,
-  type SourceSelection,
-} from "../types/filters";
+import type { LogsFiltersState, LogsViewState } from "../types/filters";
 import type { LogLineVM } from "../types/logLine";
 import type { LogsLagMark } from "../types/logsWs";
 import {
@@ -17,26 +12,15 @@ import {
 } from "../utils/layoutStorage";
 import { compareLogTs } from "../utils/mergeLogLines";
 import { targetBudget } from "../utils/paneState";
-import { envWildcard } from "../utils/sourceSelection";
 import { topicsForSelection } from "../utils/topicsForSelection";
 import { LogsConsolePanel } from "./LogsConsolePanel";
 import { LogsPaneGrid } from "./LogsPaneGrid";
 
-/** Un terminal del multiplexor. `selection` no siempre es `filters.sources`:
- *  el embed de Infraestructura la deriva del slug del drawer. */
-export interface LogsPaneState {
-  /** Número visible del terminal y sufijo de sus params en la URL. */
-  id: number;
-  selection: SourceSelection;
-  filters: LogsFiltersState;
-}
-
 export interface LogsWorkspaceProps {
-  panes: readonly LogsPaneState[];
-  onPatchPaneFilters: (
-    paneId: number,
-    patch: Partial<LogsFiltersState>,
-  ) => void;
+  /** Un juego de filtros por terminal, en orden. El índice + 1 es el número
+   *  visible y el sufijo de sus params en la URL. */
+  panes: readonly LogsFiltersState[];
+  onPatchPane: (paneId: number, patch: Partial<LogsFiltersState>) => void;
   view: LogsViewState;
   onPatchView: (patch: Partial<LogsViewState>) => void;
   /** Cerrar un terminal. Ausente ⇒ no se puede cerrar (el embed tiene uno
@@ -74,7 +58,7 @@ interface LiveBuffer {
  *  De paso cierra un bug latente: `/logs` y el drawer `logs:` de
  *  `/infraestructura` podían abrir la conexión los dos a la vez. */
 export function LogsWorkspace({
-  panes, onPatchPaneFilters, view, onPatchView, onRemovePane,
+  panes, onPatchPane, view, onPatchView, onRemovePane,
   variant = "full", onOpenFullConsole,
 }: LogsWorkspaceProps) {
   const [live, setLive] = useState<LiveBuffer>({ lines: [], lags: [] });
@@ -92,19 +76,13 @@ export function LogsWorkspace({
     return () => window.clearTimeout(timer);
   }, [layout]);
 
-  // Un pane sin selección mira todo su entorno: se expande al comodín acá,
-  // así la unión es homogénea y `topicsForSelection` la colapsa de una sola
-  // pasada (componentes → slug → entorno) contra el techo de 50 del contrato.
+  // Un terminal sin selección **no aporta topics**: desde el #2250 vacío es
+  // "todavía no elegiste", no "todo el entorno". Suscribir el comodín por él
+  // traería al buffer líneas que ningún terminal va a mostrar.
   const unionSelection = useMemo(() => {
     const out = new Set<string>();
     for (const pane of panes) {
-      if (pane.selection.length === 0) {
-        for (const env of envsForFilter(pane.filters.env)) {
-          out.add(envWildcard(env));
-        }
-        continue;
-      }
-      for (const key of pane.selection) out.add(key);
+      for (const key of pane.sources) out.add(key);
     }
     return [...out];
   }, [panes]);
@@ -178,13 +156,13 @@ export function LogsWorkspace({
         onGridColChange={(gridCol) => setLayout((prev) => ({ ...prev, gridCol }))}
         gridRow={layout.gridRow}
         onGridRowChange={(gridRow) => setLayout((prev) => ({ ...prev, gridRow }))}
-        panes={panes.map((pane) => (
+        panes={panes.map((pane, index) => (
           <LogsConsolePanel
-            key={pane.id}
-            index={pane.id}
-            selection={pane.selection}
-            filters={pane.filters}
-            onPatchFilters={(patch) => onPatchPaneFilters(pane.id, patch)}
+            key={index}
+            index={index + 1}
+            selection={pane.sources}
+            filters={pane}
+            onPatchFilters={(patch) => onPatchPane(index + 1, patch)}
             view={view}
             onPatchView={onPatchView}
             liveLines={live.lines}
@@ -196,19 +174,17 @@ export function LogsWorkspace({
               setLayout((prev) => ({ ...prev, split }))
             }
             targetBudget={budget}
-            isFocused={panes.length > 1 && view.focus === pane.id}
-            onFocus={() => onPatchView({ focus: pane.id })}
-            isZoomed={view.zoom === pane.id}
+            isZoomed={view.zoom === index + 1}
             // Colapsado: otro terminal está maximizado. El componente sigue
             // MONTADO (si se desmontara perdería su histórico cargado, su
             // selección y su corte de "limpiar") y rendea sólo su rail.
-            isCollapsed={view.zoom > 0 && view.zoom !== pane.id}
+            isCollapsed={view.zoom > 0 && view.zoom !== index + 1}
             onToggleZoom={() =>
-              onPatchView({ zoom: view.zoom === pane.id ? 0 : pane.id })
+              onPatchView({ zoom: view.zoom === index + 1 ? 0 : index + 1 })
             }
             onClose={
               onRemovePane && panes.length > 1
-                ? () => onRemovePane(pane.id)
+                ? () => onRemovePane(index + 1)
                 : undefined
             }
             variant={variant}

@@ -1,7 +1,5 @@
-import type { TableColumnVisibility } from "../../../lib/tableColumns";
 import type { LogLineVM } from "../types/logLine";
 import { formatLogTimestamp } from "./formatLogTime";
-import type { LogColumnKey } from "./logColumns";
 
 // Formateo compartido por la copia al portapapeles y el dump `.log`. Vive
 // separado de los dos consumidores para que no se separen: un archivo
@@ -25,35 +23,21 @@ export function formatDumpLine(l: LogLineVM): string {
   return `${l.ts} ${l.level} ${l.env}/${l.service}/${l.component} ${where} ${l.msg}`;
 }
 
-/** Las líneas como texto, **con las columnas visibles del terminal**: se
- *  copia lo que se ve.
+/** Las líneas como texto: **timestamp completo y mensaje**, nada más.
  *
- *  Dos decisiones que conviene tener a la vista:
+ *  Es lo que se pega en un ticket o en un chat, y por eso no sigue a las
+ *  columnas visibles del terminal (que hasta el #2250 sí seguía): nivel,
+ *  fuente y logger son ruido cuando lo que estás mostrando es *qué pasó y
+ *  cuándo*. Lo que se pierde no se pierde: `Ctrl+Shift+C` copia el registro
+ *  crudo del server con todos los campos.
  *
- *  - El timestamp va **completo y en ART** (`dd/mm/yyyy HH:mm:ss.SSS`),
- *    aunque el feed muestre sólo la hora y la fecha en columnas separadas.
- *    Una línea pegada en un ticket sin fecha no se puede ubicar, y la hora
- *    que el que copia tiene en la cabeza es la que estaba mirando. Las
- *    columnas `Fecha` y `Hora` colapsan las dos en él.
- *  - El fallback de un campo vacío es `-` y no una frase: acá el destino es
- *    un ticket o un `grep`, no la UI. */
-export function formatLogLinesAsText(
-  lines: readonly LogLineVM[],
-  columns: TableColumnVisibility<LogColumnKey>,
-): string {
-  const on = (key: LogColumnKey) => columns[key] !== false;
+ *  El timestamp va **completo y en ART** (`dd/mm/yyyy HH:mm:ss.SSS`), aunque
+ *  el feed muestre hora y fecha en columnas separadas: una línea pegada sin
+ *  fecha no se puede ubicar, y la hora que quien copia tiene en la cabeza es
+ *  la que estaba mirando. */
+export function formatLogLinesAsText(lines: readonly LogLineVM[]): string {
   return lines
-    .map((l) => {
-      const parts: string[] = [formatLogTimestamp(l.ts)];
-      if (on("level")) parts.push(l.level.toUpperCase());
-      if (on("source")) parts.push(`${l.service}/${l.component}`);
-      if (on("logger")) parts.push(l.logger || "-");
-      if (on("container")) parts.push(l.container_name || "-");
-      if (on("stream")) parts.push(l.stream || "-");
-      if (on("lineno")) parts.push(l.lineno != null ? String(l.lineno) : "-");
-      parts.push(l.msg);
-      return parts.join(" ");
-    })
+    .map((l) => `${formatLogTimestamp(l.ts)} ${l.msg}`)
     .join("\n");
 }
 

@@ -1,7 +1,6 @@
-import type { LogEnv } from "../../../api/types";
 import type { LogsFiltersState, SourceSelection } from "../types/filters";
 import type { LogLineVM } from "../types/logLine";
-import { effectiveLevels, normalizeLogLevel } from "./levelMeta";
+import { normalizeLogLevel } from "./levelMeta";
 import { parseLogKey } from "./serializeFilters";
 
 // Filtro client-side autorizado: el WS sólo filtra por topic; nivel/q/regex
@@ -38,9 +37,11 @@ function regexFor(pattern: string): RegExp | null {
 export function matchesSelection(
   line: LogLineVM,
   selection: SourceSelection,
-  envs: readonly LogEnv[],
 ): boolean {
-  if (selection.length === 0) return envs.includes(line.env);
+  // Sin selección no entra nada: desde el #2250 vacío es "todavía no
+  // elegiste", no "todo el entorno". Ya no hace falta el juego de entornos
+  // por separado — cada key del catálogo trae el suyo (`logs.<env>.…`).
+  if (selection.length === 0) return false;
   return selection.some((key) => {
     const parsed = parseLogKey(key);
     if (!parsed) return false;
@@ -50,19 +51,17 @@ export function matchesSelection(
   });
 }
 
-/** `includeDebug` es la única puerta por la que DEBUG entra al feed: el bus
- *  **sí** lo manda (el histórico no lo tiene), así que sin este filtro el tail
- *  en vivo del sandbox es 99% `daphne.http_protocol`. Ver `effectiveLevels`. */
+/** El filtro de nivel del vivo es literal: pasa lo que esté marcado en el
+ *  terminal. **Sin niveles marcados no pasa nada** — el bus manda DEBUG (el
+ *  histórico no lo tiene) y quien destildó todo pidió no ver líneas, no verlas
+ *  todas. */
 export function matchesLiveFilters(
   line: LogLineVM,
   filters: LogsFiltersState,
-  includeDebug = false,
 ): boolean {
-  const levels = effectiveLevels(filters.levels, includeDebug);
-  if (levels.length > 0) {
-    const level = normalizeLogLevel(line.level) ?? line.level.toUpperCase();
-    if (!levels.includes(level)) return false;
-  }
+  if (filters.levels.length === 0) return false;
+  const level = normalizeLogLevel(line.level) ?? line.level.toUpperCase();
+  if (!filters.levels.includes(level)) return false;
   if (filters.logger && !(line.logger ?? "").includes(filters.logger)) {
     return false;
   }

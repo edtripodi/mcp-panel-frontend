@@ -238,6 +238,30 @@ export function toggleSlug(
   return collapse([...withoutSlug, slug.pattern], envNode);
 }
 
+/** "Seleccionar todos" de un kind (Backends / Frontends / Sin catalogar).
+ *
+ *  Marca los **patrones** de cada slug y no sus componentes uno por uno: un
+ *  `logs.<env>.<slug>.*` cubre a todos los hijos con **un** topic, y el techo
+ *  del bus son 50 por conexión. `collapse` se encarga de subirlo al comodín
+ *  del entorno si con esto quedaron todos. */
+export function toggleKind(
+  selection: SourceSelection,
+  envNode: SourceEnvNode,
+  kind: SourceKindNode,
+): string[] {
+  const expanded = expandEnv(selection, envNode);
+  const withoutKind = expanded.filter(
+    (k) =>
+      !kind.slugs.some(
+        (s) => s.pattern === k || s.components.some((c) => c.log_key === k),
+      ),
+  );
+  if (kindState(selection, envNode, kind) === "all") {
+    return collapse(withoutKind, envNode);
+  }
+  return collapse([...withoutKind, ...kind.slugs.map((s) => s.pattern)], envNode);
+}
+
 export function toggleComponent(
   selection: SourceSelection,
   envNode: SourceEnvNode,
