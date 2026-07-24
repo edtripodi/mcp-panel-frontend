@@ -16,7 +16,7 @@ import {
   readLogsLayout, writeLogsLayout, type LogsLayout,
 } from "../utils/layoutStorage";
 import { compareLogTs } from "../utils/mergeLogLines";
-import { targetBudget } from "../utils/paneState";
+import { effectiveTerminalName, targetBudget } from "../utils/paneState";
 import {
   eventToBinding,
   readShortcuts,
@@ -27,12 +27,23 @@ import { topicsForSelection } from "../utils/topicsForSelection";
 import { LogsTerminal } from "./LogsTerminal/LogsTerminal";
 import { LogsPaneGrid } from "./LogsPaneGrid";
 import { LogsShortcutsModal } from "./LogsShortcutsModal";
+import { LogsTabBar } from "./LogsTabBar";
 
 export interface LogsWorkspaceProps {
   /** Un terminal por entrada, con identidad estable (`id`). El orden de la
    *  lista es el posicional visible. */
   panes: readonly TerminalIdentity[];
   onPatchPane: (id: TerminalId, patch: Partial<LogsFiltersState>) => void;
+  /** Bulk apply del mismo patch a varios panes — el menú contextual "aplicar
+   *  rango a todas las terminales" lo necesita en UNA sola call porque
+   *  `setSp((prev) => …)` de react-router captura el `searchParams` del
+   *  render actual y N llamadas seguidas en el mismo tick sólo persistirían
+   *  la última. Ausente ⇒ el bulk no funciona (falla silenciosamente al
+   *  primer target). */
+  onApplyRangeToPanes?: (
+    targetIds: readonly TerminalId[],
+    rangePatch: Partial<LogsFiltersState>,
+  ) => void;
   view: LogsViewState;
   onPatchView: (patch: Partial<LogsViewState>) => void;
   /** Cerrar un terminal. Ausente ⇒ no se puede cerrar (el embed tiene uno
@@ -43,9 +54,6 @@ export interface LogsWorkspaceProps {
   onMovePane?: (from: TerminalId, to: TerminalId) => void;
   /** Renombrar. Ausente ⇒ el nombre queda en modo display. */
   onRenamePane?: (id: TerminalId, name: string) => void;
-  /** Set/unset del flag `minimized` de un terminal. Ausente ⇒ el botón queda
-   *  deshabilitado en la barra de ventana. */
-  onToggleMinimizePane?: (id: TerminalId, minimized: boolean) => void;
   /** Overlay global: pisa por-terminal los campos elegidos en su barra
    *  global. Sin override activo cada terminal usa sus propios filtros. */
   globalOverride?: LogsGlobalOverride;
@@ -84,8 +92,8 @@ interface LiveBuffer {
  *  De paso cierra un bug latente: `/logs` y el drawer `logs:` de
  *  `/infraestructura` podían abrir la conexión los dos a la vez. */
 export function LogsWorkspace({
-  panes, onPatchPane, view, onPatchView, onRemovePane, onMovePane,
-  onRenamePane, onToggleMinimizePane,
+  panes, onPatchPane, onApplyRangeToPanes, view, onPatchView,
+  onRemovePane, onMovePane, onRenamePane,
   globalOverride, onAddPane, variant = "full", onOpenFullConsole,
 }: LogsWorkspaceProps) {
   /** Bindings del usuario. Semilla desde localStorage; el modal escribe con
@@ -250,20 +258,31 @@ export function LogsWorkspace({
         </div>
       )}
 
+      {/* Tab bar sólo cuando `layout=tabs` y hay más de un terminal: con uno
+          solo, la tab bar mostraría una única tab (ruido). El chrome per-pane
+          (WindowBar) también se apaga en ese caso: la tab bar ya provee las
+          acciones (activar, cerrar, renombrar, drag). */}
+      {view.layout === "tabs" && panes.length > 1 && (
+        <LogsTabBar
+          panes={panes}
+          activeId={activePane ?? panes[0].id}
+          onActivate={(id) => setActivePane(id)}
+          onClose={onRemovePane ?? (() => {})}
+          onRename={onRenamePane ?? (() => {})}
+          onMove={onMovePane}
+          onAdd={onAddPane}
+        />
+      )}
+
       <LogsPaneGrid
         layout={view.layout}
-        zoomedId={view.zoom}
-        stackRows={layout.stackRows}
-        onStackRowsChange={(stackRows) =>
-          setLayout((prev) => ({ ...prev, stackRows }))
-        }
+        activeId={activePane ?? (panes[0]?.id ?? null)}
         gridCol={layout.gridCol}
         onGridColChange={(gridCol) => setLayout((prev) => ({ ...prev, gridCol }))}
         gridRow={layout.gridRow}
         onGridRowChange={(gridRow) => setLayout((prev) => ({ ...prev, gridRow }))}
         panes={panes.map((pane, index) => ({
           id: pane.id,
-          minimized: pane.minimized,
           // `key={pane.id}` — la identidad estable es la que garantiza que
           // reordenar (`movePane`) no destruya el estado interno del terminal
           // (histórico cargado, `pausedAt`, selección de líneas). Sin esto,
@@ -277,15 +296,14 @@ export function LogsWorkspace({
             onRename={
               onRenamePane ? (next) => onRenamePane(pane.id, next) : undefined
             }
-            minimized={pane.minimized}
-            onToggleMinimize={
-              onToggleMinimizePane
-                ? () => onToggleMinimizePane(pane.id, !pane.minimized)
-                : undefined
-            }
             // El embed (drawer de infra) no rendea el chrome: el drawer ya
             // trae header y X, y la barra de ventana sería redundante.
-            showWindowBar={variant !== "embedded"}
+            // En `tabs` con >1 pane el chrome también se apaga: la tab bar
+            // arriba ya provee identidad, close, rename y drag.
+            showWindowBar={
+              variant !== "embedded"
+              && !(view.layout === "tabs" && panes.length > 1)
+            }
             selection={pane.filters.sources}
             filters={pane.filters}
             onPatchFilters={(patch) => onPatchPane(pane.id, patch)}
@@ -304,14 +322,6 @@ export function LogsWorkspace({
             // se marca nada: el borde de foco sería ruido permanente.
             isActive={panes.length > 1 && activePane === pane.id}
             onActivate={() => setActivePane(pane.id)}
-            isZoomed={view.zoom === pane.id}
-            // Colapsado: otro terminal está maximizado. El componente sigue
-            // MONTADO (si se desmontara perdería su histórico cargado, su
-            // selección y su corte de "limpiar") y rendea sólo su rail.
-            isCollapsed={view.zoom !== "" && view.zoom !== pane.id}
-            onToggleZoom={() =>
-              onPatchView({ zoom: view.zoom === pane.id ? "" : pane.id })
-            }
             onClose={
               onRemovePane && panes.length > 1
                 ? () => onRemovePane(pane.id)
@@ -324,6 +334,17 @@ export function LogsWorkspace({
             onOpenShortcuts={() => setShortcutsModalOpen(true)}
             variant={variant}
             onOpenFullConsole={onOpenFullConsole}
+            // Menú contextual "aplicar rango a otro terminal": derivamos la
+            // lista de otros terminales por pane (con nombre efectivo) y una
+            // callback bulk que patchea `preset/since/until` en cada target.
+            // Con un solo terminal no hay destino y el menú no se abre.
+            //
+            // Usamos `onApplyRangeToPanes` (bulk en UNA call) y NO un
+            // `for … onPatchPane` local: react-router hace closure sobre
+            // `searchParams` y N llamadas seguidas sólo persistirían la
+            // última — bug del "aplicar a todas las terminales".
+            otherPanes={otherPanesFor(panes, pane.id)}
+            onApplyRangeToPanes={onApplyRangeToPanes}
           />
           ),
         }))}
@@ -337,6 +358,21 @@ export function LogsWorkspace({
       />
     </div>
   );
+}
+
+/** Lista de otros terminales (con nombre efectivo), para el menú contextual
+ *  "aplicar rango a…". Se computa una vez por pane en el render — con techo
+ *  de 4 terminales, el costo es despreciable. */
+function otherPanesFor(
+  panes: readonly TerminalIdentity[],
+  selfId: TerminalId,
+): { id: TerminalId; name: string }[] {
+  const out: { id: TerminalId; name: string }[] = [];
+  panes.forEach((p, i) => {
+    if (p.id === selfId) return;
+    out.push({ id: p.id, name: effectiveTerminalName(p, i) });
+  });
+  return out;
 }
 
 /** Rotación circular del foco por `id`. Con la selección `null` (o si el ID

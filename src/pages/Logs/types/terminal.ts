@@ -10,16 +10,15 @@ import type { LogsFiltersState } from "./filters";
  *  reabra un terminal distinto al original.  */
 export type TerminalId = string;
 
-/** Todo lo que hace único a un terminal: identidad, nombre visible, si está
- *  minimizado, y sus filtros. El **estado interno** (histórico cargado, pausa,
- *  selección, corte de "limpiar") vive en el `useState<ConsoleState>` de la
- *  instancia y NO es parte de la identidad — al reordenar, React reconcilia
- *  por `key={id}` y el estado interno viaja con el contenido. */
+/** Todo lo que hace único a un terminal: identidad, nombre visible, y sus
+ *  filtros. El **estado interno** (histórico cargado, pausa, selección,
+ *  corte de "limpiar") vive en el `useState<ConsoleState>` de la instancia
+ *  y NO es parte de la identidad — al reordenar, React reconcilia por
+ *  `key={id}` y el estado interno viaja con el contenido. */
 export interface TerminalIdentity {
   id: TerminalId;
   /** Nombre visible en la barra de ventana. Vacío ⇒ default derivado de la
    *  posición actual (`Terminal N`). El default no viaja a URL. */
   name: string;
-  minimized: boolean;
   filters: LogsFiltersState;
 }

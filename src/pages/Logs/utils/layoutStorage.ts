@@ -12,10 +12,6 @@ export interface LogsLayout {
   /** Fracción del alto que se queda el pane **congelado** (el de arriba)
    *  cuando el feed se parte. El vivo se queda con el resto. */
   split: number;
-  /** Alturas relativas de los terminales en la vista apilada. Puede tener
-   *  otra cantidad de entradas que terminales abiertos: `normalizeRows` la
-   *  completa o la recorta al leerla. */
-  stackRows: number[];
   /** Fracción del ancho que se queda la columna izquierda en la vista grilla.
    *  Es **una sola para las dos filas**: en un 2x2 las columnas quedan
    *  alineadas, que es lo que hace legible la grilla — dos divisiones
@@ -28,7 +24,6 @@ export interface LogsLayout {
 
 export const DEFAULT_LOGS_LAYOUT: LogsLayout = {
   split: 0.7,
-  stackRows: [],
   gridCol: 0.5,
   gridRow: 0.5,
 };
@@ -48,10 +43,6 @@ export function readLogsLayout(): LogsLayout {
     const rec = parsed as Record<string, unknown>;
     return {
       split: isFraction(rec.split) ? rec.split : DEFAULT_LOGS_LAYOUT.split,
-      stackRows:
-        Array.isArray(rec.stackRows) && rec.stackRows.every(isFraction)
-          ? (rec.stackRows as number[])
-          : DEFAULT_LOGS_LAYOUT.stackRows,
       gridCol: isFraction(rec.gridCol) ? rec.gridCol : DEFAULT_LOGS_LAYOUT.gridCol,
       gridRow: isFraction(rec.gridRow) ? rec.gridRow : DEFAULT_LOGS_LAYOUT.gridRow,
     };

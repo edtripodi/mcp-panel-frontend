@@ -25,7 +25,7 @@ import {
 //
 //   /logs?panes=a,b&env:a=sandbox&src:a=logs.sandbox.gotita.*&level:a=INFO,ERROR
 //         &env:b=prod&src:b=logs.prod.boxit_v2.*&level:b=ERROR
-//         &name:b=Prod%20errors&min=b&zoom=a
+//         &name:b=Prod%20errors
 //
 // El separador `:` es URL-safe, más legible que `_` y no colisiona con nada del
 // schema legacy (`env`, `env2`, `env3`, `env4`), lo que **permite detectar y
@@ -108,13 +108,6 @@ function readPaneIds(sp: URLSearchParams): TerminalId[] {
   return out;
 }
 
-/** Set de IDs minimizados leído de `min=a,c`. */
-function readMinimizedSet(sp: URLSearchParams): Set<TerminalId> {
-  const raw = sp.get("min");
-  if (raw == null) return new Set();
-  return new Set(csv(raw));
-}
-
 /** Nombre custom del terminal, o `""` si el usuario no lo cambió. */
 function readName(sp: URLSearchParams, id: TerminalId): string {
   return sp.get(`${NAME_PARAM}:${id}`) ?? "";
@@ -138,10 +131,7 @@ function isLegacyUrl(sp: URLSearchParams): boolean {
  *  `TerminalIdentity[]` con IDs asignados posicionalmente (`a`..`d`) y nombres
  *  default. La URL se reescribe con el schema nuevo apenas `LogsPage` corre el
  *  próximo `writeState` — no hace falta un efecto dedicado. */
-function migrateLegacy(sp: URLSearchParams): {
-  panes: TerminalIdentity[];
-  zoom: TerminalId | "";
-} {
+function migrateLegacy(sp: URLSearchParams): TerminalIdentity[] {
   const LEGACY_IDS: readonly TerminalId[] = ["a", "b", "c", "d"];
 
   const paneIsPresent = (index: number): boolean => {
@@ -178,31 +168,14 @@ function migrateLegacy(sp: URLSearchParams): {
 
   // El terminal 1 legacy existe siempre; del 2 al 4 solo si tienen params.
   const panes: TerminalIdentity[] = [
-    {
-      id: LEGACY_IDS[0],
-      name: "",
-      minimized: false,
-      filters: paneFromLegacy(0),
-    },
+    { id: LEGACY_IDS[0], name: "", filters: paneFromLegacy(0) },
   ];
   for (let i = 1; i < MAX_LOGS_PANES; i += 1) {
     if (!paneIsPresent(i)) break;
-    panes.push({
-      id: LEGACY_IDS[i],
-      name: "",
-      minimized: false,
-      filters: paneFromLegacy(i),
-    });
+    panes.push({ id: LEGACY_IDS[i], name: "", filters: paneFromLegacy(i) });
   }
 
-  // `zoom` legacy era 1-based; se remapea al ID de la posición correspondiente.
-  const rawZoom = Number.parseInt(sp.get("zoom") ?? "", 10);
-  const zoom: TerminalId | "" =
-    Number.isFinite(rawZoom) && rawZoom >= 1 && rawZoom <= panes.length
-      ? panes[rawZoom - 1].id
-      : "";
-
-  return { panes, zoom };
+  return panes;
 }
 
 export function logsStateFromUrl(sp: URLSearchParams): LogsUrlState {
@@ -217,52 +190,33 @@ export function logsStateFromUrl(sp: URLSearchParams): LogsUrlState {
   // URL al schema nuevo en el próximo `writeState` porque `logsStateToUrl`
   // siempre emite `panes=…`.
   if (isLegacyUrl(sp)) {
-    const { panes, zoom } = migrateLegacy(sp);
+    const panes = migrateLegacy(sp);
     return {
       panes,
       view: {
         live: live == null ? DEFAULT_LOGS_VIEW.live : live === "1",
         layout,
-        zoom,
       },
     };
   }
 
   const ids = readPaneIds(sp);
-  const minimized = readMinimizedSet(sp);
 
   // Sin `panes=` y sin URL legacy: default de un terminal en blanco.
   const panes: TerminalIdentity[] =
     ids.length === 0
-      ? [
-          {
-            id: "a",
-            name: "",
-            minimized: false,
-            filters: { ...EMPTY_LOGS_FILTERS },
-          },
-        ]
+      ? [{ id: "a", name: "", filters: { ...EMPTY_LOGS_FILTERS } }]
       : ids.map((id) => ({
           id,
           name: readName(sp, id),
-          minimized: minimized.has(id),
           filters: filtersFromUrl(sp, id),
         }));
-
-  // El zoom es un ID: si apunta a un terminal que ya no existe (link viejo o
-  // terminal cerrado), cae a "" — la consola no puede quedar maximizada en la
-  // nada. Si apunta a uno minimizado, restaurar es asunto del consumidor.
-  const rawZoom = sp.get("zoom") ?? "";
-  const zoom: TerminalId | "" = panes.some((p) => p.id === rawZoom)
-    ? rawZoom
-    : "";
 
   return {
     panes,
     view: {
       live: live == null ? DEFAULT_LOGS_VIEW.live : live === "1",
       layout,
-      zoom,
     },
   };
 }
@@ -306,12 +260,8 @@ export function logsStateToUrl(state: LogsUrlState): URLSearchParams {
     if (pane.name) sp.set(`name:${id}`, pane.name);
   });
 
-  const minIds = panes.filter((p) => p.minimized).map((p) => p.id);
-  if (minIds.length > 0) sp.set("min", minIds.join(","));
-
   if (view.live !== DEFAULT_LOGS_VIEW.live) sp.set("live", view.live ? "1" : "0");
   if (view.layout !== DEFAULT_LOGS_VIEW.layout) sp.set("ui", view.layout);
-  if (view.zoom !== "") sp.set("zoom", view.zoom);
   return sp;
 }
 
@@ -330,8 +280,8 @@ export function patchPane(
 
 /** Un terminal nuevo hereda el encuadre del que lo abrió (entorno y ventana)
  *  y arranca sin fuentes: lo único que cambia entre dos terminales del mismo
- *  stack es qué miran, y volver a elegir el entorno cada vez sería trabajo
- *  repetido. */
+ *  workspace es qué miran, y volver a elegir el entorno cada vez sería
+ *  trabajo repetido. */
 export function addPane(state: LogsUrlState, fromId?: TerminalId): LogsUrlState {
   if (state.panes.length >= MAX_LOGS_PANES) return state;
   const src =
@@ -343,7 +293,6 @@ export function addPane(state: LogsUrlState, fromId?: TerminalId): LogsUrlState 
     {
       id,
       name: "",
-      minimized: false,
       filters: {
         ...EMPTY_LOGS_FILTERS,
         env: src.filters.env,
@@ -359,11 +308,7 @@ export function addPane(state: LogsUrlState, fromId?: TerminalId): LogsUrlState 
 
 /** Mover el terminal `from` a la posición del `to`. Semántica de "insertar
  *  antes de": arrastrás `c` sobre `a` y `c` pasa a ocupar la posición de `a`
- *  corriendo a los demás.
- *
- *  El zoom lo sigue al content, no a la posición: es por ID desde el rewrite.
- *  `stackRows` no se reordena porque son fracciones DEL SLOT — arrastrar un
- *  terminal no debe cambiar cuánto alto tiene su nueva casa. */
+ *  corriendo a los demás. */
 export function movePane(
   state: LogsUrlState,
   from: TerminalId,
@@ -379,13 +324,12 @@ export function movePane(
   return { ...state, panes };
 }
 
-/** Cerrar un terminal quita también su `zoom` si lo tenía. La posición del
- *  activo se recalcula en `LogsWorkspace` (es workspace state, no de la URL). */
+/** Cerrar un terminal. La posición del activo se recalcula en
+ *  `LogsWorkspace` (es workspace state, no de la URL). */
 export function removePane(state: LogsUrlState, id: TerminalId): LogsUrlState {
   if (state.panes.length <= 1) return state;
   const panes = state.panes.filter((p) => p.id !== id);
-  const zoom = state.view.zoom === id ? "" : state.view.zoom;
-  return { ...state, panes, view: { ...state.view, zoom } };
+  return { ...state, panes };
 }
 
 /** Renombrar. Vacío ⇒ vuelve al default derivado de la posición actual (no se
@@ -402,21 +346,6 @@ export function renamePane(
     pane.id === id ? { ...pane, name: trimmed } : pane,
   );
   return { ...state, panes };
-}
-
-/** Set/unset del flag `minimized` de un terminal. Mutuamente excluyente con
- *  el zoom: si se minimiza el terminal zoomed, sale del zoom. Si un
- *  minimizado pasa a ser el activo del zoom, se restaura. */
-export function setMinimized(
-  state: LogsUrlState,
-  id: TerminalId,
-  minimized: boolean,
-): LogsUrlState {
-  const panes = state.panes.map((pane) =>
-    pane.id === id ? { ...pane, minimized } : pane,
-  );
-  const zoom = minimized && state.view.zoom === id ? "" : state.view.zoom;
-  return { ...state, panes, view: { ...state.view, zoom } };
 }
 
 /** Presupuesto de requests paralelos del histórico **repartido entre los

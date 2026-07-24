@@ -6,7 +6,6 @@ import {
   RANGO_HORAS_LABELS,
   type RangoHorasKey,
 } from "../../../components/SelectorRangoHoras/utils/rangoHoras";
-import type { TerminalId } from "./terminal";
 
 /** Selección del árbol de fuentes: lista de `log_key` (un componente) y/o
  *  `log_key_pattern` (un slug entero) tal cual vienen de `/logs/sources`, más
@@ -129,23 +128,21 @@ export function envsForFilter(env: LogEnvFilter): readonly LogEnv[] {
 export interface LogsViewState {
   /** Enganchar el WS después del backfill. Es del bus, no de un terminal. */
   live: boolean;
-  /** Cómo se reparten la pantalla los terminales. `stack` es el default: una
-   *  línea de log es ancha, no alta, así que partir el ancho a la mitad es la
-   *  operación más cara que se le puede hacer a esta pantalla. */
+  /** Cómo se reparten la pantalla los terminales. `tabs` es el default: un
+   *  terminal visible a la vez y una tab bar arriba, estilo emulador de
+   *  escritorio (gnome-terminal / iTerm2). Con `grid` se ven todos en 2x2.
+   *  La vista apilada se dio de baja: era una vista "fila de terminales
+   *  chatos" que en pantallas típicas hacía cada terminal ilegible. */
   layout: LogsLayoutMode;
-  /** Terminal maximizado (por `TerminalId`); `""` = ninguno. Es por ID y no
-   *  por posición: al reordenar el zoom sigue al contenido, no al slot. */
-  zoom: TerminalId | "";
 }
 
-export type LogsLayoutMode = "stack" | "grid";
+export type LogsLayoutMode = "tabs" | "grid";
 
-export const LOGS_LAYOUT_MODES = new Set<string>(["stack", "grid"]);
+export const LOGS_LAYOUT_MODES = new Set<string>(["tabs", "grid"]);
 
 export const DEFAULT_LOGS_VIEW: LogsViewState = {
   live: true,
-  layout: "stack",
-  zoom: "",
+  layout: "tabs",
 };
 
 /** Techo de terminales. Cuatro es lo que entra en una pantalla sin que cada

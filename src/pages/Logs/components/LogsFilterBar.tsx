@@ -29,12 +29,6 @@ import { MenuBar, MenuBarItem, MenuItem } from "./LogsMenuBar";
 import { LogsSourcesMenu } from "./LogsSourcesMenu";
 
 export interface LogsFilterBarProps {
-  /** Número visible del terminal, mostrado como `[N]` a la izquierda. Label
-   *  puro — desde Fase 3 el drag&drop del reorden vive en la barra de
-   *  ventana (`LogsTerminalWindowBar`), no acá. */
-  index: number;
-  /** Cuántos terminales hay en total. Se usa para el `title` del `[N]`. */
-  paneCount?: number;
   /** El overlay global está pisando algo de estos filtros. La barra sigue
    *  mostrando los filtros propios del terminal (para no perder de vista lo
    *  que hay guardado) pero avisa con un chip que **NO** son los que están
@@ -89,7 +83,7 @@ const ENV_OPTIONS: readonly { key: LogEnvFilter; label: string }[] = [
  *  muestreo de loggers de cada terminal no se dispara hasta que alguien va a
  *  elegir uno. */
 export function LogsFilterBar({
-  index, paneCount = 1, overlayActive = false, filters, onPatch,
+  overlayActive = false, filters, onPatch,
   onResetFilters, sources, sourcesLoading, sourcesError, anchorMs, preferences,
   actions,
 }: LogsFilterBarProps) {
@@ -126,21 +120,10 @@ export function LogsFilterBar({
 
   return (
     <div className="flex-shrink-0 flex items-center gap-1.5 min-w-0 overflow-hidden">
-      {/* Posicional puro — el drag del reorden ahora vive en la barra de
-          ventana del terminal (`LogsTerminalWindowBar`). Antes era el handle
-          arrastrable; ese rol se movió por convención de escritorio. */}
-      <span
-        aria-label={`Terminal ${index}`}
-        title={
-          paneCount > 1
-            ? `Terminal ${index} — arrastrá desde la barra de arriba para moverlo`
-            : `Terminal ${index}`
-        }
-        className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-default-500 select-none"
-      >
-        [{index}]
-      </span>
-
+      {/* La identidad del terminal vive en la window bar: `[<id>]` estable +
+          nombre. Repetirla acá abajo confundía sobre cuál era la fuente de
+          verdad (además el [N] posicional cambiaba al reordenar y el nuevo
+          [<id>] es fijo, así que tenerlos juntos era ruido). */}
       <MenuBar open={openMenu} onOpenChange={setOpenMenu}>
         <MenuBarItem
           id="env"

@@ -67,6 +67,7 @@ import { LogsSplitFeed } from "../LogsSplitFeed";
 import { LogsStatusBar } from "../LogsStatusBar";
 import { LogsToolbar } from "../LogsToolbar";
 import { LogsTerminalWindowBar } from "./LogsTerminalWindowBar";
+import { LogsTerminalContextMenu, type LogsTerminalContextMenuTarget } from "./LogsTerminalContextMenu";
 import { defaultTerminalName } from "../../utils/terminalIdentity";
 
 export interface LogsTerminalProps {
@@ -82,13 +83,10 @@ export interface LogsTerminalProps {
   /** Commit del nombre nuevo desde la barra de ventana. La normalización
    *  (trim, "" ⇒ default) vive en `paneState.renamePane`. */
   onRename?: (next: string) => void;
-  /** Estado propio del terminal — ortogonal al zoom. Al minimizar, el terminal
-   *  se reduce al chrome de ventana pero **sigue montado**: el histórico, la
-   *  pausa y la selección sobreviven. */
-  minimized?: boolean;
-  onToggleMinimize?: () => void;
   /** Rendear el chrome de ventana arriba de la filter bar. `false` ⇒ variante
-   *  embed en `/infraestructura` donde el drawer ya trae header y X. */
+   *  embed en `/infraestructura` donde el drawer ya trae header y X, o layout
+   *  `tabs` con >1 pane donde la tab bar del workspace cubre identidad y
+   *  close. */
   showWindowBar?: boolean;
   /** Qué fuentes mirar. **Vacía = nada**: el terminal pide que elijas. */
   selection: SourceSelection;
@@ -113,10 +111,6 @@ export interface LogsTerminalProps {
   isActive?: boolean;
   /** Click en cualquier parte del terminal. */
   onActivate?: () => void;
-  isZoomed?: boolean;
-  /** Otro terminal está maximizado: éste se rendea como rail. */
-  isCollapsed?: boolean;
-  onToggleZoom?: () => void;
   /** Ausente ⇒ el terminal no se puede cerrar (es el único). */
   onClose?: () => void;
   /** Mover ESTE terminal a otra posición del stack/grid. Ausente ⇒ no hay
@@ -142,6 +136,18 @@ export interface LogsTerminalProps {
   variant?: "full" | "embedded";
   /** Sólo embebido; ausente ⇒ no se rendea el CTA. */
   onOpenFullConsole?: () => void;
+  /** Otros terminales del workspace (excluye a este). Se usan para armar el
+   *  menú contextual "Aplicar rango a …". Ausente ⇒ menú desactivado (embed
+   *  o único terminal). */
+  otherPanes?: readonly LogsTerminalContextMenuTarget[];
+  /** Copiar el rango temporal actual a otros terminales. El pane le pasa el
+   *  rango ya resuelto (absolute `since`/`until` como preset `custom`) para
+   *  que los targets muestren la MISMA ventana, no una "1 hora" relativa a
+   *  su propio ancla. Ausente ⇒ menú contextual desactivado. */
+  onApplyRangeToPanes?: (
+    targetIds: readonly TerminalId[],
+    range: { preset: LogsFiltersState["preset"]; since: string; until: string },
+  ) => void;
 }
 
 /** Página inicial del histórico y paso de "cargar más". El techo es del
@@ -196,18 +202,17 @@ interface ConsoleState {
  *  botón de cierre. En `/logs` el padre es una `Card`; en `/infraestructura`
  *  es el `InfraDetailDrawer`, que ya trae header y X. */
 export function LogsTerminal({
-  id, index, name, onRename, minimized = false, onToggleMinimize,
+  id, index, name, onRename,
   showWindowBar = true,
   selection, filters, onPatchFilters, view, onPatchView,
   liveLines, lags, wsState, onReconnect,
   splitFraction, onSplitFractionChange, targetBudget,
-  isActive = false, onActivate,
-  isZoomed = false, isCollapsed = false,
-  onToggleZoom, onClose,
+  isActive = false, onActivate, onClose,
   onMove, paneCount = 1,
   globalOverride,
   shortcuts, onOpenShortcuts,
   variant = "full", onOpenFullConsole,
+  otherPanes, onApplyRangeToPanes,
 }: LogsTerminalProps) {
   // Nombre efectivo: si no hay custom, se deriva de la posición actual. **No
   // se persiste** — al reordenar, `Terminal 3` pasa a ser `Terminal 1`
@@ -245,45 +250,92 @@ export function LogsTerminal({
    *  marca visualmente cuál va a ser el destino. Local del panel — es un
    *  feedback visual, no viaja a URL. */
   const [dropTarget, setDropTarget] = useState(false);
+  /** Coordenadas viewport del click derecho sobre el feed (o `null` si el
+   *  menú contextual no está abierto). Sólo se abre si hay selección de
+   *  líneas Y hay otros terminales a los que aplicar el rango — sin destino
+   *  no tendría acción. */
+  const [contextMenuAt, setContextMenuAt] = useState<
+    { x: number; y: number } | null
+  >(null);
   const paused = state.pausedAt !== null;
   const follow = state.detachedAt === null;
   const patch = (p: Partial<ConsoleState>) =>
     setState((prev) => ({ ...prev, ...p }));
 
-  /** Wrapper de `onPatchFilters`: cuando el patch introduce un filtro
-   *  **narrow** —rango custom con fechas puestas, o una búsqueda no vacía—
-   *  auto-pausa el terminal Y lo re-ancla al final del resultado filtrado.
+  /** Wrapper de `onPatchFilters`: reactivamente delegamos el auto-focus al
+   *  `useEffect` de abajo. Este handler queda como pass-through para no
+   *  duplicar lógica — la ventaja de tenerlo en el efecto es que también
+   *  cubre los patches externos (menú contextual "aplicar rango a…" de
+   *  otro terminal, back del browser, deep-link con rango custom nuevo). */
+  const handlePatchFilters = (fp: Partial<LogsFiltersState>) => {
+    onPatchFilters(fp);
+  };
+
+  /** Auto-pausa + foco al final cuando el terminal pasa a mirar un rango
+   *  custom con valores o una búsqueda no vacía.
    *
-   *  El motivo es semántico: quien tipea una búsqueda o elige "el tramo entre
-   *  las 14:00 y las 16:00 de ayer" NO está mirando el tail, está
-   *  investigando un pasado puntual. Además de congelar el live (que
-   *  seguiría empujando líneas nuevas), **hay que llevar los ojos al
-   *  resultado** — de nada sirve filtrar si la pantalla sigue mostrando el
-   *  scroll donde estaba. Por eso se suelta el detach (`follow=true` →
-   *  `detachedAt=null`) y se limpia el corte de "limpiar": el auto-scroll a
-   *  `scrollHeight` del feed enfoca la última línea del backfill nuevo, que
-   *  es donde razonablemente aparece "lo último que pasó" del tramo o el
-   *  match más reciente.
+   *  Motivo semántico: quien elige "las 14:00 a 16:00 de ayer" NO está
+   *  mirando el tail, está investigando un pasado puntual — hay que congelar
+   *  el vivo y llevar los ojos al resultado. Se suelta el detach (`follow=
+   *  true` → `detachedAt=null`) y se limpia el corte de "limpiar": el
+   *  auto-scroll a `scrollHeight` del feed enfoca la última línea del backfill
+   *  nuevo, que es donde razonablemente aparece "lo último que pasó" del tramo.
+   *
+   *  Reactivo (no dentro de `handlePatchFilters`) porque los patches también
+   *  pueden venir de **afuera del terminal**: el menú contextual del click
+   *  derecho ("aplicar rango a Terminal X") es el caso motivante. Que la
+   *  target haga foco por sí sola cuando entra un nuevo rango es la única
+   *  forma consistente sin ampliar la superficie de props.
    *
    *  Auto-pausa es de UNA sola dirección: **no** se despausa al limpiar el
    *  filtro, porque el usuario pudo haber pausado por otro motivo antes o
-   *  después. Se despausa manual desde la toolbar. */
-  const handlePatchFilters = (fp: Partial<LogsFiltersState>) => {
-    const introducesNarrowRange =
-      fp.preset === "custom" && (Boolean(fp.since) || Boolean(fp.until));
-    const introducesSearch =
-      (fp.q !== undefined && fp.q !== "") ||
-      (fp.regex !== undefined && fp.regex !== "");
-    if (introducesNarrowRange || introducesSearch) {
-      const focusPatch: Partial<ConsoleState> = {
-        detachedAt: null,
-        clearedAt: null,
-      };
-      if (!paused) focusPatch.pausedAt = new Date().toISOString();
-      patch(focusPatch);
-    }
-    onPatchFilters(fp);
-  };
+   *  después. Se despausa manual desde la toolbar. Y sólo dispara en la
+   *  **transición** (a través de refs con el estado anterior): sin este
+   *  guard, cada re-render con un rango custom ya presente re-pausaría (por
+   *  ejemplo al recargar la página con un link custom pegado). */
+  const prevFocusInputsRef = useRef({
+    preset: filters.preset,
+    since: filters.since,
+    until: filters.until,
+    q: filters.q,
+    regex: filters.regex,
+  });
+  useEffect(() => {
+    const prev = prevFocusInputsRef.current;
+    const rangeChanged =
+      prev.preset !== filters.preset ||
+      prev.since !== filters.since ||
+      prev.until !== filters.until;
+    const searchChanged =
+      prev.q !== filters.q || prev.regex !== filters.regex;
+    prevFocusInputsRef.current = {
+      preset: filters.preset,
+      since: filters.since,
+      until: filters.until,
+      q: filters.q,
+      regex: filters.regex,
+    };
+    if (!rangeChanged && !searchChanged) return;
+
+    const isNarrowRange =
+      filters.preset === "custom" &&
+      (Boolean(filters.since) || Boolean(filters.until));
+    const hasSearch = Boolean(filters.q) || Boolean(filters.regex);
+    if (!isNarrowRange && !hasSearch) return;
+
+    setState((s) => ({
+      ...s,
+      detachedAt: null,
+      clearedAt: null,
+      pausedAt: s.pausedAt ?? new Date().toISOString(),
+    }));
+  }, [
+    filters.preset,
+    filters.since,
+    filters.until,
+    filters.q,
+    filters.regex,
+  ]);
 
   /** Reset de todos los filtros "narrow" del terminal: niveles al default,
    *  logger/búsqueda vaciados, rango al preset por defecto. Además
@@ -704,20 +756,49 @@ export function LogsTerminal({
   const canLoadMore =
     backfill.length >= state.limit && state.limit < MAX_LIMIT;
 
+  const selectionActive = hasSelection(state.selection);
+  const contextMenuEnabled =
+    Boolean(onApplyRangeToPanes) && (otherPanes?.length ?? 0) > 0;
+
+  /** Rango absoluto (custom `since`/`until`) que se aplica cuando el usuario
+   *  elige un destino en el menú contextual. Resolver **acá** —contra el
+   *  ancla del terminal fuente— y mandar como custom evita que el target
+   *  interprete un preset relativo ("1h") contra SU ancla y muestre otra
+   *  ventana: la intención del gesto es correlacionar el mismo instante
+   *  entre terminales. */
+  const applyContextRange = () => {
+    if (!onApplyRangeToPanes) return null;
+    return {
+      preset: "custom" as const,
+      since: range.since ?? "",
+      until: range.until ?? "",
+    };
+  };
+
+  const handleFeedContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!contextMenuEnabled || !selectionActive) return;
+    e.preventDefault();
+    setContextMenuAt({ x: e.clientX, y: e.clientY });
+  };
+
+  const handleApplyRangeToTarget = (target: TerminalId | "all") => {
+    const toApply = applyContextRange();
+    if (!toApply || !onApplyRangeToPanes || !otherPanes) return;
+    const ids =
+      target === "all"
+        ? otherPanes.map((t) => t.id)
+        : [target];
+    if (ids.length === 0) return;
+    onApplyRangeToPanes(ids, toApply);
+  };
+
+  const contextRangeLabel = rangeLabel(range, effectiveFilters.preset);
+
   // Sin fuentes o sin niveles el terminal no está vacío por falta de datos:
   // está esperando que le digan qué mirar, y el copy lo dice con ese verbo.
   const emptyLabel =
     missingSelectionLabel(effectiveFilters) ??
     "No hay logs para estos filtros en la ventana elegida. Probá ampliar el rango o marcar más niveles.";
-
-  // Reducido a chrome (minimizado por el usuario o colapsado por el zoom de
-  // otro terminal). El componente **sigue montado** — desmontarlo perdería
-  // su histórico cargado, su selección de líneas y su corte de "limpiar" —
-  // y por eso el rail puede pintar la barra de ventana sin re-cargar nada.
-  //
-  // El outer div sigue siendo drop-target del reorden, así podés arrastrar
-  // uno visible sobre un minimizado y intercambiar posiciones.
-  const reducedToChrome = minimized || isCollapsed;
 
   return (
     // `onKeyDown` en el contenedor: los eventos burbujean desde la fila
@@ -795,10 +876,6 @@ export function LogsTerminal({
           name={effectiveName}
           onRename={onRename ?? (() => {})}
           paneCount={paneCount}
-          minimized={minimized}
-          onToggleMinimize={onToggleMinimize ?? (() => {})}
-          isZoomed={isZoomed}
-          onToggleZoom={onToggleZoom}
           onClose={onClose}
           isActive={isActive}
           onActivate={onActivate}
@@ -806,11 +883,8 @@ export function LogsTerminal({
         />
       )}
 
-      {!reducedToChrome && (
-        <div className="flex-1 min-h-0 flex flex-col gap-2 pt-2">
+      <div className="flex-1 min-h-0 flex flex-col gap-2 pt-2">
       <LogsFilterBar
-        index={index}
-        paneCount={paneCount}
         overlayActive={overlayActive}
         filters={filters}
         onPatch={handlePatchFilters}
@@ -894,24 +968,33 @@ export function LogsTerminal({
 
       {historyQuery.isError && <ApiErrorMessage error={historyQuery.error} />}
 
-      <LogsSplitFeed
-        staticItems={items}
-        liveItems={freshItems}
-        detachedAt={state.detachedAt}
-        splitEnabled={showSplit}
-        onFollowChange={handleFollowChange}
-        fraction={splitFraction}
-        onFractionChange={onSplitFractionChange}
-        wrap={state.wrap}
-        zoom={filters.textZoom}
-        columns={columns}
-        isLoading={historyQuery.isLoading}
-        emptyLabel={emptyLabel}
-        hoveredSource={state.hoveredSource}
-        onHoverSource={(hoveredSource) => patch({ hoveredSource })}
-        selectedIds={pickedIds}
-        onSelectLine={handleSelectLine}
-      />
+      {/* Wrapper con `onContextMenu` para el menú "aplicar rango a…": abre
+          sólo cuando hay selección de líneas Y hay otros terminales
+          disponibles. Sin selección, el navegador muestra su menú default —
+          nada que restringir. */}
+      <div
+        className="flex-1 min-h-0 min-w-0 flex flex-col"
+        onContextMenu={handleFeedContextMenu}
+      >
+        <LogsSplitFeed
+          staticItems={items}
+          liveItems={freshItems}
+          detachedAt={state.detachedAt}
+          splitEnabled={showSplit}
+          onFollowChange={handleFollowChange}
+          fraction={splitFraction}
+          onFractionChange={onSplitFractionChange}
+          wrap={state.wrap}
+          zoom={filters.textZoom}
+          columns={columns}
+          isLoading={historyQuery.isLoading}
+          emptyLabel={emptyLabel}
+          hoveredSource={state.hoveredSource}
+          onHoverSource={(hoveredSource) => patch({ hoveredSource })}
+          selectedIds={pickedIds}
+          onSelectLine={handleSelectLine}
+        />
+      </div>
 
       <LogsStatusBar
         lineCount={lines.length}
@@ -930,7 +1013,20 @@ export function LogsTerminal({
           patch({ limit: Math.min(MAX_LIMIT, state.limit + PAGE_SIZE) })
         }
       />
-        </div>
+      </div>
+
+      {/* Menú contextual del rango: se abre con click derecho sobre el feed
+          cuando hay selección de líneas Y hay otros terminales. Portalizado
+          al body (trampa K del `_VIEW.md` §5) — un panel `absolute` quedaría
+          recortado por el `overflow-hidden` del `CardBody`. */}
+      {contextMenuEnabled && otherPanes && (
+        <LogsTerminalContextMenu
+          at={contextMenuAt}
+          onClose={() => setContextMenuAt(null)}
+          targets={otherPanes}
+          rangeLabel={contextRangeLabel}
+          onApply={handleApplyRangeToTarget}
+        />
       )}
     </div>
   );

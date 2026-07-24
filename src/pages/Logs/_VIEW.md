@@ -50,8 +50,9 @@ src/pages/Logs/
     ├── LogsPaneGrid.tsx        layout apilado | grilla + visibles/minimizados + separadores
     ├── LogsTerminal/          ★ UN terminal autónomo (identidad por ID + chrome de ventana)
     │   ├── LogsTerminal.tsx   ★ el terminal en sí (ex-LogsConsolePanel), agnóstico al contenedor
-    │   ├── LogsTerminalWindowBar.tsx  chrome 24px: [N] · nombre · drag · — □ ×
+    │   ├── LogsTerminalWindowBar.tsx  chrome 24px: [<id>] · nombre · drag · — □ ×
     │   ├── LogsTerminalName.tsx       nombre editable, F2/doble-click → input
+    │   ├── LogsTerminalContextMenu.tsx  click-derecho: aplicar rango a otros terminales
     │   └── _VIEW.md            contrato del submódulo
     ├── LogsFilterBar.tsx      ★ barra de menú del terminal: los 4 menús + buscador + rango
     ├── LogsMenuBar.tsx         primitivas de barra de menú de escritorio (cascada, hover)
@@ -81,7 +82,7 @@ Desde el #2253 cada terminal es una **entidad con ID estable**, no una posición
 
 ### Chrome de ventana (`LogsTerminalWindowBar`)
 
-Barra de 24px arriba de cada terminal con las **tres acciones canónicas de una ventana** a la derecha:
+Barra de 24px arriba de cada terminal. Muestra a la izquierda el **ID estable** entre corchetes (`[a]`, `[b]`, …) — se mantiene fijo aunque el terminal se reordene, y es el mismo identificador que expone el menú contextual del click derecho para elegir a qué terminal aplicar un rango. La posición visible (`[N]`) que antes vivía a la izquierda se sacó del todo (también de la `LogsFilterBar`): mezclaba dos ejes distintos (posición vs identidad) y el ID estable era lo que faltaba. A la derecha las **tres acciones canónicas de una ventana**:
 
 - **`—`** minimize/restore. Set/unset del flag `minimized` en la URL.
 - **`□`/`▭`** maximize/restore. Toggle del `view.zoom` al `id` de este terminal.

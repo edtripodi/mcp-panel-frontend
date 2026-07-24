@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2, Minus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import type { TerminalId } from "../../types/terminal";
 import { LogsTerminalName } from "./LogsTerminalName";
@@ -6,18 +6,13 @@ import { LogsTerminalName } from "./LogsTerminalName";
 export interface LogsTerminalWindowBarProps {
   /** ID — payload del drag del reorden. */
   id: TerminalId;
-  /** Posición visible (1-based). Se muestra a la izquierda del nombre. */
+  /** Posición visible (1-based). Se usa en el tooltip del `[id]`. */
   index: number;
   /** Nombre efectivo (custom o default `Terminal N`). */
   name: string;
   onRename: (next: string) => void;
   /** Cantidad de terminales en el workspace. `> 1` habilita drag. */
   paneCount: number;
-  /** Estado y toggles de las tres acciones canónicas de una ventana. */
-  minimized: boolean;
-  onToggleMinimize: () => void;
-  isZoomed: boolean;
-  onToggleZoom?: () => void;
   /** Ausente ⇒ el botón X queda deshabilitado (único terminal). */
   onClose?: () => void;
   /** Foco visual: destaca la barra con el color primario. */
@@ -31,20 +26,19 @@ export interface LogsTerminalWindowBarProps {
   canDrag?: boolean;
 }
 
-/** Chrome tipo ventana clásica, alto 24px. `[N] Nombre · drag zone · — □ ×`.
+/** Chrome tipo ventana clásica, alto 24px. `[<id>] Nombre · drag zone · ×`.
  *
- *  **Es donde vive la identidad del terminal**: el nombre editable, el
- *  posicional `[N]` a la izquierda, y las tres acciones canónicas de una
- *  ventana a la derecha. El drag arranca acá (no en el `[N]` de la filter bar
- *  como antes) — es la convención de escritorio.
+ *  **Es donde vive la identidad del terminal**: el ID estable `[<id>]` a la
+ *  izquierda, el nombre editable, y el close a la derecha. El drag arranca
+ *  desde la zona draggable de la barra (convención de escritorio).
  *
- *  Doble-click en la barra (fuera del nombre y de los botones) hace toggle
- *  del zoom, mismo patrón que el titlebar nativo. El nombre tiene su propio
- *  doble-click para entrar en edit. */
+ *  Se sacaron los toggles de minimizar y maximizar: con el layout `tabs` un
+ *  solo terminal está visible y esos gestos no significan nada, y en `grid`
+ *  eran ruido más que ayuda (nadie los usaba, y el zoom generaba el bug de
+ *  perder el otro terminal en el rail sin motivo claro). Cerrar sigue siendo
+ *  la única acción de ventana. */
 export function LogsTerminalWindowBar({
-  id, index, name, onRename, paneCount,
-  minimized, onToggleMinimize,
-  isZoomed, onToggleZoom, onClose,
+  id, index, name, onRename, paneCount, onClose,
   isActive = false, onActivate, canDrag: canDragProp,
 }: LogsTerminalWindowBarProps) {
   const canDrag = (canDragProp ?? true) && paneCount > 1;
@@ -58,24 +52,22 @@ export function LogsTerminalWindowBar({
       // `mousedown` en captura para ganar el foco antes de que el click en el
       // input o los botones tenga chance de sacárnoslo.
       onMouseDownCapture={onActivate}
-      // Doble-click en el fondo de la barra hace zoom toggle. Los hijos con
-      // sus propios doble-click (`LogsTerminalName`) hacen `stopPropagation`
-      // para que renombrar no gatille zoom por accidente.
-      onDoubleClick={onToggleZoom}
       className={`flex-shrink-0 flex items-center gap-1.5 h-6 px-1.5 border-b ${activeBg}`}
     >
       <span
         title={
           canDrag
-            ? `Terminal ${index} — arrastrá la barra para moverlo`
-            : `Terminal ${index}`
+            ? `ID ${id} — posición ${index}. Arrastrá la barra para moverlo. El ID es estable al reordenar.`
+            : `ID ${id} — posición ${index}. El ID es estable al reordenar.`
         }
-        // El posicional `[N]` es label puro — el drag arranca desde la zona
-        // draggable de al lado, no desde acá. En `Fase 3` el drag se sacó
-        // de LogsFilterBar (donde era el [N]) y vive en la barra de ventana.
-        className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-default-500 select-none"
+        // El identificador `[a]` es el **ID estable** del terminal (no la
+        // posición): sobrevive al reorden. La posición se lee del nombre
+        // default (`Terminal N`), que sí renumera solo cuando el usuario
+        // reordena o cierra otro. El [N] posicional se sacó de la filter bar
+        // para que no haya dos etiquetas de identidad compitiendo.
+        className="shrink-0 font-mono text-[11px] font-semibold text-default-500 select-none"
       >
-        [{index}]
+        [{id}]
       </span>
 
       <LogsTerminalName
@@ -102,22 +94,6 @@ export function LogsTerminalWindowBar({
           canDrag ? "cursor-grab active:cursor-grabbing" : ""
         }`}
       />
-
-      <WindowButton
-        label={minimized ? "Restaurar el terminal" : "Minimizar el terminal"}
-        onPress={onToggleMinimize}
-      >
-        <Minus size={12} />
-      </WindowButton>
-
-      {onToggleZoom && (
-        <WindowButton
-          label={isZoomed ? "Restaurar tamaño del terminal" : "Maximizar el terminal"}
-          onPress={onToggleZoom}
-        >
-          {isZoomed ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-        </WindowButton>
-      )}
 
       <WindowButton
         label={onClose ? "Cerrar el terminal" : "Es el único terminal — no se puede cerrar"}

@@ -17,10 +17,27 @@ UN terminal de la consola, autónomo y agnóstico al contenedor. Combina backfil
 ```
 components/LogsTerminal/
 ├── LogsTerminal.tsx              UN terminal (ex-LogsConsolePanel)
-├── LogsTerminalWindowBar.tsx     chrome de 24px: [N] · nombre · drag · — □ ×
+├── LogsTerminalWindowBar.tsx     chrome de 24px: [<id>] · nombre · drag · — □ ×
 ├── LogsTerminalName.tsx          nombre editable, F2/doble-click → input
+├── LogsTerminalContextMenu.tsx   menú click-derecho: aplicar rango a otros terminales
 └── _VIEW.md                      este archivo
 ```
+
+## Menú contextual del rango
+
+Click derecho sobre el feed —**cuando hay selección de líneas y hay otros
+terminales**— abre un menú compacto con la lista de otros terminales
+(por `[id]` estable + nombre) y una opción "Todos los otros terminales" al
+pie. Al elegir, se copia el rango temporal actual del terminal fuente a los
+destinos como preset `custom` con `since`/`until` **absolutos** (resueltos
+contra el ancla del fuente): la intención del gesto es correlacionar el
+mismo instante entre terminales, así que mandar el preset relativo daría
+otra ventana. Sin selección o con un único terminal, el menú default del
+navegador aparece como siempre.
+
+El menú se portaliza al `body` y se posiciona con `fixed` en el cursor
+(trampa K del `_VIEW.md` §5: un panel `absolute` queda recortado por el
+`overflow-hidden` del `CardBody`).
 
 ## Chrome de ventana — `LogsTerminalWindowBar`
 
@@ -28,7 +45,7 @@ Layout de 24px de alto (`h-6`), tokens HeroUI (respeta `estructura-ui-ux` §4):
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ [1] Prod errors     · · · drag zone · · ·                — □ ×      │
+│ [a] Prod errors     · · · drag zone · · ·                — □ ×      │
 └──────────────────────────────────────────────────────────────────────┘
   ↑    ↑              ↑                                     ↑ ↑ ↑
   │    │              │                                     │ │ └── close (danger hover)
@@ -36,7 +53,7 @@ Layout de 24px de alto (`h-6`), tokens HeroUI (respeta `estructura-ui-ux` §4):
   │    │              │                                     └── minimize toggle
   │    │              └── área draggable (cursor-grab, drag start emite el id)
   │    └── nombre editable (doble-click → input, F2 también)
-  └── posición [N] (label puro, no clickable)
+  └── ID estable [<id>] (label puro, no clickable). Sobrevive al reorden.
 ```
 
 | Estado | Fondo | Borde inferior |

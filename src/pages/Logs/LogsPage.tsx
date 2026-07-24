@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
-import { Grid2x2, Plus, Rows3 } from "lucide-react";
+import { Grid2x2, PanelTop, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AppTooltip } from "../../components/ChartTooltipCard";
@@ -64,8 +64,8 @@ function getNarrowServerSnapshot(): boolean {
  *  solo terminal: con uno las dos se ven igual, y así no hay un control que
  *  aparezca y desaparezca ni un botón deshabilitado que explicar. */
 const LAYOUT_OPTIONS: readonly ViewModeOption<LogsLayoutMode>[] = [
-  { key: "stack", label: "Terminales apilados", icon: <Rows3 size={16} /> },
-  { key: "grid", label: "Terminales en grilla", icon: <Grid2x2 size={16} /> },
+  { key: "tabs", label: "Terminales en tabs", icon: <PanelTop size={16} /> },
+  { key: "grid", label: "Terminales en grilla 2x2", icon: <Grid2x2 size={16} /> },
 ];
 
 /** Consola de logs de runtime — un **multiplexor de terminales**. Backfill
@@ -110,6 +110,27 @@ export function LogsPage() {
     [writeState],
   );
 
+  /** Bulk apply del mismo patch a varios panes en UNA sola llamada a
+   *  `writeState`. Fanout-en-loop con `handlePatchPane` **no sirve**: cada
+   *  invocación de `setSp((prev) => …)` de react-router captura
+   *  `searchParams` del render actual en su closure, así que N llamadas en
+   *  el mismo tick ven el mismo `prev` y sólo la última update sobrevive
+   *  (bug del "aplicar a todas las terminales" que sólo pisaba la última). */
+  const handleApplyRangeToPanes = useCallback(
+    (
+      targetIds: readonly TerminalId[],
+      rangePatch: Partial<LogsFiltersState>,
+    ) => {
+      if (targetIds.length === 0) return;
+      writeState((prev) => {
+        let next = prev;
+        for (const id of targetIds) next = patchPane(next, id, rangePatch);
+        return next;
+      });
+    },
+    [writeState],
+  );
+
   const handlePatchView = useCallback(
     (patch: Partial<LogsViewState>) => {
       writeState((prev) => ({ ...prev, view: { ...prev.view, ...patch } }));
@@ -145,11 +166,11 @@ export function LogsPage() {
     getNarrowServerSnapshot,
   );
 
-  // La grilla cae a apilado en mobile por **derivación**, no sincronizando la
+  // La grilla cae a tabs en mobile por **derivación**, no sincronizando la
   // URL: el `?ui=grid` sigue intacto y vuelve solo al girar el teléfono o al
   // abrir el mismo link en una pantalla grande.
   const workspaceView = useMemo<LogsViewState>(
-    () => (isNarrow ? { ...view, layout: "stack" } : view),
+    () => (isNarrow ? { ...view, layout: "tabs" } : view),
     [isNarrow, view],
   );
 
@@ -167,8 +188,8 @@ export function LogsPage() {
           vivo
         </p>
 
-        {/* En mobile el layout está forzado a apilado, así que el switch no
-            se ofrece: un control que no puede cambiar nada es peor que no
+        {/* En mobile el layout está forzado a tabs, así que el switch no se
+            ofrece: un control que no puede cambiar nada es peor que no
             tenerlo. */}
         <span className="ml-auto shrink-0 flex items-center gap-2">
           {!isNarrow && (
@@ -216,6 +237,7 @@ export function LogsPage() {
           <LogsWorkspace
             panes={panes}
             onPatchPane={handlePatchPane}
+            onApplyRangeToPanes={handleApplyRangeToPanes}
             view={workspaceView}
             onPatchView={handlePatchView}
             onRemovePane={(id) =>
