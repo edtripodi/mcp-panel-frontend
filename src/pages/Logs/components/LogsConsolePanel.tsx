@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { getBuscarLogs, getListarFuentesLogs } from "../../../api/logsClient";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../components/CopyButton";
@@ -155,6 +155,9 @@ export function LogsConsolePanel({
     anchorMs: Date.now(),
     selection: EMPTY_LINE_SELECTION,
   });
+  /** Instante del último `Escape`, para el atajo de cerrar con dos seguidos.
+   *  Fuera de React: no hay nada que rendear con esto. */
+  const escArmedAt = useRef<number | null>(null);
   const paused = state.pausedAt !== null;
   const follow = state.detachedAt === null;
   const patch = (p: Partial<ConsoleState>) =>
@@ -329,9 +332,24 @@ export function LogsConsolePanel({
     if (target?.closest("input, textarea, [contenteditable='true']")) return;
 
     if (e.key === "Escape") {
-      if (!hasSelection(state.selection)) return;
+      // Primer Esc: limpia la selección si hay. Segundo Esc seguido (o el
+      // primero si no había nada seleccionado) cierra el terminal — el atajo
+      // que anuncia el menú Preferencias. La ventana de 700ms es la que
+      // separa "dos veces seguidas" de "dos veces en la sesión".
       e.preventDefault();
-      patch({ selection: EMPTY_LINE_SELECTION });
+      if (hasSelection(state.selection)) {
+        patch({ selection: EMPTY_LINE_SELECTION });
+        escArmedAt.current = Date.now();
+        return;
+      }
+      const armed =
+        escArmedAt.current !== null && Date.now() - escArmedAt.current < 700;
+      if (armed && onClose) {
+        escArmedAt.current = null;
+        onClose();
+        return;
+      }
+      escArmedAt.current = Date.now();
       return;
     }
 
@@ -431,6 +449,8 @@ export function LogsConsolePanel({
             onToggleFollow={() => handleFollowChange(!follow)}
             wrap={state.wrap}
             onToggleWrap={() => patch({ wrap: !state.wrap })}
+            textZoom={filters.textZoom}
+            onTextZoomChange={(textZoom) => onPatchFilters({ textZoom })}
             columns={LOG_COLUMNS}
             columnsValue={storedColumns}
             onColumnsChange={handleColumnsChange}
@@ -504,6 +524,7 @@ export function LogsConsolePanel({
         fraction={splitFraction}
         onFractionChange={onSplitFractionChange}
         wrap={state.wrap}
+        zoom={filters.textZoom}
         columns={columns}
         isLoading={historyQuery.isLoading}
         emptyLabel={emptyLabel}

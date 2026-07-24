@@ -195,6 +195,9 @@ export interface MenuItemProps {
   checked?: boolean | "mixed";
   /** Contador de hijos o marca, alineado a la derecha. */
   hint?: string;
+  /** Atajo de teclado, en la columna derecha del menú — la convención de
+   *  cualquier menú de escritorio. */
+  shortcut?: string;
   isDisabled?: boolean;
   onSelect?: () => void;
   /** Segunda intención del mismo ítem: en los "Seleccionar todos" del árbol,
@@ -218,7 +221,7 @@ export interface MenuItemProps {
  *  el mismo truco que usan los menús de escritorio para tolerar el
  *  movimiento en diagonal. */
 export function MenuItem({
-  label, checked, hint, isDisabled = false, onSelect, onDoubleSelect,
+  label, checked, hint, shortcut, isDisabled = false, onSelect, onDoubleSelect,
   submenu, submenuClass = "min-w-[200px]", dividerAfter = false,
   strong = false, className = "",
 }: MenuItemProps) {
@@ -346,6 +349,11 @@ export function MenuItem({
         {hint && (
           <span className="shrink-0 text-[10px] tabular-nums text-default-400">
             {hint}
+          </span>
+        )}
+        {shortcut && (
+          <span className="shrink-0 font-mono text-[10px] text-default-400">
+            {shortcut}
           </span>
         )}
         {submenu && (

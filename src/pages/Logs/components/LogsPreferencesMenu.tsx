@@ -1,4 +1,7 @@
 import type { TableColumnSpec, TableColumnVisibility } from "../../../lib/tableColumns";
+import {
+  FEED_ZOOM_LEVELS, FEED_ZOOM_ORDER, type LogsFeedZoom,
+} from "../utils/feedZoom";
 import type { LogColumnKey } from "../utils/logColumns";
 import { MenuItem } from "./LogsMenuBar";
 
@@ -9,6 +12,9 @@ export interface LogsPreferencesMenuProps {
   /** Envolver los mensajes largos en varias líneas. */
   wrap: boolean;
   onToggleWrap: () => void;
+  /** Tamaño de la letra del feed de ESTE terminal. */
+  textZoom: LogsFeedZoom;
+  onTextZoomChange: (next: LogsFeedZoom) => void;
   /** Columnas del feed: el catálogo y la preferencia GUARDADA. */
   columns: ReadonlyArray<TableColumnSpec<LogColumnKey>>;
   columnsValue: TableColumnVisibility<LogColumnKey>;
@@ -41,6 +47,7 @@ export interface LogsPreferencesMenuProps {
  *  hay en pantalla. */
 export function LogsPreferencesMenu({
   follow, onToggleFollow, wrap, onToggleWrap,
+  textZoom, onTextZoomChange,
   columns, columnsValue, onColumnsChange,
   onReload, isFetching, onClear, onDownload, canDownload,
   isZoomed = false, onToggleZoom, onClose,
@@ -62,6 +69,29 @@ export function LogsPreferencesMenu({
         label="Envolver mensajes largos"
         checked={wrap}
         onSelect={onToggleWrap}
+        dividerAfter
+      />
+
+      {/* El zoom es de cada terminal: con cuatro abiertos, el que mirás de
+          cerca puede ir grande y los otros tres compactos. Arrastra el alto
+          de fila y el ancho de las columnas fijas — ver `feedZoom.ts`. */}
+      <MenuItem
+        label="Zoom del feed"
+        hint={FEED_ZOOM_LEVELS[textZoom].label}
+        submenuClass="min-w-[190px]"
+        submenu={
+          <>
+            {FEED_ZOOM_ORDER.map((z) => (
+              <MenuItem
+                key={z}
+                label={FEED_ZOOM_LEVELS[z].label}
+                checked={textZoom === z}
+                hint={FEED_ZOOM_LEVELS[z].text.replace("text-[", "").replace("]", "")}
+                onSelect={() => onTextZoomChange(z)}
+              />
+            ))}
+          </>
+        }
         dividerAfter
       />
 
@@ -108,7 +138,13 @@ export function LogsPreferencesMenu({
           onSelect={onToggleZoom}
         />
       )}
-      {onClose && <MenuItem label="Cerrar el terminal" onSelect={onClose} />}
+      {onClose && (
+        <MenuItem
+          label="Cerrar el terminal"
+          shortcut="Esc Esc"
+          onSelect={onClose}
+        />
+      )}
     </>
   );
 }

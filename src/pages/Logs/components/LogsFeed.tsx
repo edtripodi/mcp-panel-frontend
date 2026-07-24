@@ -6,11 +6,15 @@ import { formatLogDay, formatLogTimeParts } from "../utils/formatLogTime";
 import { levelMeta } from "../utils/levelMeta";
 import {
   columnsForWidth,
+  logColumnWidth,
   LOG_COLUMNS,
   LOG_COLUMN_HEADER,
-  LOG_COLUMN_WIDTH,
   type LogColumnKey,
 } from "../utils/logColumns";
+import {
+  DEFAULT_FEED_ZOOM, feedZoomSpec,
+  type FeedZoomSpec, type LogsFeedZoom,
+} from "../utils/feedZoom";
 import { sourceColor } from "../utils/sourceColor";
 
 export interface LogsFeedProps {
@@ -37,15 +41,15 @@ export interface LogsFeedProps {
   /** Ids del rango seleccionado, **derivados en render** por el dueño de la
    *  selección — el feed no guarda nada. */
   selectedIds?: ReadonlySet<string>;
+  /** Tamaño de la letra del feed. Arrastra el alto de fila y el ancho de las
+   *  columnas fijas — los tres van juntos o el windowing se rompe. */
+  zoom?: LogsFeedZoom;
   /** `service/component` resaltado. Estado local del contenedor del feed —
    *  sin Context: sólo las filas reaccionan, ni el árbol ni los contadores. */
   hoveredSource?: string | null;
   onHoverSource?: (source: string | null) => void;
 }
 
-/** Alto exacto de una fila en modo compacto. El windowing depende de que
- *  TODOS los ítems midan lo mismo: filas, dividers y marcas de lag. */
-const ROW_H = 20;
 const OVERSCAN = 24;
 /** Con `wrap` las filas miden distinto y el windowing no aplica; se rendea
  *  la cola del buffer, que es lo que se está mirando. */
@@ -65,8 +69,11 @@ const STICK_EPS = 24;
  *  sticky` del separador de día. */
 export function LogsFeed({
   items, wrap, follow, onFollowChange, pendingCount = 0, columns, isLoading,
-  emptyLabel, onSelectLine, selectedIds, hoveredSource = null, onHoverSource,
+  emptyLabel, zoom = DEFAULT_FEED_ZOOM, onSelectLine, selectedIds,
+  hoveredSource = null, onHoverSource,
 }: LogsFeedProps) {
+  const zoomSpec = feedZoomSpec(zoom);
+  const ROW_H = zoomSpec.rowH;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // El ancho arranca en un valor amplio a propósito: hasta que el
   // `ResizeObserver` mide, es preferible mostrar de más que dibujar el primer
@@ -191,10 +198,16 @@ export function LogsFeed({
         {LOG_COLUMNS.filter((c) => isCol(c.key)).map((c) => (
           <span
             key={c.key}
-            className={
+            className={c.key === "msg" ? "flex-1 min-w-0" : "shrink-0"}
+            style={
               c.key === "msg"
-                ? "flex-1 min-w-0"
-                : `${LOG_COLUMN_WIDTH[c.key as Exclude<LogColumnKey, "msg">]} shrink-0`
+                ? undefined
+                : {
+                    width: logColumnWidth(
+                      c.key as Exclude<LogColumnKey, "msg">,
+                      zoomSpec.scale,
+                    ),
+                  }
             }
           >
             {LOG_COLUMN_HEADER[c.key]}
@@ -230,13 +243,14 @@ export function LogsFeed({
           {items.length > 0 && (
             <div style={{ paddingTop: padTop, paddingBottom: padBottom }}>
               {syntheticDay && (
-                <DayDivider label={syntheticDay} wrap={wrap} />
+                <DayDivider label={syntheticDay} wrap={wrap} rowH={ROW_H} />
               )}
               {windowed.map((item) => (
                 <FeedRow
                   key={item.id}
                   item={item}
                   wrap={wrap}
+                  zoom={zoomSpec}
                   columns={visibleColumns}
                   isSelected={
                     item.kind === "line" && (selectedIds?.has(item.id) ?? false)
@@ -287,14 +301,15 @@ function dayAtIndex(items: LogFeedItem[], idx: number): string | null {
 interface DayDividerProps {
   label: string;
   wrap: boolean;
+  rowH: number;
 }
 
 /** Separador de día. `sticky top-0` con superficie opaca: queda anclado
  *  mientras se recorren logs de esa fecha y la siguiente lo empuja. */
-function DayDivider({ label, wrap }: DayDividerProps) {
+function DayDivider({ label, wrap, rowH }: DayDividerProps) {
   return (
     <div
-      style={wrap ? undefined : { height: ROW_H }}
+      style={wrap ? undefined : { height: rowH }}
       className="sticky top-0 z-10 flex items-center gap-2 px-2 overflow-hidden bg-content1 text-[10px] uppercase tracking-wide text-default-600"
     >
       <span className="flex-1 border-t border-divider" />
@@ -307,6 +322,7 @@ function DayDivider({ label, wrap }: DayDividerProps) {
 interface FeedRowProps {
   item: LogFeedItem;
   wrap: boolean;
+  zoom: FeedZoomSpec;
   columns: TableColumnVisibility<LogColumnKey>;
   isSelected: boolean;
   hoveredSource: string | null;
@@ -315,10 +331,18 @@ interface FeedRowProps {
 }
 
 function FeedRow({
-  item, wrap, columns, isSelected, hoveredSource, onSelectLine, onHoverSource,
+  item, wrap, zoom, columns, isSelected, hoveredSource, onSelectLine,
+  onHoverSource,
 }: FeedRowProps) {
+  const ROW_H = zoom.rowH;
+  const cell = (key: Exclude<LogColumnKey, "msg">) => ({
+    width: logColumnWidth(key, zoom.scale),
+  });
+
   if (item.kind === "divider") {
-    if (item.tone === "day") return <DayDivider label={item.label} wrap={wrap} />;
+    if (item.tone === "day") {
+      return <DayDivider label={item.label} wrap={wrap} rowH={ROW_H} />;
+    }
     return (
       <div
         style={wrap ? undefined : { height: ROW_H }}
@@ -398,7 +422,7 @@ function FeedRow({
             }
           : undefined
       }
-      className={`flex gap-2 px-2 font-mono text-[11px] outline-none ${
+      className={`flex gap-2 px-2 font-mono ${zoom.text} outline-none ${
         // Sin `overflow-hidden` el contenido de una fila de alto fijo se
         // derrama sobre la siguiente y se lee superpuesto.
         wrap ? "items-start py-0.5" : "items-center overflow-hidden"
@@ -414,7 +438,8 @@ function FeedRow({
     >
       {isCol("date") && (
         <span
-          className={`${LOG_COLUMN_WIDTH.date} shrink-0 whitespace-nowrap tabular-nums text-default-600`}
+          style={cell("date")}
+          className={`shrink-0 whitespace-nowrap tabular-nums text-default-600`}
         >
           {ts.day}
         </span>
@@ -425,7 +450,8 @@ function FeedRow({
           mirando la línea. */}
       {isCol("time") && (
         <span
-          className={`${LOG_COLUMN_WIDTH.time} shrink-0 whitespace-nowrap tabular-nums font-semibold text-default-700`}
+          style={cell("time")}
+          className={`shrink-0 whitespace-nowrap tabular-nums font-semibold text-default-700`}
         >
           {ts.time}
           {ts.ms && <span className="font-normal text-default-400">.{ts.ms}</span>}
@@ -437,7 +463,8 @@ function FeedRow({
       {isCol("level") && (
         <span
           title={meta.label}
-          className={`${LOG_COLUMN_WIDTH.level} shrink-0 font-semibold ${meta.text}`}
+          style={cell("level")}
+          className={`shrink-0 font-semibold ${meta.text}`}
         >
           {meta.letter}
         </span>
@@ -445,7 +472,8 @@ function FeedRow({
       {isCol("source") && (
         <span
           title={sourceKey}
-          className={`${LOG_COLUMN_WIDTH.source} shrink-0 truncate ${sourceColor(sourceKey)} ${
+          style={cell("source")}
+          className={`shrink-0 truncate ${sourceColor(sourceKey)} ${
             isHoveredSource ? "font-semibold" : ""
           }`}
         >
@@ -454,7 +482,8 @@ function FeedRow({
       )}
       {isCol("logger") && (
         <span
-          className={`${LOG_COLUMN_WIDTH.logger} shrink-0 truncate text-default-500`}
+          style={cell("logger")}
+          className={`shrink-0 truncate text-default-500`}
         >
           {line.logger || "—"}
         </span>
@@ -464,21 +493,24 @@ function FeedRow({
           excepción a "nunca `-`" está documentada en el `_VIEW.md`. */}
       {isCol("container") && (
         <span
-          className={`${LOG_COLUMN_WIDTH.container} shrink-0 truncate text-default-500`}
+          style={cell("container")}
+          className={`shrink-0 truncate text-default-500`}
         >
           {line.container_name || "—"}
         </span>
       )}
       {isCol("stream") && (
         <span
-          className={`${LOG_COLUMN_WIDTH.stream} shrink-0 truncate text-default-500`}
+          style={cell("stream")}
+          className={`shrink-0 truncate text-default-500`}
         >
           {line.stream || "—"}
         </span>
       )}
       {isCol("lineno") && (
         <span
-          className={`${LOG_COLUMN_WIDTH.lineno} shrink-0 truncate tabular-nums text-default-500`}
+          style={cell("lineno")}
+          className={`shrink-0 truncate tabular-nums text-default-500`}
         >
           {line.lineno ?? "—"}
         </span>

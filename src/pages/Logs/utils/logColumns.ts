@@ -74,16 +74,27 @@ export const LOG_COLUMN_HEADER: Record<LogColumnKey, string> = {
  *  `source`, `logger` y `container` no entran enteros por diseño (un
  *  `manager_productos/celery_worker` mide 204px): truncan, y el valor
  *  completo está en el tooltip de la fuente y en la copia como JSON. */
-export const LOG_COLUMN_WIDTH: Record<Exclude<LogColumnKey, "msg">, string> = {
-  date: "w-[38px]",
-  time: "w-[84px]",
-  level: "w-[14px]",
-  source: "w-[150px]",
-  logger: "w-[150px]",
-  container: "w-[150px]",
-  stream: "w-[44px]",
-  lineno: "w-[36px]",
+export const LOG_COLUMN_PX: Record<Exclude<LogColumnKey, "msg">, number> = {
+  date: 38,
+  time: 84,
+  level: 14,
+  source: 150,
+  logger: 150,
+  container: 150,
+  stream: 44,
+  lineno: 36,
 };
+
+/** El ancho de una celda al zoom del terminal. Los anchos base están medidos
+ *  a `text-[11px]`; para una fuente monoespaciada el ancho es lineal con el
+ *  tamaño, así que escalar por el factor del nivel es exacto y no una
+ *  estimación (ver `utils/feedZoom.ts`). */
+export function logColumnWidth(
+  key: Exclude<LogColumnKey, "msg">,
+  scale: number,
+): number {
+  return Math.ceil(LOG_COLUMN_PX[key] * scale);
+}
 
 /** Ancho de terminal a partir del cual cada columna entra. Las que no están
  *  acá (`time`, `level`, `msg`) entran siempre: sin hora, nivel y mensaje no

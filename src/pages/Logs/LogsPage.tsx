@@ -25,8 +25,10 @@ import {
   logsStateToUrl,
   patchPane,
   removePane,
+  urlHasPaneParams,
   type LogsUrlState,
 } from "./utils/paneState";
+import { readLogsPanes, writeLogsPanes } from "./utils/filtersStorage";
 
 /** Sección para persistir el layout de los terminales, con la convención de
  *  storage compartida del panel (`mcp-panel:view-mode:<section>`). */
@@ -123,6 +125,24 @@ export function LogsPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Semilla desde lo guardado, sólo en mount y sólo si la URL no trae nada
+  // de terminales: un deep-link siempre gana, porque quien comparte un link
+  // espera que el otro vea eso y no lo último que él estuvo mirando.
+  useEffect(() => {
+    if (urlHasPaneParams(sp)) return;
+    const saved = readLogsPanes();
+    if (!saved) return;
+    writeState((prev) => ({ ...prev, panes: saved }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persistir con delay: tipear en el buscador emite un patch por commit y
+  // cada uno sería una escritura sincrónica al storage. El cleanup coalesce.
+  useEffect(() => {
+    const timer = window.setTimeout(() => writeLogsPanes(panes), 400);
+    return () => window.clearTimeout(timer);
+  }, [panes]);
 
   const isNarrow = useSyncExternalStore(
     subscribeNarrow,

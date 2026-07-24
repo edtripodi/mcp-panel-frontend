@@ -39,6 +39,8 @@ src/pages/Logs/
 │   ├── levelMeta.ts            paleta única por dominio · letra por nivel · normalización
 │   ├── sourceColor.ts          hash estable slug → token (prefijo estilo kubectl --prefix)
 │   ├── layoutStorage.ts        fracciones del layout en localStorage
+│   ├── filtersStorage.ts       filtros de cada terminal entre sesiones
+│   ├── feedZoom.ts             niveles de zoom del feed (texto + fila + anchos)
 │   ├── formatLogTime.ts        HH:mm:ss.SSS en ART (entero y en piezas)
 │   ├── logColumns.ts           specs, anchos MEDIDOS y recorte por ancho del terminal
 │   └── downloadLogs.ts         dump .log del buffer visible
@@ -93,7 +95,7 @@ Tiene la forma de una **barra de menú de aplicación de escritorio** (Archivo /
 | **Contenedores** | El catálogo en cascada `entorno > kind > proyecto > componente`, con **"Seleccionar todos" como primer ítem de cada nivel**. |
 | **Niveles** | Los cinco niveles como casillas, "Seleccionar todos" primero. DEBUG es **una opción más** — viene destildado, sin ceremonia. |
 | **Logger** | Todos los loggers de la ventana, ordenados por frecuencia, con "Todos los loggers" para limpiar. |
-| **Preferencias** | Seguir el final · Envolver mensajes largos · Columnas (submenú) · Recargar · Vaciar · Descargar `.log` · Maximizar · Cerrar el terminal. |
+| **Preferencias** | Seguir el final · Envolver mensajes largos · **Zoom del feed** (submenú) · Columnas (submenú) · Recargar · Vaciar · Descargar `.log` · Maximizar · Cerrar el terminal (`Esc Esc`). |
 
 **Qué queda afuera del menú y por qué**: **el tail en vivo y la pausa** siguen siendo botones. Son los dos controles que se tocan en el medio de una sesión —"pará que quiero leer esto"— y esconderlos detrás de dos clicks los volvería inútiles; el resto son ajustes que se eligen una vez y se olvidan, que es exactamente lo que va en un menú. El botón de copiar también queda afuera, pero por otro motivo: aparece sólo cuando hay líneas seleccionadas, así que es contextual y no una opción.
 
@@ -115,6 +117,23 @@ Afuera de los menús, porque no se navegan sino que se ajustan: el **buscador** 
 
 **`SelectorRangoHoras`** (compartido, hermano de `SelectorRangoFechas`): presets `15m/1h/6h/24h/7d` + `custom`, con el editor del rango **abierto** (`RangeCalendar` + dos `TimeInput` + "Aceptar") en vez de un `DateRangePicker` colapsado — ahorra el click y evita que el overlay del calendario tape el botón. El preset es **controlado** y `onChange` emite preset + rango juntos, porque con preset relativo los timestamps van vacíos y la ventana se resuelve contra el ancla del terminal (`resolveLogsRange`).
 
+## Zoom del feed
+
+Cuatro niveles por terminal (`Muy compacto` 10px · `Compacto` 11px, el default · `Normal` 12px · `Grande` 13px). Con cuatro terminales abiertos, el que estás mirando de cerca puede ir grande y los otros tres compactos.
+
+**Cada nivel declara los tres números juntos** (`utils/feedZoom.ts`) y no hay forma de tocar uno sin los otros, porque el feed se rompe de dos maneras distintas: si la letra crece y la fila no, el contenido se derrama y la cuenta del windowing (`items.length * ROW_H`) deja de cerrar; si crece la fila pero no las columnas de ancho fijo, el timestamp wrapea —el bug histórico de `w-[86px]`— y estira la fila igual. Por eso los anchos pasaron de clases Tailwind a **píxeles calculados**: `LOG_COLUMN_PX` los tiene medidos a 11px y `logColumnWidth` los escala por el factor del nivel. Para una fuente monoespaciada el ancho es lineal con el tamaño, así que el factor es exacto y no una estimación.
+
+## Qué se guarda entre sesiones
+
+| Storage | Qué |
+|---|---|
+| `mcp-panel:logs:panes` | **Los filtros de cada terminal**: entorno, ventana, fuentes, niveles, logger, búsqueda y zoom. |
+| `mcp-panel:logs:layout` | Fracciones del layout: `split`, `stackRows[]`, `gridCol`, `gridRow`. |
+| `mcp-panel:cols:logs-feed` | Columnas del feed (compartido con el embed: es la misma consola). |
+| `mcp-panel:view-mode:logs-panes` | Apilada o grilla. |
+
+**El storage de filtros convive con la URL, no la reemplaza.** La URL sigue siendo la fuente de verdad y lo que se comparte; el storage responde a "abrí `/logs` y tuve que rearmar los cuatro terminales". Por eso se usa **sólo como semilla cuando la URL no trae ningún parámetro de terminal**: un deep-link siempre gana, porque quien manda un link espera que el otro vea eso y no lo último que él estuvo mirando. La escritura va con 400ms de delay — tipear en el buscador emite un patch por commit.
+
 ## Nada seleccionado ⇒ nada que mostrar
 
 Hasta el #2249 una lista vacía significaba "todas": cómodo hasta que abrís cuatro terminales y tres te muestran el entorno entero porque todavía no los configuraste. Desde el **#2250** vacío significa **"todavía no elegiste"**, en fuentes y en niveles por igual:
@@ -128,7 +147,7 @@ Hasta el #2249 una lista vacía significaba "todas": cómodo hasta que abrís cu
 | Dónde | Qué |
 |---|---|
 | **URL global** | `live` (la conexión al bus es una sola) · `ui` y `zoom` (cómo se reparten la pantalla). Nada más: todo lo demás es de un terminal. |
-| **URL por terminal** | `env`, `preset`, `since`, `until`, `src`, `level`, `logger`, `q`, `regex` — con **sufijo numérico** del 2 al 4 (`env2`, `src2`, `level2`, …). El terminal 1 no lleva sufijo, así que **un link viejo de un solo terminal sigue funcionando tal cual**. La cantidad de terminales se **deriva** de qué sufijos están presentes. |
+| **URL por terminal** | `env`, `preset`, `since`, `until`, `src`, `level`, `logger`, `q`, `regex`, `fs` (zoom) — con **sufijo numérico** del 2 al 4 (`env2`, `src2`, `level2`, …). El terminal 1 no lleva sufijo, así que **un link viejo de un solo terminal sigue funcionando tal cual**. La cantidad de terminales se **deriva** de qué sufijos están presentes. |
 | **localStorage** | `mcp-panel:cols:logs-feed` (columnas) · `mcp-panel:view-mode:logs-panes` (apilada/grilla) · `mcp-panel:logs:layout` = `{split, stackRows[], gridCol, gridRow}` |
 | **`LogsWorkspace`** | ring buffer del vivo + lags + `pendingRef` + fracciones del layout |
 | **`LogsConsolePanel`** | `detachedAt`, `pausedAt`, `wrap`, `{anchorId, focusId}`, `clearedAt`, `limit`, `anchorMs`, `hoveredSource` |
@@ -230,7 +249,8 @@ Por eso viene **destildado por default** (`DEFAULT_LOG_LEVELS` = todos menos DEB
 21. **Cada terminal es autónomo — no hay terminal "enfocado"** (#2250). La columna lateral se dio de baja entera: con los filtros adentro de cada barra no queda nada compartido a lo que apuntarle, y con eso se fueron `?tree=`, `?focus=` y el rótulo "editando [N]", que existían sólo para desambiguar a quién le pegaba la columna.
 22. **El entorno y la ventana también son de cada terminal** (#2250), revirtiendo la decisión #1 del #2249. El costo es que cada terminal ancla su histórico por separado; la ganancia es poder mirar la última hora de sandbox al lado de las 24h de prod, que es el caso que motivó el pedido.
 23. **La copia es timestamp completo + mensaje**, y ya no sigue a las columnas visibles. Es lo que se pega en un ticket: nivel, fuente y logger son ruido cuando lo que mostrás es *qué pasó y cuándo*. Lo que se pierde no se pierde — `Ctrl+Shift+C` copia el registro crudo del server con todos los campos.
-24. **El guard anti-arrastre no aplica con `Shift`.** El click de fila se ignora cuando `getSelection()` no está vacío, para no pisar el arrastre de texto nativo; pero con `Shift` el browser **extiende** la selección de texto desde el click anterior, así que ese guard hacía imposible extender el rango de filas. Con `Shift` la intención es explícita: se limpia el texto marcado y se extiende el rango.
+24. **`Esc Esc` cierra el terminal**, y el menú lo anuncia en la columna de atajos como cualquier menú de escritorio. El primer `Esc` limpia la selección de líneas si hay algo seleccionado; el segundo dentro de 700ms cierra. La ventana de tiempo es lo que separa "dos veces seguidas" de "dos veces en la sesión".
+25. **El guard anti-arrastre no aplica con `Shift`.** El click de fila se ignora cuando `getSelection()` no está vacío, para no pisar el arrastre de texto nativo; pero con `Shift` el browser **extiende** la selección de texto desde el click anterior, así que ese guard hacía imposible extender el rango de filas. Con `Shift` la intención es explícita: se limpia el texto marcado y se extiende el rango.
 
 ## Edge cases
 

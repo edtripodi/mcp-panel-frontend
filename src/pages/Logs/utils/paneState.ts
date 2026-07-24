@@ -12,6 +12,7 @@ import {
   type LogsRangePreset,
   type LogsViewState,
 } from "../types/filters";
+import { DEFAULT_FEED_ZOOM, isFeedZoom, type LogsFeedZoom } from "./feedZoom";
 import { MAX_LOGS_QUERY_TARGETS } from "./serializeFilters";
 
 // URL ⇄ N terminales. La consola es un multiplexor: lo que hasta el #2249 era
@@ -38,6 +39,7 @@ const ENV_VALUES: readonly string[] = ["sandbox", "prod", "all"];
 /** Params que pertenecen a un terminal. El orden importa sólo para leer. */
 const PANE_KEYS = [
   "env", "preset", "since", "until", "src", "level", "logger", "q", "regex",
+  "fs",
 ] as const;
 
 /** Sufijo de los params de un terminal. El primero no lleva. */
@@ -79,6 +81,7 @@ function paneFromUrl(sp: URLSearchParams, index: number): LogsFiltersState {
     regex: sp.get(`regex${s}`) ?? "",
     since: sp.get(`since${s}`) ?? "",
     until: sp.get(`until${s}`) ?? "",
+    textZoom: isFeedZoom(sp.get(`fs${s}`)) ? (sp.get(`fs${s}`) as LogsFeedZoom) : DEFAULT_FEED_ZOOM,
   };
 }
 
@@ -93,6 +96,16 @@ function clampPaneId(raw: string | null, count: number, fallback: number) {
   const n = Number.parseInt(raw ?? "", 10);
   if (!Number.isFinite(n) || n < 1 || n > count) return fallback;
   return n;
+}
+
+/** ¿La URL trae algún parámetro de terminal? Es lo que distingue un
+ *  deep-link de un `/logs` pelado, y por lo tanto si corresponde sembrar
+ *  desde lo guardado (ver `utils/filtersStorage.ts`). */
+export function urlHasPaneParams(sp: URLSearchParams): boolean {
+  for (let i = 0; i < MAX_LOGS_PANES; i += 1) {
+    if (paneIsPresent(sp, i)) return true;
+  }
+  return false;
 }
 
 export function logsStateFromUrl(sp: URLSearchParams): LogsUrlState {
@@ -145,6 +158,7 @@ export function logsStateToUrl(state: LogsUrlState): URLSearchParams {
     if (pane.logger) sp.set(`logger${s}`, pane.logger);
     if (pane.q) sp.set(`q${s}`, pane.q);
     if (pane.regex) sp.set(`regex${s}`, pane.regex);
+    if (pane.textZoom !== DEFAULT_FEED_ZOOM) sp.set(`fs${s}`, pane.textZoom);
   });
 
   if (view.live !== DEFAULT_LOGS_VIEW.live) sp.set("live", view.live ? "1" : "0");
@@ -181,6 +195,7 @@ export function addPane(state: LogsUrlState, fromPaneId = 1): LogsUrlState {
       preset: src.preset,
       since: src.since,
       until: src.until,
+      textZoom: src.textZoom,
     },
   ];
   return { ...state, panes };

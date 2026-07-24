@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TableColumnVisibility } from "../../../lib/tableColumns";
 import type { LogFeedItem, LogLineVM } from "../types/logLine";
 import { formatLogTime } from "../utils/formatLogTime";
+import type { LogsFeedZoom } from "../utils/feedZoom";
 import type { LogColumnKey } from "../utils/logColumns";
 import { LogsFeed } from "./LogsFeed";
 import { ResizeHandle } from "./ResizeHandle";
@@ -24,6 +25,9 @@ export interface LogsSplitFeedProps {
   fraction: number;
   onFractionChange: (next: number) => void;
   wrap: boolean;
+  /** Tamaño de la letra: las dos bandas comparten el mismo, o el windowing
+   *  de cada una calcularía con un `ROW_H` distinto. */
+  zoom?: LogsFeedZoom;
   columns: TableColumnVisibility<LogColumnKey>;
   isLoading: boolean;
   emptyLabel: string;
@@ -55,7 +59,7 @@ const MIN_SPLIT_PX = 220;
 export function LogsSplitFeed({
   staticItems, liveItems, detachedAt, splitEnabled, onFollowChange,
   fraction, onFractionChange,
-  wrap, columns, isLoading, emptyLabel,
+  wrap, zoom, columns, isLoading, emptyLabel,
   onSelectLine, selectedIds, hoveredSource = null, onHoverSource,
 }: LogsSplitFeedProps) {
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -110,6 +114,7 @@ export function LogsSplitFeed({
         <LogsFeed
           items={staticItems}
           wrap={wrap}
+          zoom={zoom}
           follow={detachedAt === null}
           onFollowChange={onFollowChange}
           pendingCount={newCount}
@@ -140,6 +145,7 @@ export function LogsSplitFeed({
           <LogsFeed
             items={liveItems}
             wrap={wrap}
+            zoom={zoom}
             follow={liveFollow}
             onFollowChange={setLiveFollow}
             columns={columns}

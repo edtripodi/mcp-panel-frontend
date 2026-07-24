@@ -1,5 +1,6 @@
 import type { LogEnv, LogEnvFilter, LogLevel } from "../../../api/types";
 import { LOG_LEVEL_VALUES } from "../../../api/types";
+import { DEFAULT_FEED_ZOOM, type LogsFeedZoom } from "../utils/feedZoom";
 import {
   OPCIONES_RANGO_HORAS,
   RANGO_HORAS_LABELS,
@@ -33,6 +34,10 @@ export const LOGS_RANGE_PRESETS: readonly LogsRangePreset[] =
 export interface LogsFiltersState {
   env: LogEnvFilter;
   preset: LogsRangePreset;
+  /** Tamaño de la letra del feed. No es un filtro, pero es estado **de este
+   *  terminal** y viaja con el resto: quien comparte un link de una consola
+   *  con cuatro terminales comparte también con qué densidad la armó. */
+  textZoom: LogsFeedZoom;
   sources: string[];
   levels: string[];
   logger: string;
@@ -56,6 +61,7 @@ export const DEFAULT_LOG_LEVELS: readonly LogLevel[] = LOG_LEVEL_VALUES.filter(
 export const EMPTY_LOGS_FILTERS: LogsFiltersState = {
   env: "sandbox",
   preset: "1h",
+  textZoom: DEFAULT_FEED_ZOOM,
   sources: [],
   levels: [...DEFAULT_LOG_LEVELS],
   logger: "",
