@@ -85,18 +85,24 @@ const SelectorRangoHoras: React.FC<Props> = ({
 }) => {
   const [isSelectOpen, setIsSelectOpen] = useState(false);
   const [isCustomPopoverOpen, setIsCustomPopoverOpen] = useState(false);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // Único popover para el modo icon-only, con dos "vistas" adentro
+  // (presets / custom). Antes había DOS popovers anidados y el trigger del
+  // externo también se disparaba al clickear el botón interno — con las dos
+  // superficies abiertas al mismo tiempo, los clicks sobre TimeInput y
+  // Aceptar dentro del custom quedaban ambiguos y no llegaban al target
+  // esperado.
+  const [iconMenuOpen, setIconMenuOpen] = useState(false);
+  const [iconView, setIconView] = useState<"presets" | "custom">("presets");
   const [tempDesde, setTempDesde] = useState(desde);
   const [tempHasta, setTempHasta] = useState(hasta);
 
-  /** Cierra la superficie de selección y abre la del rango personalizado.
-   *  Los 150ms son los de `SelectorRangoFechas`: sin ellos las dos capas se
-   *  solapan un frame y el popover del picker aparece mal posicionado. */
+  /** Cierra la superficie de selección y abre la del rango personalizado
+   *  (modo default). En icon-only el switch es interno al mismo popover
+   *  (`iconView`), así que ese path no aplica. */
   const abrirCustom = () => {
     setTempDesde(desde);
     setTempHasta(hasta);
     setIsSelectOpen(false);
-    setIsMenuOpen(false);
     setTimeout(() => setIsCustomPopoverOpen(true), 150);
   };
 
@@ -198,92 +204,107 @@ const SelectorRangoHoras: React.FC<Props> = ({
   );
 
   if (iconOnly) {
-    // Misma estructura de dos capas que el modo default (y que
-    // `SelectorRangoFechas`): el popover del rango personalizado ENVUELVE al
-    // de los presets, no se dibuja adentro. Meter el picker dentro del menú
-    // hacía crecer el popover y le rompía el layout.
+    // UN solo Popover con dos vistas — anidarlos hacía que el trigger del
+    // externo también se disparara al clickear el botón, con las dos
+    // superficies abiertas al mismo tiempo. En ese estado, los clicks
+    // dentro del editor de rango (TimeInput, botón Aceptar) quedaban
+    // ambiguos: el popover del preset menu los consideraba "fuera" y
+    // consumía el evento antes de que llegue al target.
+    const closeMenu = () => {
+      setIconMenuOpen(false);
+      setIconView("presets");
+    };
     return (
       <Popover
-        isOpen={isCustomPopoverOpen}
-        onOpenChange={setIsCustomPopoverOpen}
+        isOpen={iconMenuOpen}
+        onOpenChange={(open) => {
+          setIconMenuOpen(open);
+          if (!open) setIconView("presets");
+        }}
         placement="bottom-end"
       >
-        <PopoverTrigger>
-          <div className="inline-flex">
-            <Popover
-              isOpen={isMenuOpen}
-              onOpenChange={setIsMenuOpen}
-              placement="bottom-end"
-            >
-              {/* El `<span>` intermedio es el patrón del panel para combinar
-                  tooltip + trigger de popover sin pisarse los refs. */}
-              <AppTooltip variant="action" title={`${label}: ${resumen}`}>
-                <span className="inline-flex">
-                  <PopoverTrigger>
-                    <Button
-                      isIconOnly
-                      size="sm"
-                      variant="flat"
-                      aria-label={`${label}: ${resumen}`}
+        <AppTooltip variant="action" title={`${label}: ${resumen}`}>
+          <span className="inline-flex">
+            <PopoverTrigger>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="flat"
+                aria-label={`${label}: ${resumen}`}
+              >
+                <Clock size={16} />
+              </Button>
+            </PopoverTrigger>
+          </span>
+        </AppTooltip>
+
+        {iconView === "presets" ? (
+          <PopoverContent className="p-1 w-auto bg-content2 border-2 border-default-300 shadow-large rounded-medium">
+            <ul className="flex flex-col whitespace-nowrap" role="listbox">
+              {OPCIONES_RANGO_HORAS.map((p) => {
+                const selected = periodo === p.id;
+                return (
+                  <li key={p.id} role="option" aria-selected={selected}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (p.id === "custom") {
+                          setTempDesde(desde);
+                          setTempHasta(hasta);
+                          setIconView("custom");
+                          return;
+                        }
+                        closeMenu();
+                        onChange(p.id, "", "");
+                      }}
+                      className={
+                        "w-full text-left px-3 py-1.5 text-sm rounded transition " +
+                        (selected
+                          ? "bg-primary-50 text-primary font-medium"
+                          : "hover:bg-default-100 text-foreground")
+                      }
                     >
-                      <Clock size={16} />
-                    </Button>
-                  </PopoverTrigger>
-                </span>
-              </AppTooltip>
+                      {p.label}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </PopoverContent>
+        ) : (
+          <PopoverContent className="p-4 flex flex-col gap-3 min-w-[320px]">
+            <div className="w-full flex justify-between items-center">
+              <span className="text-sm font-bold text-foreground">
+                Rango personalizado
+              </span>
+              <Button
+                size="sm"
+                variant="light"
+                onPress={() => setIconView("presets")}
+              >
+                ← Volver
+              </Button>
+            </div>
 
-              <PopoverContent className="p-1 w-auto bg-content2 border-2 border-default-300 shadow-large rounded-medium">
-                <ul className="flex flex-col whitespace-nowrap" role="listbox">
-                  {OPCIONES_RANGO_HORAS.map((p) => {
-                    const selected = periodo === p.id;
-                    return (
-                      <li key={p.id} role="option" aria-selected={selected}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (p.id === "custom") {
-                              abrirCustom();
-                              return;
-                            }
-                            setIsMenuOpen(false);
-                            onChange(p.id, "", "");
-                          }}
-                          className={
-                            "w-full text-left px-3 py-1.5 text-sm rounded transition " +
-                            (selected
-                              ? "bg-primary-50 text-primary font-medium"
-                              : "hover:bg-default-100 text-foreground")
-                          }
-                        >
-                          {p.label}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </PopoverContent>
-            </Popover>
-          </div>
-        </PopoverTrigger>
+            {rangeEditor}
 
-        <PopoverContent className="p-4 flex flex-col gap-3 min-w-[320px]">
-          <div className="w-full flex justify-between items-center">
-            <span className="text-sm font-bold text-foreground">
-              Rango personalizado
-            </span>
-          </div>
+            <p className="text-xs text-default-500">
+              Horario de Argentina. Sin fecha desde, el server usa las últimas
+              24 horas.
+            </p>
 
-          {rangeEditor}
-
-          <p className="text-xs text-default-500">
-            Horario de Argentina. Sin fecha desde, el server usa las últimas
-            24 horas.
-          </p>
-
-          <Button color="primary" size="sm" onPress={handleAceptarCustom}>
-            Aceptar
-          </Button>
-        </PopoverContent>
+            <Button
+              color="primary"
+              size="sm"
+              onPress={() => {
+                onChange("custom", tempDesde, tempHasta);
+                closeMenu();
+              }}
+            >
+              Aceptar
+            </Button>
+          </PopoverContent>
+        )}
       </Popover>
     );
   }
