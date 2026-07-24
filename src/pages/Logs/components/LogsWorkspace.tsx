@@ -62,6 +62,15 @@ export function LogsWorkspace({
   variant = "full", onOpenFullConsole,
 }: LogsWorkspaceProps) {
   const [live, setLive] = useState<LiveBuffer>({ lines: [], lags: [] });
+  /** Terminal con el foco (1-based). Lo toma el click en cualquier parte del
+   *  terminal y es lo que decide a quién le habla `Esc Esc`. Es estado del
+   *  workspace y no de la URL: quién está "parado" en qué terminal es de esta
+   *  sesión, no de la vista que se comparte.
+   *
+   *  Se clampea en render en vez de recalcularse al cerrar: si se cierra el
+   *  activo, el foco cae al último que quedó sin un efecto de sincronización. */
+  const [activePaneRaw, setActivePane] = useState(1);
+  const activePane = Math.min(activePaneRaw, panes.length);
   const wsState = useSyncExternalStore(logsWs.subscribe, logsWs.getState);
   const pendingRef = useRef<LogsWsPayload[]>([]);
 
@@ -174,6 +183,10 @@ export function LogsWorkspace({
               setLayout((prev) => ({ ...prev, split }))
             }
             targetBudget={budget}
+            // Con un solo terminal no hay ambigüedad que resolver, así que no
+            // se marca nada: el borde de foco sería ruido permanente.
+            isActive={panes.length > 1 && activePane === index + 1}
+            onActivate={() => setActivePane(index + 1)}
             isZoomed={view.zoom === index + 1}
             // Colapsado: otro terminal está maximizado. El componente sigue
             // MONTADO (si se desmontara perdería su histórico cargado, su

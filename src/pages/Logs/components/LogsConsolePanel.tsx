@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getBuscarLogs, getListarFuentesLogs } from "../../../api/logsClient";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../components/CopyButton";
@@ -77,6 +77,10 @@ export interface LogsConsolePanelProps {
   /** Requests paralelos que este terminal tiene permitido pedirle al
    *  histórico. Es el presupuesto global repartido — ver `targetBudget`. */
   targetBudget?: number;
+  /** Terminal con el foco: el que responde a `Esc Esc`. Lo marca un borde. */
+  isActive?: boolean;
+  /** Click en cualquier parte del terminal. */
+  onActivate?: () => void;
   isZoomed?: boolean;
   /** Otro terminal está maximizado: éste se rendea como rail. */
   isCollapsed?: boolean;
@@ -139,6 +143,7 @@ export function LogsConsolePanel({
   index, selection, filters, onPatchFilters, view, onPatchView,
   liveLines, lags, wsState, onReconnect,
   splitFraction, onSplitFractionChange, targetBudget,
+  isActive = false, onActivate,
   isZoomed = false, isCollapsed = false,
   onToggleZoom, onClose,
   variant = "full", onOpenFullConsole,
@@ -158,6 +163,7 @@ export function LogsConsolePanel({
   /** Instante del último `Escape`, para el atajo de cerrar con dos seguidos.
    *  Fuera de React: no hay nada que rendear con esto. */
   const escArmedAt = useRef<number | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const paused = state.pausedAt !== null;
   const follow = state.detachedAt === null;
   const patch = (p: Partial<ConsoleState>) =>
@@ -323,35 +329,14 @@ export function LogsConsolePanel({
   const handleSelectLine = (line: LogLineVM, extend: boolean) =>
     patch({ selection: nextSelection(state.selection, line.id, extend) });
 
-  /** Atajos del terminal. Van en el contenedor del pane y no en `document`
-   *  para que, con cuatro terminales, el que responda sea aquel donde está
-   *  el foco. */
+  /** Atajos que necesitan el foco adentro (copiar, seleccionar todo). Van en
+   *  el contenedor y no en `document` para que, con cuatro terminales,
+   *  responda aquel donde está el foco. El `Escape` NO está acá — ver el
+   *  efecto de abajo. */
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     // Un `Ctrl+A` adentro del buscador selecciona el texto del buscador.
     if (target?.closest("input, textarea, [contenteditable='true']")) return;
-
-    if (e.key === "Escape") {
-      // Primer Esc: limpia la selección si hay. Segundo Esc seguido (o el
-      // primero si no había nada seleccionado) cierra el terminal — el atajo
-      // que anuncia el menú Preferencias. La ventana de 700ms es la que
-      // separa "dos veces seguidas" de "dos veces en la sesión".
-      e.preventDefault();
-      if (hasSelection(state.selection)) {
-        patch({ selection: EMPTY_LINE_SELECTION });
-        escArmedAt.current = Date.now();
-        return;
-      }
-      const armed =
-        escArmedAt.current !== null && Date.now() - escArmedAt.current < 700;
-      if (armed && onClose) {
-        escArmedAt.current = null;
-        onClose();
-        return;
-      }
-      escArmedAt.current = Date.now();
-      return;
-    }
 
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
@@ -376,6 +361,60 @@ export function LogsConsolePanel({
       );
     }
   };
+
+  // El `Escape` se escucha en `window` y no en el contenedor: para apretarlo
+  // el foco tendría que estar adentro del terminal, y salvo que acabes de
+  // clickear una fila está en el `body`. Era el motivo por el que el atajo
+  // anunciado en el menú no hacía nada.
+  //
+  // Con cuatro terminales hay que elegir a quién le habla: **manda el foco y,
+  // si nadie lo tiene, el mouse encima**. Si no aplica ninguno, el Escape no
+  // es para ningún terminal y no pasa nada.
+  const escState = useRef({
+    hasSel: false,
+    isActive: false,
+    onClose: undefined as (() => void) | undefined,
+  });
+  escState.current = {
+    hasSel: hasSelection(state.selection),
+    isActive,
+    onClose,
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Un menú abierto se lleva el Escape (lo cierra `MenuBar`): cerrarlo no
+      // arma el atajo, o cerrar un menú dejaría el terminal a un Esc de
+      // desaparecer.
+      if (document.querySelector("[data-logs-menu]")) return;
+      // Sólo responde el terminal con el foco, que es el que lleva el borde
+      // marcado. Con un solo terminal `isActive` es false y no hay nada que
+      // cerrar (`onClose` tampoco existe), así que el atajo queda inerte.
+      if (!escState.current.isActive) return;
+
+      e.preventDefault();
+      // Primer Esc: limpia la selección si hay. Segundo seguido (o el primero
+      // si no había nada seleccionado) cierra el terminal. La ventana de
+      // 700ms separa "dos veces seguidas" de "dos veces en la sesión".
+      if (escState.current.hasSel) {
+        patch({ selection: EMPTY_LINE_SELECTION });
+        escArmedAt.current = Date.now();
+        return;
+      }
+      const armed =
+        escArmedAt.current !== null && Date.now() - escArmedAt.current < 700;
+      if (armed && escState.current.onClose) {
+        escArmedAt.current = null;
+        escState.current.onClose();
+        return;
+      }
+      escArmedAt.current = Date.now();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ---- Render -------------------------------------------------------------
 
@@ -432,7 +471,17 @@ export function LogsConsolePanel({
       // una celda angosta, y sin esto el ancho mínimo automático del flex
       // (su `min-content`: la fila de columnas fijas del feed) lo derramaba
       // sobre el terminal de al lado en vez de dejar que el feed scrollee.
-      className="flex flex-col h-full min-h-0 min-w-0 gap-2"
+      ref={boxRef}
+      data-logs-pane=""
+      // El foco se toma en `mousedown` y en fase de **captura**: hay que
+      // ganarle al `click` de la fila (que selecciona) y a los botones de la
+      // barra, que si no tendrían que avisar cada uno.
+      onMouseDownCapture={onActivate}
+      // El borde vive siempre — transparente cuando no tiene el foco — para
+      // que activar un terminal no mueva 1px el layout de los otros.
+      className={`flex flex-col h-full min-h-0 min-w-0 gap-2 rounded-md border ${
+        isActive ? "border-primary" : "border-transparent"
+      }`}
       onKeyDown={handleKeyDown}
     >
       <LogsFilterBar
