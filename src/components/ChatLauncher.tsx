@@ -54,9 +54,9 @@ export function ChatLauncher({ isOpen, onToggle }: ChatLauncherProps) {
         radius="full"
         onPress={onToggle}
         aria-label="Abrir chat IA"
-        className="fixed bottom-4 right-4 z-40 shadow-lg"
+        className="fixed bottom-4 right-4 z-40 h-[2.55rem] w-[2.55rem] min-w-[2.55rem] shadow-lg"
       >
-        <MessageSquare size={20} />
+        <MessageSquare size={17} />
       </Button>
     </AppTooltip>
   );
