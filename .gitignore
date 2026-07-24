@@ -24,3 +24,6 @@ build/
 
 # Claude Code — settings personales + runtime del harness
 .claude/
+
+# Script local de build/push al registry (contiene flujo operativo, no código)
+push-image.sh
