@@ -3,7 +3,7 @@ import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import { useQuery } from "@tanstack/react-query";
 import {
-  CheckCircle2, ChevronRight, ExternalLink, Layers, Trash2, Wand2,
+  CheckCircle2, ChevronRight, ExternalLink, Layers, Pencil, Trash2, Wand2,
 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -151,6 +151,21 @@ export function IdeaDetailModal({
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
         {(data.status === "raw" || data.status === "triaging") && (
           <>
+            <AppTooltip
+              variant="action"
+              title="Requiere la capability manage_ideas (Product) o ser autor"
+              isDisabled={canManage}
+            >
+              <Button
+                size="sm"
+                variant="flat"
+                startContent={<Pencil size={16} />}
+                isDisabled={!canManage}
+                onPress={() => onSwitchView({ kind: "edit", ideaId })}
+              >
+                Editar
+              </Button>
+            </AppTooltip>
             <AppTooltip
               variant="action"
               title="Requiere la capability manage_ideas (Product)"

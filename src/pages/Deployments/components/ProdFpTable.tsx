@@ -148,7 +148,7 @@ function FpRow({
               textValue={img.tag}
               description={
                 img.pushed_by
-                  ? `${img.pushed_by.name} · ${formatRelative(img.pushed_at)}`
+                  ? `${img.pushed_by.username ? `@${img.pushed_by.username}` : img.pushed_by.name} · ${formatRelative(img.pushed_at)}`
                   : `sin autor · ${formatRelative(img.pushed_at)}`
               }
             >

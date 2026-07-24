@@ -4,6 +4,8 @@ import type {
   DesignJob,
   PostDesignAnswerResponse,
   PostDesignApproveResponse,
+  PostQuestionAnswerResponse,
+  PostQuestionResumeResponse,
 } from "../../../api/types";
 
 type DesignJobRef = Pick<DesignJob, "id" | "plan_id">;
@@ -33,6 +35,40 @@ export function useAnswerDesignJob(job: DesignJobRef) {
         await mcp.post<PostDesignAnswerResponse>(
           `/api/management/design_jobs/${job.id}/answer`,
           { answers_md: answersMd.trim() },
+        )
+      ).data,
+    onSuccess: () => invalidateDesignQueries(qc, job),
+  });
+}
+
+/** Responde UNA pregunta estructurada del designer (FR MCP #2111). NO dispara
+ *  el resume — solo marca esa pregunta como `answered`. La respuesta incluye
+ *  `all_answered` para saber cuándo ofrecer el botón "Retomar sesión". */
+export function useAnswerDesignQuestion(job: DesignJobRef) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (opts: { questionId: number; answerMd: string }) =>
+      (
+        await mcp.post<PostQuestionAnswerResponse>(
+          `/api/management/design_jobs/${job.id}/questions/${opts.questionId}/answer`,
+          { answer_md: opts.answerMd.trim() },
+        )
+      ).data,
+    onSuccess: () => invalidateDesignQueries(qc, job),
+  });
+}
+
+/** Retoma la sesión del designer con las preguntas ya respondidas (FR MCP
+ *  #2111). Las preguntas `open` se saltean y se re-preguntan en la próxima
+ *  ronda. */
+export function useResumeDesignQuestions(job: DesignJobRef) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      (
+        await mcp.post<PostQuestionResumeResponse>(
+          `/api/management/design_jobs/${job.id}/questions/resume`,
+          {},
         )
       ).data,
     onSuccess: () => invalidateDesignQueries(qc, job),

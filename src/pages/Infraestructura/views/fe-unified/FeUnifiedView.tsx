@@ -519,7 +519,9 @@ function ImageDetailList({ image }: { image: RegistryImage }) {
       <DrawerTerm>Pusheado por</DrawerTerm>
       <DrawerDesc>
         {image.pushed_by
-          ? `${image.pushed_by.name} (${image.pushed_by.email})`
+          ? image.pushed_by.username
+            ? `@${image.pushed_by.username}`
+            : `${image.pushed_by.name} (${image.pushed_by.email})`
           : "—"}
       </DrawerDesc>
       <DrawerTerm>Pusheado en</DrawerTerm>

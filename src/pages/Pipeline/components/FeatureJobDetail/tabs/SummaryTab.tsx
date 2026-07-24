@@ -22,6 +22,7 @@ import { verdictCounts } from "../../../utils/verdictCounts";
 import { AnswerQuestionsInline } from "../../AnswerQuestionsInline";
 import { JobPlanSummary } from "../../JobPlanSummary";
 import { PipelineTraceability } from "../../PipelineTraceability";
+import { StructuredAnswerBlock } from "../../StructuredAnswerBlock";
 import { WorkerStatusBlock } from "./WorkerStatusBlock";
 
 export interface SummaryTabProps {
@@ -31,10 +32,14 @@ export interface SummaryTabProps {
   /** Draft de respuesta owned by el shell. `null` cuando el job no está en
    *  `awaiting_answers` o el detalle corre en `variant="audit"` — la card
    *  amarilla degrada a read-only. El botón de submit vive en el footer del
-   *  shell, no acá. */
+   *  shell, no acá. Solo se usa en modo legacy (job sin `questions[]`
+   *  estructuradas). */
   answerDraft?: AnswerDraft | null;
   /** Error del mutation de answer, para renderizar bajo la card amarilla. */
   answerError?: unknown;
+  /** Callback cuando `StructuredAnswerBlock` completó un `resume` exitoso —
+   *  típicamente cierra el modal del padre. */
+  onResumed?: () => void;
 }
 
 /** Vista resumen — feature-parity con el detalle previo pero en grid 12-col
@@ -43,13 +48,15 @@ export interface SummaryTabProps {
  *  - Strip de verdict chips (span-8) + git/error card (span-4) en la del medio.
  *  - `questions_md` (span-12) cerca del CTA "Contestar preguntas" del footer. */
 export function SummaryTab({
-  job, onOpenPlan, onSelectVerdict, answerDraft, answerError,
+  job, onOpenPlan, onSelectVerdict, answerDraft, answerError, onResumed,
 }: SummaryTabProps) {
   const verdicts = latestVerdicts(job.verdicts);
   const shortSha = job.result_commit ? job.result_commit.slice(0, 12) : null;
   const lastError = job.last_error?.trim();
   const questions = job.questions_md?.trim();
   const interactive = answerDraft != null;
+  const structuredQuestions = job.questions ?? [];
+  const hasStructuredQuestions = structuredQuestions.length > 0;
 
   return (
     <div className="h-full min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
@@ -119,7 +126,20 @@ export function SummaryTab({
         </section>
       )}
 
-      {questions && (
+      {hasStructuredQuestions ? (
+        <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-3">
+          <p className="text-xs font-semibold text-warning-700 uppercase flex items-center gap-1">
+            <GitPullRequestArrow size={12} /> Preguntas del executor
+          </p>
+          <StructuredAnswerBlock
+            kind="feature"
+            job={{ id: job.id, plan_id: job.plan_id }}
+            questions={structuredQuestions}
+            interactive={interactive}
+            onResumed={onResumed}
+          />
+        </section>
+      ) : questions && (
         <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-warning-700 uppercase flex items-center gap-1">

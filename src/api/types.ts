@@ -766,6 +766,61 @@ export interface DesignJobPermissions {
   can_approve: boolean;
 }
 
+// -- Pipeline questions (FR MCP #2111) --
+
+/** Tipo semántico de una pregunta del ping-pong. `validator` viene del feedback
+ *  de un validator del executor (`validator_key` poblado); `decision` es un
+ *  dead-end que requiere una decisión humana (elegir entre opciones); `clarification`
+ *  es la fase de designer pidiendo detalles. Permisivo para no romper si el BE
+ *  agrega kinds. */
+export type PipelineQuestionKind =
+  | "validator" | "decision" | "clarification" | string;
+
+/** Ciclo de vida de una pregunta. `skipped` es cuando el humano llamó
+ *  `/questions/resume` sin responderla — el worker la re-pregunta en la
+ *  próxima ronda (comportamiento actual). */
+export type PipelineQuestionStatus = "open" | "answered" | "skipped";
+
+/** Pregunta estructurada del pipeline (FR MCP #2111). Reemplaza el blob
+ *  heurísticamente parseado `questions_md`. `prompt_md` es la pregunta real
+ *  (lo que va al textarea); `context_md` es la evidencia/feedback previa
+ *  (colapsable, gris). `synthetic=true` marca las preguntas auto-generadas por
+ *  el server desde un blob LLM sin split fine-grained (compat Fase 1). */
+export interface PipelineQuestion {
+  id: number;
+  round: number;
+  kind: PipelineQuestionKind;
+  validator_key: string | null;
+  prompt_md: string;
+  context_md: string | null;
+  status: PipelineQuestionStatus;
+  answer_md: string | null;
+  answered_at: string | null;
+  answered_by_dev_id: number | null;
+  synthetic: boolean;
+}
+
+/** Respuesta de `POST /{feature|design}_jobs/{id}/questions/{qid}/answer`.
+ *  NO dispara el resume del worker: el job sigue `awaiting_answers` hasta que
+ *  el humano llame `/questions/resume` explícito. `all_answered` habilita el
+ *  botón de retomar. */
+export interface PostQuestionAnswerResponse {
+  question: PipelineQuestion;
+  all_answered: boolean;
+  job_status: string;
+}
+
+/** Respuesta de `POST /{feature|design}_jobs/{id}/questions/resume`. Retoma la
+ *  sesión claude con las respuestas actuales. Preguntas `open` se saltean y se
+ *  re-preguntan en la próxima ronda. Errores conocidos: `no_answered_questions`
+ *  (no respondiste nada), `not_awaiting_answers` (el job ya cambió de estado). */
+export interface PostQuestionResumeResponse {
+  resumed: boolean;
+  job_status: string;
+  answered_count: number;
+  skipped_count: number;
+}
+
 /** Item de `GET /api/management/design_jobs`. En el detalle
  *  (`/design_jobs/{id}`) además vienen `questions_md` / `design_md`. */
 export interface DesignJob {
@@ -779,7 +834,13 @@ export interface DesignJob {
   plan_kind?: PlanKind | null;
   has_questions: boolean;
   has_design: boolean;
-  /** Preguntas abiertas del ping-pong (sólo detalle). */
+  /** Preguntas estructuradas del ping-pong (sólo detalle, FR MCP #2111). Cuando
+   *  viene poblado, es la fuente de verdad — `questions_md` queda como
+   *  pretty-print server-side deprecado. */
+  questions?: PipelineQuestion[] | null;
+  /** DEPRECATED por FR MCP #2111 en favor de `questions[]`. Blob markdown
+   *  server-side del pretty-print. Se mantiene para retro-compat de clientes
+   *  viejos y como copy-paste del detalle. */
   questions_md?: string | null;
   /** Diseño producido cuando `has_design` (sólo detalle). */
   design_md?: string | null;
@@ -991,7 +1052,13 @@ export interface FeatureJob {
    *  ejecución / esperando respuesta. */
   finished_at?: string | null;
   last_error?: string | null;
-  /** Preguntas abiertas del ping-pong (sólo detalle). */
+  /** Preguntas estructuradas del ping-pong (sólo detalle, FR MCP #2111). Cuando
+   *  viene poblado, es la fuente de verdad — `questions_md` queda como
+   *  pretty-print server-side deprecado. */
+  questions?: PipelineQuestion[] | null;
+  /** DEPRECATED por FR MCP #2111 en favor de `questions[]`. Blob markdown
+   *  server-side del pretty-print. Se mantiene para retro-compat de clientes
+   *  viejos y como copy-paste del detalle. */
   questions_md?: string | null;
   /** Kind de la pregunta pendiente cuando `status='awaiting_answers'`. */
   awaiting_kind?: FeatureJobAwaitingKind | null;
@@ -1601,6 +1668,16 @@ export function normalizeMountWorktrees(
 
 // ---- Sandbox: git enriquecido (FRs #1767/#1768/#1781) ---------------
 
+/** Atribución de un commit a un Plan/FR/Bug/Directive (FR #2163). Server-side
+ *  join contra `ProgressEntry.git_head_sha`; en caso de múltiples matches,
+ *  el server elige el más antiguo por `created_at`. Null cuando el SHA no
+ *  fue registrado en ninguna progress entry. */
+export interface MountCommitLinkedPlanRef {
+  id: number;
+  kind: PlanKind;
+  title: string;
+}
+
 /** Ítem del log de commits. Shared por `recent_commits` (#1767) y
  *  `worktrees/{label}/git` (#1781). */
 export interface MountCommit {
@@ -1616,6 +1693,10 @@ export interface MountCommit {
   at: string;
   /** SHAs de los parents (1 en fast-forward, 2+ en merges). */
   parents: string[];
+  /** Chip clickeable con el Plan/FR/Bug/Directive que originó este commit.
+   *  Solo lo emite `recent_commits` (#1767); `worktrees/{label}/git` (#1781)
+   *  no hace el join, así que ahí siempre viene undefined. */
+  linked_plan_ref?: MountCommitLinkedPlanRef | null;
 }
 
 /** Response de `GET /services/{slug}/mount/recent_commits?worktree=&limit=`
@@ -1864,11 +1945,14 @@ export interface RegistryTokenMintResponse {
 // Endpoint doc: `GET /api/management/registry/repos` (id 2621).
 
 /** Autor del push de una imagen. Puede ser null si la imagen se pusheó antes
- *  de la captura de atribución (Fase 1) o fuera del authz — junto con `digest`. */
+ *  de la captura de atribución (Fase 1) o fuera del authz — junto con `digest`.
+ *  `username` viene del SSOUser vinculado al pusher; null si el pusher no está
+ *  en SSO (FR #2205). */
 export interface RegistryImagePushedBy {
   id: number;
   name: string;
   email: string;
+  username: string | null;
 }
 
 /** Imagen individual (tag) dentro de un repo. Los tags salen en vivo del
@@ -2306,6 +2390,25 @@ export interface PromoteFeaturePayload {
 /** Body de `POST /api/management/ideas/{id}/promote`. */
 export interface IdeaPromotePayload {
   features: PromoteFeaturePayload[];
+}
+
+/** Body de `PATCH /api/management/ideas/{id}` (FR MCP #2152). Patch parcial:
+ *  solo los campos incluidos se modifican. Gate: autor o `manage_ideas` sobre
+ *  el `fe_project_slug` de la idea. Solo aceptado si `status ∈ {raw, triaging}`
+ *  — editar una idea `promoted`/`discarded`/`duplicate` devuelve 409. No
+ *  permite cambiar `fe_project_slug` ni `status` (los cambios de estado siguen
+ *  siendo exclusivos de `promote`/`discard`/`mark_duplicate`). */
+export interface IdeaUpdatePayload {
+  title?: string;
+  what?: string;
+  who_and_goal?: string;
+  pain_today?: string;
+  example?: string;
+  commercial_urgency?: string;
+  screen_hint?: string;
+  client_ref?: string;
+  demand?: string;
+  priority?: PlanPriority;
 }
 
 /** Body de `POST /api/management/ideas/{id}/discard`. `reason` requerido. */

@@ -17,6 +17,7 @@ import { durationSeconds, formatShortDuration } from "../utils/jobTiming";
 import { useAnswerDraft } from "../utils/useAnswerDraft";
 import { useAnswerDesignJob } from "../hooks/useDesignJobMutations";
 import { AnswerQuestionsInline } from "./AnswerQuestionsInline";
+import { StructuredAnswerBlock } from "./StructuredAnswerBlock";
 import { JobPlanSummary } from "./JobPlanSummary";
 import { PlanChip } from "./PlanChip";
 import { PipelineTraceability } from "./PipelineTraceability";
@@ -108,6 +109,12 @@ export function DesignJobDetail({
       ? flow.feature_job
       : null;
 
+  // Modo estructurado nuevo (FR MCP #2111): cuando el server manda
+  // `questions[]`, delegamos todo (render + submit + resume) a
+  // `StructuredAnswerBlock`. El `draft`/`answer` legacy sigue vivo como
+  // fallback para jobs viejos sin `questions[]` (retro-compat).
+  const hasStructuredQuestions = (job?.questions?.length ?? 0) > 0;
+
   const draft = useAnswerDraft("design", jobId, job?.questions_md);
   const answer = useAnswerDesignJob({ id: jobId, plan_id: lite.plan_id });
 
@@ -193,7 +200,20 @@ export function DesignJobDetail({
                 </p>
               </section>
             )}
-            {job.questions_md?.trim() && (
+            {hasStructuredQuestions ? (
+              <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-3">
+                <p className="text-xs font-semibold text-warning-700 uppercase">
+                  Preguntas del designer
+                </p>
+                <StructuredAnswerBlock
+                  kind="design"
+                  job={{ id: jobId, plan_id: lite.plan_id }}
+                  questions={job.questions ?? []}
+                  interactive={interactive}
+                  onResumed={onClose}
+                />
+              </section>
+            ) : job.questions_md?.trim() && (
               <section className="bg-warning-50 border border-warning-200 rounded-md p-3 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-warning-700 uppercase">
@@ -245,7 +265,7 @@ export function DesignJobDetail({
       </main>
 
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap justify-end gap-2 flex-shrink-0">
-        {interactive && job && (
+        {interactive && job && !hasStructuredQuestions && (
           <Button
             size="sm"
             color="primary"

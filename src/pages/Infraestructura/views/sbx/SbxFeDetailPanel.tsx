@@ -248,7 +248,11 @@ function ImageRow({
       </td>
       <td className="px-3 py-2 align-middle">
         <span className="text-default-700">
-          {image.pushed_by?.name ?? "—"}
+          {image.pushed_by
+            ? image.pushed_by.username
+              ? `@${image.pushed_by.username}`
+              : image.pushed_by.name
+            : "—"}
         </span>
       </td>
       <td className="px-3 py-2 align-middle">

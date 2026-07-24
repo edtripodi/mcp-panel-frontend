@@ -30,6 +30,7 @@ import { MarkdownView } from "../../../../components/MarkdownView";
 import { FeatureApproveMergeForm } from "../../../Pipeline/components/forms/FeatureApproveMergeForm";
 import { FeatureRequeueForm } from "../../../Pipeline/components/forms/FeatureRequeueForm";
 import { AnswerQuestionsInline } from "../../../Pipeline/components/AnswerQuestionsInline";
+import { StructuredAnswerBlock } from "../../../Pipeline/components/StructuredAnswerBlock";
 import {
   useAnswerDesignJob,
   useApproveDesignJob,
@@ -111,6 +112,7 @@ function DesignAnswerInline(
 ) {
   const answer = useAnswerDesignJob(job);
   const draft = useAnswerDraft("design", job.id, job.questions_md);
+  const hasStructuredQuestions = (job.questions?.length ?? 0) > 0;
   const send = () =>
     answer.mutate(draft.composed, {
       onSuccess: () => {
@@ -118,6 +120,26 @@ function DesignAnswerInline(
         onSent?.();
       },
     });
+
+  // Modo estructurado nuevo (FR MCP #2111): delegamos al `StructuredAnswerBlock`
+  // que maneja submit per-question + resume explícito. Legacy sigue vivo
+  // cuando el server NO manda `questions[]` (jobs previos al FR).
+  if (hasStructuredQuestions) {
+    return (
+      <div className="space-y-3">
+        <h4 className="text-sm font-semibold text-foreground">
+          Contestar al designer
+        </h4>
+        <StructuredAnswerBlock
+          kind="design"
+          job={{ id: job.id, plan_id: job.plan_id }}
+          questions={job.questions ?? []}
+          interactive
+          onResumed={onSent}
+        />
+      </div>
+    );
+  }
 
   return (
     <AnswerInlineBlock
@@ -317,6 +339,7 @@ function FeatureAnswerInline(
 ) {
   const answer = useAnswerFeatureJob(job);
   const draft = useAnswerDraft("feature", job.id, job.questions_md);
+  const hasStructuredQuestions = (job.questions?.length ?? 0) > 0;
   const send = () =>
     answer.mutate(draft.composed, {
       onSuccess: () => {
@@ -324,6 +347,24 @@ function FeatureAnswerInline(
         onSent?.();
       },
     });
+
+  // Modo estructurado nuevo (FR MCP #2111): idem `DesignAnswerInline`.
+  if (hasStructuredQuestions) {
+    return (
+      <div className="space-y-3">
+        <h4 className="text-sm font-semibold text-foreground">
+          Contestar al executor
+        </h4>
+        <StructuredAnswerBlock
+          kind="feature"
+          job={{ id: job.id, plan_id: job.plan_id }}
+          questions={job.questions ?? []}
+          interactive
+          onResumed={onSent}
+        />
+      </div>
+    );
+  }
 
   return (
     <AnswerInlineBlock

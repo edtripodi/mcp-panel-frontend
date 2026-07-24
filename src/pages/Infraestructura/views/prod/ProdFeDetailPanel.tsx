@@ -457,7 +457,11 @@ function AvailableImagesSection({
                     {cols.pushedBy && (
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
                         <span className="text-default-700">
-                          {img.pushed_by?.name ?? "—"}
+                          {img.pushed_by
+                            ? img.pushed_by.username
+                              ? `@${img.pushed_by.username}`
+                              : img.pushed_by.name
+                            : "—"}
                         </span>
                       </td>
                     )}

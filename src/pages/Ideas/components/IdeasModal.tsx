@@ -3,6 +3,7 @@ import type { IdeaModalView } from "../types/modalView";
 import { IdeaDetailModal } from "./IdeaDetailModal";
 import { IdeaDiscardModal } from "./IdeaDiscardModal";
 import { IdeaDuplicateModal } from "./IdeaDuplicateModal";
+import { IdeaEditModal } from "./IdeaEditModal";
 import { IdeaPromoteModal } from "./IdeaPromoteModal";
 
 export interface IdeasModalProps {
@@ -17,6 +18,7 @@ function getSize(view: IdeaModalView): "md" | "lg" | "2xl" | "3xl" {
   if (!view) return "lg";
   switch (view.kind) {
     case "detail":    return "2xl";
+    case "edit":      return "2xl";
     case "promote":   return "3xl";
     case "discard":   return "md";
     case "duplicate": return "md";
@@ -25,7 +27,7 @@ function getSize(view: IdeaModalView): "md" | "lg" | "2xl" | "3xl" {
 
 function getContentClass(view: IdeaModalView): string {
   const base = "flex flex-col overflow-hidden";
-  if (view?.kind === "detail" || view?.kind === "promote") {
+  if (view?.kind === "detail" || view?.kind === "edit" || view?.kind === "promote") {
     return `h-[80vh] ${base}`;
   }
   return `max-h-[90vh] ${base}`;
@@ -48,6 +50,13 @@ export function IdeasModal({
       <ModalContent className={getContentClass(view)}>
         {view?.kind === "detail" && (
           <IdeaDetailModal
+            ideaId={view.ideaId}
+            onClose={onClose}
+            onSwitchView={onSwitchView}
+          />
+        )}
+        {view?.kind === "edit" && (
+          <IdeaEditModal
             ideaId={view.ideaId}
             onClose={onClose}
             onSwitchView={onSwitchView}

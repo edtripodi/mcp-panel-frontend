@@ -18,19 +18,6 @@ import { formatRelative } from "../../Sandbox/utils/formatRelative";
 const COMMITS_STALE_MS = 30_000;
 const DEFAULT_LIMIT = 10;
 
-interface LinkedPlanRef {
-  id: number;
-  kind: PlanKind;
-  title: string;
-}
-
-/** Extensión local de `MountCommit` que absorbe el campo aún-no-emitido
- *  por el BE (FR #2163). Cuando el backend lo agregue, `linked_plan_ref`
- *  aparece automáticamente. Hasta entonces siempre es `undefined`. */
-type EnrichedCommit = MountCommit & {
-  linked_plan_ref?: LinkedPlanRef | null;
-};
-
 export interface CommitDetailAccordionProps {
   serviceSlug: string;
   /** Worktree label del que fetchear los últimos commits. `null` cuando la
@@ -68,12 +55,7 @@ export interface CommitDetailAccordionProps {
  *  El componente sólo renderiza el contenido del panel abierto — el
  *  contenedor (fila `<tr colSpan>`, `<div>` bajo card, etc.) lo controla
  *  el caller. El caller también controla el toggle chevron y la mecánica
- *  de "1 solo abierto por tabla".
- *
- *  Cuando el BE agregue `linked_plan_ref` a `MountCommit` (FR #2163), el
- *  chip Plan/FR/Bug/Directive aparece automáticamente por commit. Hasta
- *  entonces `commit.linked_plan_ref` siempre es undefined y el chip no
- *  se renderiza (feature hidden). */
+ *  de "1 solo abierto por tabla". */
 export function CommitDetailAccordion({
   serviceSlug,
   worktreeLabel,
@@ -116,7 +98,7 @@ export function CommitDetailAccordion({
     query.error instanceof AxiosError &&
     (query.error.response?.status ?? 0) >= 500;
 
-  const commits = (query.data?.commits ?? []) as EnrichedCommit[];
+  const commits = query.data?.commits ?? [];
   const currentIdx = currentSha
     ? commits.findIndex(
         (c) => c.sha === currentSha || c.sha.startsWith(currentSha),
@@ -200,7 +182,7 @@ export function CommitDetailAccordion({
 }
 
 interface CommitBlockProps {
-  commit: EnrichedCommit;
+  commit: MountCommit;
   isCurrent?: boolean;
   onOpenPlan?: (planId: number, kind: PlanKind) => void;
 }

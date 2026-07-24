@@ -121,6 +121,14 @@ export function FeatureJobDetail({
   // status permite responder Y el server autoriza al caller.
   const interactive = variant === "management" && canAnswer && allowedAnswer;
 
+  // Modo estructurado nuevo (FR MCP #2111): cuando el server manda
+  // `questions[]`, el submit + resume viven dentro del `StructuredAnswerBlock`
+  // renderizado por `SummaryTab`. El footer sticky con "Enviar respuestas" se
+  // oculta — cada pregunta tiene su propio submit + hay botón "Retomar sesión"
+  // integrado. El draft/answer legacy sigue vivo como fallback para jobs
+  // viejos sin `questions[]`.
+  const hasStructuredQuestions = (job?.questions?.length ?? 0) > 0;
+
   // Draft de respuesta vive en el shell para poder rendear el botón "Enviar
   // respuestas" en el footer sticky mientras los inputs viven adentro del
   // SummaryTab. Cuando el user cambia de tab los drafts persisten en state
@@ -197,6 +205,7 @@ export function FeatureJobDetail({
                 onSelectVerdict={openVerdict}
                 answerDraft={interactive ? draft : null}
                 answerError={interactive && answer.isError ? answer.error : null}
+                onResumed={onClose}
               />
             )}
             {tab === "verification" && (
@@ -219,12 +228,12 @@ export function FeatureJobDetail({
       )}
 
       <footer className="px-4 md:px-6 py-3 border-t border-divider flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
-        {interactive && job && draft.isStructured && (
+        {interactive && job && draft.isStructured && !hasStructuredQuestions && (
           <span className="text-xs text-default-500 mr-auto">
             {draft.answeredCount} de {draft.questions.length} respondidas
           </span>
         )}
-        {interactive && job && (
+        {interactive && job && !hasStructuredQuestions && (
           <Button
             size="sm"
             color="primary"
