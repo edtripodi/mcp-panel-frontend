@@ -66,7 +66,6 @@ export function SprintsWorkspace({
     <div className="flex flex-col h-full min-h-0">
       <LogsPaneGrid
         layout={view.layout}
-        zoomedId={view.zoom}
         activeId={activePane ?? (panes[0]?.id ?? null)}
         gridCol={layout.gridCol}
         onGridColChange={(gridCol) =>
@@ -78,7 +77,6 @@ export function SprintsWorkspace({
         }
         panes={panes.map((pane, index) => ({
           id: pane.id,
-          minimized: pane.minimized,
           // `key={pane.id}` — la identidad estable garantiza que reordenar no
           // destruya el estado interno del Gantt (expansiones, grupos
           // colapsados). Sin esto, React reconcilia por índice y el contenido

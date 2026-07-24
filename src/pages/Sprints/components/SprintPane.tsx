@@ -121,10 +121,6 @@ export function SprintPane({
           name={effectiveName}
           onRename={onRename}
           paneCount={paneCount}
-          minimized={minimized}
-          onToggleMinimize={onToggleMinimize}
-          isZoomed={isZoomed}
-          onToggleZoom={onToggleZoom}
           onClose={onClose}
           isActive={isActive}
           onActivate={onActivate}

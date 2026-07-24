@@ -110,7 +110,6 @@ export function InfraLogsDrawerBody({
         {
           id: "a",
           name: "",
-          minimized: false,
           filters: { ...filters, sources: selection },
         },
       ],
