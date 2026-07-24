@@ -14,6 +14,7 @@ import {
   type LogsFiltersState,
   type LogsViewState,
 } from "../../Logs/types/filters";
+import type { TerminalIdentity } from "../../Logs/types/terminal";
 import { logsStateToUrl } from "../../Logs/utils/paneState";
 
 /** Key del drawer: `logs:<slug>` o `logs:<slug>:<component>`. */
@@ -84,9 +85,18 @@ export function InfraLogsDrawerBody({
 
   // El drawer fija las fuentes desde el slug (y el chip de componente), así
   // que el menú de contenedores del terminal muestra esa selección y el user
-  // la puede ampliar sin salir del drawer.
-  const panes = useMemo<LogsFiltersState[]>(
-    () => [{ ...filters, sources: selection }],
+  // la puede ampliar sin salir del drawer. Un solo terminal fijo con id
+  // literal `"a"`: no necesitamos generar IDs porque no hay reorden ni
+  // agregar/quitar en el embed.
+  const panes = useMemo<TerminalIdentity[]>(
+    () => [
+      {
+        id: "a",
+        name: "",
+        minimized: false,
+        filters: { ...filters, sources: selection },
+      },
+    ],
     [filters, selection],
   );
 
@@ -96,7 +106,14 @@ export function InfraLogsDrawerBody({
    *  serializar su `LogsFiltersState` plano. */
   const handleOpenFull = () => {
     const sp = logsStateToUrl({
-      panes: [{ ...filters, sources: selection }],
+      panes: [
+        {
+          id: "a",
+          name: "",
+          minimized: false,
+          filters: { ...filters, sources: selection },
+        },
+      ],
       view: { ...DEFAULT_LOGS_VIEW, live: view.live },
     });
     navigate(`/logs?${sp.toString()}`);
@@ -153,7 +170,7 @@ export function InfraLogsDrawerBody({
       <div className="flex-1 min-h-0">
         <LogsWorkspace
           panes={panes}
-          onPatchPane={(_paneId, p) =>
+          onPatchPane={(_id, p) =>
             setFilters((prev) => ({ ...prev, ...p }))
           }
           view={view}

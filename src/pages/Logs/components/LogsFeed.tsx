@@ -17,6 +17,11 @@ import {
 } from "../utils/feedZoom";
 import { sourceColor } from "../utils/sourceColor";
 
+/** Banda del split a la que pertenece un `LogsFeed`. Con el feed sin partir
+ *  el valor es `single`; el dueño de la selección la interpreta como si fuera
+ *  una sola región y no aplica el corte cross-región. */
+export type FeedRegion = "single" | "static" | "live";
+
 export interface LogsFeedProps {
   items: LogFeedItem[];
   /** Envolver mensajes largos en varias líneas. Apaga el windowing. */
@@ -36,8 +41,12 @@ export interface LogsFeedProps {
   isLoading: boolean;
   emptyLabel: string;
   /** Click simple ancla la selección; `extend` (Shift+click) mueve el otro
-   *  extremo del rango. */
-  onSelectLine?: (line: LogLineVM, extend: boolean) => void;
+   *  extremo del rango. El feed no conoce la geometría del split, así que le
+   *  pasa al dueño quién disparó el evento (`region`) para que decida si el
+   *  rango puede cruzar bandas. */
+  onSelectLine?: (line: LogLineVM, extend: boolean, region: FeedRegion) => void;
+  /** En qué banda vive ESTE feed dentro del split. `single` = no hay split. */
+  region?: FeedRegion;
   /** Ids del rango seleccionado, **derivados en render** por el dueño de la
    *  selección — el feed no guarda nada. */
   selectedIds?: ReadonlySet<string>;
@@ -70,7 +79,7 @@ const STICK_EPS = 24;
 export function LogsFeed({
   items, wrap, follow, onFollowChange, pendingCount = 0, columns, isLoading,
   emptyLabel, zoom = DEFAULT_FEED_ZOOM, onSelectLine, selectedIds,
-  hoveredSource = null, onHoverSource,
+  hoveredSource = null, onHoverSource, region = "single",
 }: LogsFeedProps) {
   const zoomSpec = feedZoomSpec(zoom);
   const ROW_H = zoomSpec.rowH;
@@ -80,6 +89,21 @@ export function LogsFeed({
   // frame con las columnas apagadas y que aparezcan de golpe.
   const [viewport, setViewport] = useState({ top: 0, height: 480, width: 1024 });
   const [atBottom, setAtBottom] = useState(true);
+  /** Instante del último gesto del usuario sobre el scroller. El auto-flip de
+   *  `follow` sólo lo respeta si hubo una gesture reciente: sin este guard,
+   *  un `scrollTop` clampeado por el browser (cambia `items.length` y la vista
+   *  se acorta cuando abrís otra terminal) contaba como "el usuario volvió al
+   *  fondo" y el terminal saltaba al final. */
+  const userScrollAtRef = useRef(0);
+  const markUserScroll = () => {
+    userScrollAtRef.current =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+  };
+  const isRecentUserScroll = () => {
+    const now =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+    return now - userScrollAtRef.current < 500;
+  };
 
   // Qué columnas entran en ESTE terminal. Derivado en render del ancho
   // medido: con la grilla de cuatro, una celda de 660px no puede pagar la
@@ -139,8 +163,11 @@ export function LogsFeed({
   }, [items.length, syncAtBottom]);
 
   // El desenganche es un gesto, no un botón: scrollear hacia arriba apaga el
-  // follow y volver al fondo lo vuelve a prender. El scroll programático del
-  // efecto de arriba aterriza en el fondo, así que nunca se auto-desengancha.
+  // follow y volver al fondo lo vuelve a prender. Pero flipear `follow` mira
+  // primero si hubo una gesture del usuario reciente — un `scrollTop`
+  // clampeado por un cambio de `items.length` (o por un resize de la Card al
+  // abrir otra terminal) también dispara `scroll`, y sin este guard el
+  // terminal saltaba al final por su cuenta.
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -150,6 +177,7 @@ export function LogsFeed({
       width: el.clientWidth,
     });
     const bottom = syncAtBottom();
+    if (!isRecentUserScroll()) return;
     if (follow && !bottom) onFollowChange?.(false);
     else if (!follow && bottom) onFollowChange?.(true);
   };
@@ -219,6 +247,25 @@ export function LogsFeed({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
+          onWheel={markUserScroll}
+          onTouchMove={markUserScroll}
+          onPointerDown={markUserScroll}
+          onKeyDown={(e) => {
+            // Sólo teclas que mueven el scroll: sin este filtro cualquier
+            // typing en un input embebido marcaría "gesture", y el flip
+            // volvería a activarse cuando no corresponde.
+            if (
+              e.key === "PageDown" ||
+              e.key === "PageUp" ||
+              e.key === "ArrowDown" ||
+              e.key === "ArrowUp" ||
+              e.key === "Home" ||
+              e.key === "End" ||
+              e.key === " "
+            ) {
+              markUserScroll();
+            }
+          }}
           onMouseLeave={() => onHoverSource?.(null)}
           className="flex-1 min-h-0 overflow-auto bg-content1"
           role="log"
@@ -258,6 +305,7 @@ export function LogsFeed({
                   hoveredSource={hoveredSource}
                   onSelectLine={onSelectLine}
                   onHoverSource={onHoverSource}
+                  region={region}
                 />
               ))}
             </div>
@@ -326,13 +374,14 @@ interface FeedRowProps {
   columns: TableColumnVisibility<LogColumnKey>;
   isSelected: boolean;
   hoveredSource: string | null;
-  onSelectLine?: (line: LogLineVM, extend: boolean) => void;
+  onSelectLine?: (line: LogLineVM, extend: boolean, region: FeedRegion) => void;
   onHoverSource?: (source: string | null) => void;
+  region: FeedRegion;
 }
 
 function FeedRow({
   item, wrap, zoom, columns, isSelected, hoveredSource, onSelectLine,
-  onHoverSource,
+  onHoverSource, region,
 }: FeedRowProps) {
   const ROW_H = zoom.rowH;
   const cell = (key: Exclude<LogColumnKey, "msg">) => ({
@@ -408,7 +457,7 @@ function FeedRow({
               } else if (window.getSelection()?.toString()) {
                 return;
               }
-              onSelectLine?.(line, e.shiftKey);
+              onSelectLine?.(line, e.shiftKey, region);
             }
           : undefined
       }
@@ -417,7 +466,7 @@ function FeedRow({
           ? (e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onSelectLine?.(line, e.shiftKey);
+                onSelectLine?.(line, e.shiftKey, region);
               }
             }
           : undefined

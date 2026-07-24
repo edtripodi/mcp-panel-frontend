@@ -5,7 +5,7 @@
 - **Path**: `src/pages/Logs/`
 - **Ruta router**: `/logs` (`App.tsx`), NAV del sidebar con icono `ScrollText` entre Infraestructura y Chat IA.
 - **Módulo**: panel raíz (`src/pages/`) — este repo no usa la forma `src/modules/serviceXxx/src/pages/`.
-- **Última revisión**: 2026-07-23 · plan MCP **#2250** (barra de menú por terminal) · sucesor del **#2249** (rediseño a multiplexor) y del **#2231** (que creó la página) · sprint #92.
+- **Última revisión**: 2026-07-24 · plan MCP **#2253** (LogsTerminal autónomo con identidad estable por ID + chrome de ventana propio: rename, minimize/max/close por ID) sobre las seis mejoras multiplexor del #2250 (barra de menú por terminal).
 
 ## Propósito
 
@@ -25,10 +25,12 @@ src/pages/Logs/
 ├── _VIEW.md                    este archivo
 ├── types/
 │   ├── filters.ts              LogsFiltersState (todo por terminal) · LogsViewState · presets
+│   ├── terminal.ts             TerminalId · TerminalIdentity (id + name + minimized + filters)
 │   ├── logLine.ts              LogLineVM · LogFeedItem · logLineId
 │   └── logsWs.ts               frames del contrato · LogsWsStatus · LogsWsState · LogsLagMark
 ├── utils/
-│   ├── paneState.ts            URL ⇄ N terminales (sufijo numérico) · zoom · presupuesto
+│   ├── paneState.ts            URL ⇄ N terminales (**keyed por ID** + migración legacy)
+│   ├── terminalIdentity.ts     nextTerminalId (a..z, aa..zz) · defaultTerminalName
 │   ├── serializeFilters.ts     params del server · rango · selección → targets del histórico
 │   ├── sourceSelection.ts      álgebra del árbol (coverage, toggle, collapse, stale)
 │   ├── topicsForSelection.ts   selección → topics del WS (techo 50, colapso en 2 pasos)
@@ -39,15 +41,18 @@ src/pages/Logs/
 │   ├── levelMeta.ts            paleta única por dominio · letra por nivel · normalización
 │   ├── sourceColor.ts          hash estable slug → token (prefijo estilo kubectl --prefix)
 │   ├── layoutStorage.ts        fracciones del layout en localStorage
-│   ├── filtersStorage.ts       filtros de cada terminal entre sesiones
 │   ├── feedZoom.ts             niveles de zoom del feed (texto + fila + anchos)
 │   ├── formatLogTime.ts        HH:mm:ss.SSS en ART (entero y en piezas)
 │   ├── logColumns.ts           specs, anchos MEDIDOS y recorte por ancho del terminal
 │   └── downloadLogs.ts         dump .log del buffer visible
 └── components/
     ├── LogsWorkspace.tsx      ★ dueño del bus: conexión, ring buffer, flush, unión de topics
-    ├── LogsPaneGrid.tsx        layout apilado | grilla + separadores como pistas del grid
-    ├── LogsConsolePanel.tsx   ★ UN terminal, agnóstico al contenedor; lo usan ambas páginas
+    ├── LogsPaneGrid.tsx        layout apilado | grilla + visibles/minimizados + separadores
+    ├── LogsTerminal/          ★ UN terminal autónomo (identidad por ID + chrome de ventana)
+    │   ├── LogsTerminal.tsx   ★ el terminal en sí (ex-LogsConsolePanel), agnóstico al contenedor
+    │   ├── LogsTerminalWindowBar.tsx  chrome 24px: [N] · nombre · drag · — □ ×
+    │   ├── LogsTerminalName.tsx       nombre editable, F2/doble-click → input
+    │   └── _VIEW.md            contrato del submódulo
     ├── LogsFilterBar.tsx      ★ barra de menú del terminal: los 4 menús + buscador + rango
     ├── LogsMenuBar.tsx         primitivas de barra de menú de escritorio (cascada, hover)
     ├── LogsSourcesMenu.tsx     catálogo como cascada de submenús + "Seleccionar todos"
@@ -63,10 +68,47 @@ src/pages/Logs/
 
 Fuera de la carpeta: `src/api/logsClient.ts` (REST), `src/api/logsWsClient.ts` (singleton del bus), `src/lib/config.ts` (`MCP_WS_URL`), `src/components/ViewModeSwitch.tsx` (switch Apilada|Grilla, compartido), `src/components/SelectorRangoHoras/` (selector de ventana, compartido), `src/pages/Infraestructura/components/InfraLogsDrawerBody.tsx` (embed).
 
+## Identidad de terminales (#2253)
+
+Desde el #2253 cada terminal es una **entidad con ID estable**, no una posición. La identidad vive en `TerminalIdentity { id, name, minimized, filters }` (ver `types/terminal.ts`) y sobrevive al reordenar: `React key={id}` garantiza que la instancia de `LogsTerminal` no se remonte al cambiar de slot, así el `useState<ConsoleState>` interno (histórico cargado, `pausedAt`, selección de líneas, corte de "limpiar") viaja con el contenido.
+
+### Contrato de identidad
+
+- **`TerminalId`** = string corto (`a`, `b`, `c`, …, `z`, `aa`, `ab`, …), generado por `nextTerminalId(existing)`. **No se recicla dentro de la misma sesión de URL**: si cerrás `c` y creás uno nuevo, entra como `d`. Evita que un link `zoom=c` compartido reabra un terminal reciclado que no era el original. Al recargar la página el pool arranca de cero.
+- **`name`** — editable desde la barra de ventana (`LogsTerminalName`). Vacío ⇒ **default derivado** en render (`Terminal N` con la posición actual): al reordenar renumera solo. Un nombre custom **no se toca** al mover.
+- **`minimized`** — estado propio del terminal, ortogonal al zoom. Ver §"Chrome de ventana".
+- **`filters`** — los mismos de siempre (`LogsFiltersState`), indexados en la URL por ID.
+
+### Chrome de ventana (`LogsTerminalWindowBar`)
+
+Barra de 24px arriba de cada terminal con las **tres acciones canónicas de una ventana** a la derecha:
+
+- **`—`** minimize/restore. Set/unset del flag `minimized` en la URL.
+- **`□`/`▭`** maximize/restore. Toggle del `view.zoom` al `id` de este terminal.
+- **`×`** close. Deshabilitado si es único terminal (tooltip explica).
+
+El drag para reordenar arranca **desde la zona draggable de la barra** (entre el nombre y los botones), no desde el `[N]` de la filter bar (que queda como label puro). Es la convención de escritorio y evita cruzarse con clicks para abrir menús. Payload = `id`; el drop lo cachea el outer container del terminal, no la barra (dos handlers dispararían `movePane` doble).
+
+Doble-click en el fondo de la barra hace toggle del zoom (patrón de titlebar nativo). El nombre y los botones `stopPropagation` para no gatillar zoom por accidente.
+
+**Foco visual**: cuando `isActive`, la barra pinta `bg-primary-50 border-primary`. El borde del outer container ya NO marca active (evita doble señal); sólo pinta `border-dashed` al recibir un drop.
+
+**En el embed** (`variant="embedded"` del drawer de infra) la barra NO se rendea: el drawer ya trae header y X, la chrome sería redundante.
+
+### `LogsTerminal` = un terminal autónomo
+
+`components/LogsTerminal/LogsTerminal.tsx` (ex-`LogsConsolePanel`) es el terminal en sí. Recibe `id`, `index`, `name`, `filters`, y todos los callbacks; **cada instancia tiene su propio `useState<ConsoleState>` y sus propios `useEffect`** → aislamiento por diseño. Ningún context, ningún event bus interno. Un `patch({pausedAt: …})` de un terminal no afecta al otro.
+
+Cuando `minimized || isCollapsed` (`reducedToChrome`), el componente rendea **sólo la WindowBar**. El resto del árbol (filter bar, feed, status bar) queda condicional pero el componente **sigue montado** — el `ConsoleState` interno sobrevive intacto al toggle de minimize/restore.
+
+Ver `components/LogsTerminal/_VIEW.md` para el contrato completo del submódulo.
+
 ## Anatomía de un terminal
 
 ```
-┌ [1] Entorno▾ Contenedores▾ Niveles▾ Logger▾ [buscar] 🕐  ⏸⛶✕ ┐  barra
+┌ [1] Prod errors                                        — □ ×    ┐  window bar (#2253)
+├─────────────────────────────────────────────────────────────────┤
+│ [1] Entorno▾ Contenedores▾ Niveles▾ Logger▾ [buscar] 🕐  ((•))⏸│  barra menú
 ├─────────────────────────────────────────────────────────────────┤
 │ hora        l  mensaje                                          │  columnas
 │ 17:46:00.029 I  Task repartos…                                  │
@@ -79,7 +121,7 @@ Fuera de la carpeta: `src/api/logsClient.ts` (REST), `src/api/logsWsClient.ts` (
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-La **barra de menú** dice qué mira el terminal y deja cambiarlo sin salir de él; la **status bar** (20px) se llevó lo que antes eran dos bandas horizontales enteras: contadores, ventana, nivel, estado de la conexión y el botón de "cargar 200 más viejas".
+La **window bar** (24px, #2253) tiene el nombre editable a la izquierda y minimize/max/close a la derecha; es también el handle del drag para reordenar. La **barra de menú** dice qué mira el terminal y deja cambiarlo sin salir de él; la **status bar** (20px) se llevó lo que antes eran dos bandas horizontales enteras: contadores, ventana, nivel, estado de la conexión y el botón de "cargar 200 más viejas".
 
 ## La barra de menú del terminal
 
@@ -95,7 +137,7 @@ Tiene la forma de una **barra de menú de aplicación de escritorio** (Archivo /
 | **Contenedores** | El catálogo en cascada `entorno > kind > proyecto > componente`, con **"Seleccionar todos" como primer ítem de cada nivel**. |
 | **Niveles** | Los cinco niveles como casillas, "Seleccionar todos" primero. DEBUG es **una opción más** — viene destildado, sin ceremonia. |
 | **Logger** | Todos los loggers de la ventana, ordenados por frecuencia, con "Todos los loggers" para limpiar. |
-| **Preferencias** | Seguir el final · Envolver mensajes largos · **Zoom del feed** (submenú) · Columnas (submenú) · Recargar · Vaciar · Descargar `.log` · Maximizar · Cerrar el terminal (`Esc Esc`). |
+| **Preferencias** | Seguir el final · Envolver mensajes largos · **Zoom del feed** (submenú) · Columnas (submenú) · Recargar · Vaciar · Descargar `.log` · Atajos de teclado… (**Maximizar y Cerrar viven en la window bar** desde el #2253 — duplicarlas en el menú confundía sobre cuál era la fuente de verdad). |
 
 **Qué queda afuera del menú y por qué**: **el tail en vivo y la pausa** siguen siendo botones. Son los dos controles que se tocan en el medio de una sesión —"pará que quiero leer esto"— y esconderlos detrás de dos clicks los volvería inútiles; el resto son ajustes que se eligen una vez y se olvidan, que es exactamente lo que va en un menú. El botón de copiar también queda afuera, pero por otro motivo: aparece sólo cuando hay líneas seleccionadas, así que es contextual y no una opción.
 
@@ -127,12 +169,12 @@ Cuatro niveles por terminal (`Muy compacto` 10px · `Compacto` 11px, el default 
 
 | Storage | Qué |
 |---|---|
-| `mcp-panel:logs:panes` | **Los filtros de cada terminal**: entorno, ventana, fuentes, niveles, logger, búsqueda y zoom. |
 | `mcp-panel:logs:layout` | Fracciones del layout: `split`, `stackRows[]`, `gridCol`, `gridRow`. |
 | `mcp-panel:cols:logs-feed` | Columnas del feed (compartido con el embed: es la misma consola). |
 | `mcp-panel:view-mode:logs-panes` | Apilada o grilla. |
+| `mcp-panel:logs:shortcuts` | Bindings del usuario para los atajos de teclado del workspace. |
 
-**El storage de filtros convive con la URL, no la reemplaza.** La URL sigue siendo la fuente de verdad y lo que se comparte; el storage responde a "abrí `/logs` y tuve que rearmar los cuatro terminales". Por eso se usa **sólo como semilla cuando la URL no trae ningún parámetro de terminal**: un deep-link siempre gana, porque quien manda un link espera que el otro vea eso y no lo último que él estuvo mirando. La escritura va con 400ms de delay — tipear en el buscador emite un patch por commit.
+**Los filtros de cada terminal NO se persisten** — sólo viven en la URL. Un `/logs` pelado abre un terminal vacío listo para configurar; para volver a una vista específica, se comparte o pega el link entero. Perpetuar los filtros pasados hacía que abrir la consola trajera lo último que uno estaba investigando en vez de un lienzo limpio, y no había forma de "olvidar" un filtro sin ir a limpiar localStorage a mano.
 
 ## Nada seleccionado ⇒ nada que mostrar
 
@@ -146,11 +188,13 @@ Hasta el #2249 una lista vacía significaba "todas": cómodo hasta que abrís cu
 
 | Dónde | Qué |
 |---|---|
-| **URL global** | `live` (la conexión al bus es una sola) · `ui` y `zoom` (cómo se reparten la pantalla). Nada más: todo lo demás es de un terminal. |
-| **URL por terminal** | `env`, `preset`, `since`, `until`, `src`, `level`, `logger`, `q`, `regex`, `fs` (zoom) — con **sufijo numérico** del 2 al 4 (`env2`, `src2`, `level2`, …). El terminal 1 no lleva sufijo, así que **un link viejo de un solo terminal sigue funcionando tal cual**. La cantidad de terminales se **deriva** de qué sufijos están presentes. |
+| **URL global** | `panes=a,b,c` (**orden posicional**) · `live` (la conexión al bus es una sola) · `ui` (layout) · `zoom` (`TerminalId | ""`) · `min=a,c` (CSV de minimizados). |
+| **URL por terminal** | `env:<id>`, `preset:<id>`, `since:<id>`, `until:<id>`, `src:<id>`, `level:<id>`, `logger:<id>`, `q:<id>`, `regex:<id>`, `fs:<id>` (zoom del feed), `name:<id>` (sólo si el usuario lo cambió). Separador `:` — URL-safe, legible, y no colisiona con nada del schema legacy (`env`, `env2`, …). |
+| **Migración legacy** | Un link viejo (`env=sandbox&src=…&level=INFO`) sigue abriendo la misma vista: `logsStateFromUrl` detecta ausencia de `panes=` + presencia de params sufijados y asigna IDs posicionales `a`..`d`; la URL se reescribe al schema nuevo apenas `LogsPage` corre el próximo `writeState`. |
 | **localStorage** | `mcp-panel:cols:logs-feed` (columnas) · `mcp-panel:view-mode:logs-panes` (apilada/grilla) · `mcp-panel:logs:layout` = `{split, stackRows[], gridCol, gridRow}` |
-| **`LogsWorkspace`** | ring buffer del vivo + lags + `pendingRef` + fracciones del layout |
-| **`LogsConsolePanel`** | `detachedAt`, `pausedAt`, `wrap`, `{anchorId, focusId}`, `clearedAt`, `limit`, `anchorMs`, `hoveredSource` |
+| **`LogsWorkspace`** | ring buffer del vivo + lags + `pendingRef` + fracciones del layout + **`activePane: TerminalId | null`** (foco, sesión) |
+| **`LogsTerminal`** | `detachedAt`, `pausedAt`, `wrap`, `{anchorId, focusId}`, `clearedAt`, `limit`, `anchorMs`, `hoveredSource` (por instancia — viaja con `key={id}` al reordenar) |
+| **`LogsTerminalName`** | `editing: bool`, `draft: string` |
 | **`LogsFeed`** | `viewport {top, height, width}`, `atBottom` |
 | **`LogsFilterBar`** | qué menú está abierto + `{search}` local y `mode` (texto/regex) del buscador |
 | **`LogsMenuBar`** | qué submenú está abierto, por fila |
@@ -178,11 +222,13 @@ No hay mutations: la consola es de sólo lectura.
 
 Un terminal sin selección se expande al comodín de entorno **antes** de unir, así la unión es homogénea y `topicsForSelection` la colapsa de una pasada contra el techo de 50 del contrato.
 
-### `LogsConsolePanel` ★ — un terminal
+### `LogsTerminal` ★ — un terminal autónomo
 
-**Agnóstico al contenedor**: no rendea `Card`, `Modal`, `Drawer`, `<h1>` ni X de cierre. En `/logs` el padre es una `Card`; en `/infraestructura` es el `InfraDetailDrawer`, que ya trae header y X. `variant="embedded"` se lleva los filtros adentro (el drawer no tiene columna lateral) y habilita el CTA "Abrir consola completa".
+**Identidad por `id`, posición por `index`** (#2253). Vive en el submódulo `components/LogsTerminal/`; ver su `_VIEW.md` para el contrato completo. Rendea la window bar (chrome), la filter bar, el feed y la status bar. **Agnóstico al contenedor**: no rendea `Card`, `Modal`, `Drawer`, `<h1>`. En `/logs` el padre es una `Card`; en `/infraestructura` es el `InfraDetailDrawer`, que ya trae header y X — allí `showWindowBar={false}` esconde la chrome (redundante con el drawer).
 
-Conserva su `useQuery` del histórico, su toolbar y su selección de líneas; recibe `liveLines`/`lags` por props. **Colapsado por el zoom de otro terminal sigue montado** (desmontarlo perdería su histórico cargado, su selección y su corte de "limpiar"), y por eso el rail puede decir cuántas líneas tiene sin que nadie las cuente por él.
+Conserva su `useQuery` del histórico, su toolbar y su selección de líneas; recibe `liveLines`/`lags` por props. **Colapsado (por zoom de otro) o minimizado (por elección propia) sigue montado** — el `ConsoleState` interno (histórico cargado, `pausedAt`, selección, corte de "limpiar") sobrevive al toggle porque `key={id}` no cambia.
+
+`variant="embedded"` habilita el CTA "Abrir consola completa" (sólo tiene sentido en el drawer).
 
 ### `LogsFeed`
 
@@ -230,7 +276,7 @@ Por eso viene **destildado por default** (`DEFAULT_LOG_LEVELS` = todos menos DEB
 2. **Dos stores separados, nunca mezclados**: histórico por TanStack Query, live por ring buffer imperativo. Se renderiza `backfill ++ live` con dedup por identidad en la juntura (`logLineId`), no con una ventana temporal frágil.
 3. **Las líneas NO viven en el estado del store WS.** A ~27 ev/s un `setState` por línea repinta la consola entera: se acumula en un `useRef` y se vuelca cada 250ms.
 4. **`env` y ventana son globales; fuentes, nivel, logger y búsqueda son por terminal.** El `env` particiona topics y fuentes en el contrato — cuatro entornos abiertos no significan nada — y la ventana define el ancla del histórico. Todo lo demás sí es por terminal: el caso real es "gotita entero en el 1, sólo los ERROR de boxit_v2 en el 2".
-5. **URL sufijada, no un separador dentro de un param.** Es legible a ojo, no tiene problemas de escaping (un `;` se rompe apenas el texto buscado lo contiene) y el terminal 1 sin sufijo mantiene vivos los links viejos. Un terminal recién abierto se sostiene con un `src<N>=` vacío.
+5. **URL keyed por ID con separador `:` desde el #2253** (antes: sufijo numérico posicional). El ID (`a`, `b`, `c`, …) es la identidad estable: al reordenar, el terminal sigue existiendo con el mismo ID aunque cambie de posición. `panes=a,b,c` define el orden posicional; los params van con `env:a`, `src:b`, etc. `logsStateFromUrl` detecta y **migra links viejos** (`env=…&src=…&env2=…`) asignando IDs `a`..`d` posicionales — la URL se reescribe al schema nuevo apenas corre el próximo `writeState`. Legible a ojo, sin problemas de escaping y sin ambigüedad de "quién es este terminal después de moverlo".
 6. **N targets, no filtrado client-side.** `GET /logs` acepta UN `service` y UN `component` (sólo `level` es csv). Techo global `MAX_LOGS_QUERY_TARGETS = 12` **repartido entre los terminales** (`targetBudget`, mínimo 2): con 4 terminales a 12 cada uno serían 48 requests paralelos por refresh. Arriba del techo colapsa a nivel service y, si aún sobra, corta **avisando en la UI**.
 7. **Excepción de filtrado client-side, autorizada y documentada en código** (`utils/liveFilter.ts`): el bus sólo filtra por topic, así que nivel/`q`/`regex` se aplican sobre el buffer del vivo. El histórico sigue 100% server-side.
 8. **Ancla del rango.** Con preset relativo el `since` se calcula contra el instante de montaje/recarga: es parte de la query key y un valor móvil dispararía refetch infinito. Además es la semántica correcta — el backfill cubre hasta que abriste, de ahí manda el live.
@@ -245,7 +291,7 @@ Por eso viene **destildado por default** (`DEFAULT_LOG_LEVELS` = todos menos DEB
 17. **Los separadores son pistas del grid, no elementos `absolute`.** Un `absolute` con voladizo lo recorta cualquier ancestro con `overflow` distinto de `visible` (trampa K); una pista de 6px no tiene nada que recortar. Las pistas de los terminales van en `minmax(0, Xfr)` y no en `Xfr`: el mínimo automático de una pista es su `min-content`, así que la fila de columnas fijas del feed ensanchaba la celda por encima de su fracción y el segundo terminal se derramaba fuera de la Card. Por lo mismo, toda la cadena de flex-column del terminal lleva `min-w-0` además de `min-h-0`.
 18. **En la grilla hay una sola división vertical para las dos filas.** Con cuatro terminales se dibujan **dos** separadores verticales (uno por fila) que escriben la misma fracción: cruzar uno solo con el horizontal los dejaría superpuestos en el centro peleándose el hit-testing, y dos divisiones distintas harían leer la grilla como cuatro paneles sueltos. Con tres, el de abajo ocupa el ancho entero y el vertical mueve sólo la fila de arriba.
 19. **Header de página de una línea.** El resto del panel usa `h1` + párrafo; acá el alto es el recurso escaso y el párrafo no aporta nada después de la primera visita. Excepción consciente a la consistencia del panel.
-20. **Cerrar un terminal renumera los que siguen** (`[3]` → `[2]`) y recalcula el zoom ahí mismo, en vez de dejarlo apuntando a algo que ya no existe. Es la misma promesa que hace la URL sufijada.
+20. **Cerrar un terminal renumera los que siguen** en el `[N]` visible (`[3]` → `[2]`) pero **no cambia los IDs** de los que quedan — el zoom, el minimize y los links compartidos apuntan al ID y no a la posición, así que sobreviven al cierre de un terminal anterior. `removePane` limpia el zoom sólo si apuntaba al terminal cerrado.
 21. **Cada terminal es autónomo — no hay terminal "enfocado"** (#2250). La columna lateral se dio de baja entera: con los filtros adentro de cada barra no queda nada compartido a lo que apuntarle, y con eso se fueron `?tree=`, `?focus=` y el rótulo "editando [N]", que existían sólo para desambiguar a quién le pegaba la columna.
 22. **El entorno y la ventana también son de cada terminal** (#2250), revirtiendo la decisión #1 del #2249. El costo es que cada terminal ancla su histórico por separado; la ganancia es poder mirar la última hora de sandbox al lado de las 24h de prod, que es el caso que motivó el pedido.
 23. **La copia es timestamp completo + mensaje**, y ya no sigue a las columnas visibles. Es lo que se pega en un ticket: nivel, fuente y logger son ruido cuando lo que mostrás es *qué pasó y cuándo*. Lo que se pierde no se pierde — `Ctrl+Shift+C` copia el registro crudo del server con todos los campos.
@@ -255,6 +301,9 @@ Por eso viene **destildado por default** (`DEFAULT_LOG_LEVELS` = todos menos DEB
 
 25. **El terminal con foco se marca con un borde y lo toma el click en cualquier parte** (`onMouseDownCapture`, para ganarle al click de la fila que selecciona y a los botones de la barra). Es lo que responde a `Esc Esc`, así que hay que poder verlo antes de apretar: un atajo destructivo sin destinatario visible es una lotería. Con **un solo terminal no se marca nada** — no hay ambigüedad que resolver y el borde sería ruido permanente. El foco es estado del workspace y no de la URL: quién está parado en qué terminal es de esta sesión, no de la vista que se comparte, y se clampea en render para que cerrar el activo no deje colgado un índice que ya no existe.
 26. **El guard anti-arrastre no aplica con `Shift`.** El click de fila se ignora cuando `getSelection()` no está vacío, para no pisar el arrastre de texto nativo; pero con `Shift` el browser **extiende** la selección de texto desde el click anterior, así que ese guard hacía imposible extender el rango de filas. Con `Shift` la intención es explícita: se limpia el texto marcado y se extiende el rango.
+27. **Identidad estable por ID, no por posición** (#2253). Cada terminal tiene un `TerminalId` corto (`a`, `b`, …) que vive en la URL y se usa como `React key`. Al reordenar, la instancia de `LogsTerminal` no se remonta y todo el `ConsoleState` interno viaja con el contenido — el histórico cargado, la pausa, la selección de líneas y el corte de "limpiar" sobreviven al arrastre. Los IDs **no se reciclan dentro de la misma sesión** de URL: si cerrás `c`, el próximo terminal es `d`, no un `c` nuevo. Motivo: evitar que un link `zoom=c` compartido en su momento reabra un terminal reciclado que no era el original.
+28. **`minimized` es propio del terminal, ortogonal al zoom** (#2253). Son dos gestos con dos intents distintos: "congelo esto y trabajo con los otros" (minimize) vs "quiero que esto ocupe toda la pantalla" (zoom). Mezclarlos ya mordió en diseños previos. `setMinimized` saca del zoom si se minimiza el zoomed (mutuamente excluyentes en el mismo terminal), pero un B minimizado coexiste con un A zoomed sin problema.
+29. **Chrome de ventana con las tres acciones canónicas** (#2253). `— □ ×` a la derecha de la barra de 24px. El drag para reordenar vive en la zona draggable de esta barra (patrón de escritorio), no en el `[N]` de la filter bar como antes. El nombre editable, el `[N]` posicional y las acciones de ventana quedan **todos juntos en la chrome**: el filter bar sólo mira lo que el terminal muestra, no lo que ES.
 
 ## Edge cases
 
@@ -264,7 +313,7 @@ Por eso viene **destildado por default** (`DEFAULT_LOG_LEVELS` = todos menos DEB
 - `logsWsClient` — `intentionalClose`: el handler de `close` corre asincrónico; sin el flag, el reset del `disconnect()` haría que un unmount programe una reconexión. 4400/4401/4403 son terminales y no reintentan; 4408 lo cubre el timeout de auth del propio cliente. Tras 2 intentos sin haber llegado nunca a `ready` queda en `unavailable` y corta el loop, con el histórico intacto.
 - `LogsFeed` — agregar contenido abajo **no** dispara `scroll`, así que "estoy en el fondo" también se recalcula cuando cambia `items.length`; si no, el FAB no aparecería nunca con el feed desenganchado y quieto.
 - `LogsFeed` — el catálogo de columnas puede crecer: `getStoredVisibility` mergea el storage sobre los defaults, así que una columna nueva aparece con su default aunque el usuario ya tenga preferencia guardada.
-- `paneState` — `zoom`/`focus` que apuntan a un terminal inexistente (link viejo, terminal cerrado) se clampean al leer la URL: si no, la consola quedaría maximizada en la nada.
+- `paneState` — `zoom`/`min` que apuntan a un ID inexistente (link viejo con schema nuevo, terminal cerrado por otra pestaña) se clampean al leer la URL: `zoom` cae a `""`, IDs de `min` que no están en `panes` se ignoran. Además la URL legacy (sufijo numérico) se migra al schema por ID sin perder ningún filtro; ver §"Migración legacy".
 - `serializeFilters` — `parseLogKey` devuelve `null` para cualquier key que no tenga 4 segmentos; los consumidores filtran con `filter(Boolean)`.
 - `liveFilter` — un `regex` inválido no filtra nada (el POSIX del server y el de JS no son el mismo dialecto): se muestra de más antes que esconder, y el error real del server ya aparece con `ApiErrorMessage`.
 - `layoutStorage` — JSON corrupto o de otra versión cae a los defaults en vez de romper la página.

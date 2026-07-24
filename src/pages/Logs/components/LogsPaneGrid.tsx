@@ -1,15 +1,25 @@
 import type { ReactNode } from "react";
 import type { LogsLayoutMode } from "../types/filters";
+import type { TerminalId } from "../types/terminal";
 import { ResizeHandle } from "./ResizeHandle";
+
+export interface LogsPaneGridEntry {
+  id: TerminalId;
+  minimized: boolean;
+  node: ReactNode;
+}
 
 export interface LogsPaneGridProps {
   layout: LogsLayoutMode;
-  /** Un nodo por terminal, ya rendeado por el workspace. */
-  panes: ReactNode[];
-  /** Terminal maximizado (id 1-based); 0 = ninguno. */
-  zoom: number;
-  /** Alturas relativas en `stack`. Se normalizan acá: la lista puede venir
-   *  de localStorage con otra cantidad de terminales. */
+  /** Un entry por terminal, ya rendeado por el workspace. El order es
+   *  posicional; los minimizados quedan reservados a un rail al pie. */
+  panes: readonly LogsPaneGridEntry[];
+  /** ID del terminal maximizado; `""` = ninguno. Precondición: no puede
+   *  apuntar a un minimizado (el toggle de minimize del `paneState` sale del
+   *  zoom cuando corresponde). */
+  zoomedId: TerminalId | "";
+  /** Alturas relativas en `stack`, en orden posicional **de los visibles**. Se
+   *  normalizan acá: la lista puede venir de localStorage con otra cantidad. */
   stackRows: number[];
   onStackRowsChange: (next: number[]) => void;
   /** Fracción del ancho de la columna izquierda en `grid`. */
@@ -31,79 +41,140 @@ const MIN_ROW_FRACTION = 0.08;
  *  (~320px de ancho / ~88px de alto en una pantalla típica). */
 const MIN_GRID_FRACTION = 0.15;
 
-/** Alto del rail al que se colapsa un terminal cuando otro está maximizado. */
+/** Alto del rail al que se colapsa un terminal (por zoom de otro o por
+ *  minimizado propio). Coincide con la altura de la barra de ventana. */
 const RAIL_PX = 24;
 
-/** Layout de los terminales. En `stack` van uno arriba del otro con handles
- *  arrastrables entre medio; con uno maximizado, los demás se colapsan a un
- *  rail de 24px y los handles desaparecen (repartir el alto de algo que está
- *  maximizado no significa nada).
+/** Layout de los terminales. Tres ejes ortogonales combinados:
+ *
+ *  - **Zoom** (un terminal se lleva `1fr`, todos los demás pasan a `RAIL_PX`).
+ *  - **Minimizado propio** (`24px`, sin `ResizeHandle` porque repartir un
+ *    rail no significa nada).
+ *  - **Layout apilado / grilla** para los visibles no colapsados.
  *
  *  **Los handles son pistas del grid**, no elementos `absolute`: así no hay
  *  ningún voladizo negativo que un ancestro con `overflow` pueda recortar
  *  (trampa K del CLAUDE.md §12). */
 export function LogsPaneGrid({
-  layout, panes, zoom, stackRows, onStackRowsChange,
+  layout, panes, zoomedId, stackRows, onStackRowsChange,
   gridCol, onGridColChange, gridRow, onGridRowChange,
 }: LogsPaneGridProps) {
   const count = panes.length;
 
+  if (count === 0) return null;
+
   if (count === 1) {
-    return <div className="flex-1 min-h-0 flex flex-col">{panes[0]}</div>;
+    // Un solo terminal: incluso minimizado ocupa el alto entero (no hay a
+    // quién reservarle el espacio y esconderlo sería un rail mudo). El
+    // `minimized` del pane hace que el nodo mismo mida 24px.
+    return <div className="flex-1 min-h-0 flex flex-col">{panes[0].node}</div>;
   }
 
-  const rows = normalizeRows(stackRows, count);
-
-  // Maximizado: el elegido se queda con todo y el resto va a su rail.
-  if (zoom > 0 && zoom <= count) {
+  // Zoom activo: el elegido `1fr`, todos los demás (visibles o minimizados)
+  // van a rail — el zoom prevalece sobre el minimizado propio para no dejar
+  // huecos raros. `paneState` garantiza que `zoomedId` no apunte a un
+  // minimizado (al minimizarlo se sale del zoom).
+  const zoomedIdx = zoomedId
+    ? panes.findIndex((p) => p.id === zoomedId)
+    : -1;
+  if (zoomedIdx >= 0) {
     return (
       <div
         className="flex-1 min-h-0 grid"
         style={{
           gridTemplateRows: panes
-            .map((_, index) => (index + 1 === zoom ? "1fr" : `${RAIL_PX}px`))
+            .map((_, index) => (index === zoomedIdx ? "1fr" : `${RAIL_PX}px`))
             .join(" "),
         }}
       >
-        {panes.map((pane, index) => (
-          <div key={index} className="min-h-0 flex flex-col overflow-hidden">
-            {pane}
+        {panes.map((pane) => (
+          <div key={pane.id} className="min-h-0 flex flex-col overflow-hidden">
+            {pane.node}
           </div>
         ))}
       </div>
     );
   }
 
-  if (layout === "grid") {
+  // Sin zoom: dividimos entre visibles (comparten la pantalla) y minimizados
+  // (rails al pie). El orden posicional se preserva dentro de cada grupo.
+  const visible = panes.filter((p) => !p.minimized);
+  const minimized = panes.filter((p) => p.minimized);
+
+  if (visible.length === 0) {
+    // Todos minimizados: pila de rails al pie, hueco arriba.
     return (
-      <GridLayout
-        panes={panes}
-        col={gridCol}
-        onColChange={onGridColChange}
-        row={gridRow}
-        onRowChange={onGridRowChange}
-      />
+      <div className="flex-1 min-h-0 flex flex-col justify-end">
+        {minimized.map((pane) => (
+          <div key={pane.id} className="flex-shrink-0">{pane.node}</div>
+        ))}
+      </div>
     );
   }
 
-  return (
-    <div
-      className="flex-1 min-h-0 grid"
-      style={{
-        gridTemplateRows: rows.map((r) => `minmax(0, ${r}fr)`).join(" 6px "),
-      }}
-    >
-      {panes.map((pane, index) => (
-        <PaneCell
-          key={index}
-          index={index}
-          last={index === count - 1}
-          rows={rows}
-          onStackRowsChange={onStackRowsChange}
-        >
-          {pane}
-        </PaneCell>
+  // Los minimizados se pintan siempre después de los visibles como una fila
+  // (o pila) al pie del contenedor. Van sin ResizeHandle intermedio: son
+  // rails, no áreas que se puedan repartir.
+  const minimizedRail = minimized.length > 0 && (
+    <div className="flex-shrink-0 flex flex-col">
+      {minimized.map((pane) => (
+        <div key={pane.id} className="flex-shrink-0">{pane.node}</div>
       ))}
+    </div>
+  );
+
+  if (layout === "grid" && visible.length > 1) {
+    return (
+      <div className="flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 flex flex-col">
+          <GridLayout
+            panes={visible}
+            col={gridCol}
+            onColChange={onGridColChange}
+            row={gridRow}
+            onRowChange={onGridRowChange}
+          />
+        </div>
+        {minimizedRail}
+      </div>
+    );
+  }
+
+  // Un solo visible + minimizados: no hay handle intermedio, el visible ocupa
+  // todo lo que sobre.
+  if (visible.length === 1) {
+    return (
+      <div className="flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 flex flex-col">{visible[0].node}</div>
+        {minimizedRail}
+      </div>
+    );
+  }
+
+  // Apilado con varios visibles + eventuales minimizados abajo.
+  const rows = normalizeRows(stackRows, visible.length);
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div
+        className="flex-1 min-h-0 grid"
+        style={{
+          gridTemplateRows: rows.map((r) => `minmax(0, ${r}fr)`).join(" 6px "),
+        }}
+      >
+        {visible.map((pane, index) => (
+          <PaneCell
+            key={pane.id}
+            index={index}
+            last={index === visible.length - 1}
+            rows={rows}
+            onStackRowsChange={onStackRowsChange}
+          >
+            {pane.node}
+          </PaneCell>
+        ))}
+      </div>
+      {minimizedRail}
     </div>
   );
 }
@@ -159,7 +230,7 @@ function PaneCell({
 }
 
 interface GridLayoutProps {
-  panes: ReactNode[];
+  panes: readonly LogsPaneGridEntry[];
   col: number;
   onColChange: (next: number) => void;
   row: number;
@@ -189,7 +260,10 @@ const GRID_CELLS: Record<number, ReadonlyArray<{ column: string; row: string }>>
   ],
 };
 
-/** Vista en grilla: los terminales se reparten ancho **y** alto.
+/** Vista en grilla: los terminales visibles se reparten ancho **y** alto. La
+ *  cantidad de celdas se **deriva de `panes.length`** (los minimizados
+ *  quedaron fuera, arriba); con 4 terminales y 1 minimizado la grilla
+ *  efectiva es la de 3.
  *
  *  Con 4 hay **dos** separadores verticales (uno por fila) en vez de uno solo
  *  que cruce la grilla entera: cruzarse con el horizontal los dejaría
@@ -219,14 +293,14 @@ function GridLayout({
     >
       {panes.map((pane, index) => (
         <div
-          key={index}
+          key={pane.id}
           className="min-w-0 min-h-0 flex flex-col"
           style={{
             gridColumn: cells[index].column,
             gridRow: cells[index].row,
           }}
         >
-          {pane}
+          {pane.node}
         </div>
       ))}
 
@@ -276,8 +350,8 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 /** Las alturas guardadas pueden ser de otra cantidad de terminales (se abrió
- *  o se cerró uno desde la última vez): se completan o se recortan y se
- *  renormalizan para que sumen 1. */
+ *  o se cerró uno desde la última vez, o algunos están minimizados): se
+ *  completan o se recortan y se renormalizan para que sumen 1. */
 export function normalizeRows(rows: number[], count: number): number[] {
   const base = rows.slice(0, count);
   while (base.length < count) base.push(1 / count);

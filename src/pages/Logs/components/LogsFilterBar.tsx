@@ -1,20 +1,23 @@
+import { Button } from "@heroui/button";
 import { Input } from "@heroui/input";
 import { useQuery } from "@tanstack/react-query";
-import { Search, X } from "lucide-react";
+import { RotateCcw, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { LogEnvFilter, LogLevel, ResponseFuentesLogs } from "../../../api/types";
 import { getBuscarLogs } from "../../../api/logsClient";
+import { AppTooltip } from "../../../components/ChartTooltipCard";
 import {
   SearchModeSelector, type SearchMode,
 } from "../../../components/SearchModeSelector";
 import SelectorRangoHoras from "../../../components/SelectorRangoHoras/SelectorRangoHoras";
+import { formatearRangoVisual } from "../../../components/SelectorRangoHoras/utils/rangoHoras";
 import {
   DEFAULT_LOG_LEVELS,
   LOGS_RANGE_LABELS,
   envsForFilter,
+  hasActiveLogsFilters,
   type LogsFiltersState,
 } from "../types/filters";
-import { formatLogDay } from "../utils/formatLogTime";
 import { LOG_LEVEL_OPTIONS, levelMeta } from "../utils/levelMeta";
 import {
   filtersToCatalogParams,
@@ -26,10 +29,23 @@ import { MenuBar, MenuBarItem, MenuItem } from "./LogsMenuBar";
 import { LogsSourcesMenu } from "./LogsSourcesMenu";
 
 export interface LogsFilterBarProps {
-  /** Número visible del terminal. */
+  /** Número visible del terminal, mostrado como `[N]` a la izquierda. Label
+   *  puro — desde Fase 3 el drag&drop del reorden vive en la barra de
+   *  ventana (`LogsTerminalWindowBar`), no acá. */
   index: number;
+  /** Cuántos terminales hay en total. Se usa para el `title` del `[N]`. */
+  paneCount?: number;
+  /** El overlay global está pisando algo de estos filtros. La barra sigue
+   *  mostrando los filtros propios del terminal (para no perder de vista lo
+   *  que hay guardado) pero avisa con un chip que **NO** son los que están
+   *  actuando. */
+  overlayActive?: boolean;
   filters: LogsFiltersState;
   onPatch: (patch: Partial<LogsFiltersState>) => void;
+  /** Reset de los filtros narrow del terminal (niveles al default,
+   *  logger/búsqueda/rango vacíos), además de despausar. Lo implementa el
+   *  panel — la barra sólo dibuja el botón cuando hay algo que limpiar. */
+  onResetFilters?: () => void;
   /** Catálogo de fuentes del entorno de ESTE terminal. */
   sources: ResponseFuentesLogs | undefined;
   sourcesLoading: boolean;
@@ -73,9 +89,13 @@ const ENV_OPTIONS: readonly { key: LogEnvFilter; label: string }[] = [
  *  muestreo de loggers de cada terminal no se dispara hasta que alguien va a
  *  elegir uno. */
 export function LogsFilterBar({
-  index, filters, onPatch, sources, sourcesLoading, sourcesError,
-  anchorMs, preferences, actions,
+  index, paneCount = 1, overlayActive = false, filters, onPatch,
+  onResetFilters, sources, sourcesLoading, sourcesError, anchorMs, preferences,
+  actions,
 }: LogsFilterBarProps) {
+  const hasNarrowRange =
+    filters.preset === "custom" && (filters.since !== "" || filters.until !== "");
+  const canReset = hasActiveLogsFilters(filters) || hasNarrowRange;
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [text, setText] = useState({ search: filters.regex || filters.q });
   const [mode, setMode] = useState<SearchMode>(filters.regex ? "regex" : "q");
@@ -106,9 +126,17 @@ export function LogsFilterBar({
 
   return (
     <div className="flex-shrink-0 flex items-center gap-1.5 min-w-0 overflow-hidden">
+      {/* Posicional puro — el drag del reorden ahora vive en la barra de
+          ventana del terminal (`LogsTerminalWindowBar`). Antes era el handle
+          arrastrable; ese rol se movió por convención de escritorio. */}
       <span
         aria-label={`Terminal ${index}`}
-        className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-default-500"
+        title={
+          paneCount > 1
+            ? `Terminal ${index} — arrastrá desde la barra de arriba para moverlo`
+            : `Terminal ${index}`
+        }
+        className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-default-500 select-none"
       >
         [{index}]
       </span>
@@ -202,6 +230,19 @@ export function LogsFilterBar({
         )}
       </MenuBar>
 
+      {overlayActive && (
+        // Con el overlay global prendido, los filtros del terminal siguen a
+        // la vista pero NO son los que están corriendo. Un chip inline lo
+        // aclara sin duplicar la información — el detalle vive en la barra
+        // global de arriba, que es donde se apaga.
+        <span
+          className="shrink-0 rounded px-1.5 py-0.5 bg-primary-100 text-primary text-[10px] uppercase tracking-wide"
+          title="El overlay global está pisando algunos filtros de este terminal — mirá la barra Global arriba para verlos o apagarlos."
+        >
+          Overlay
+        </span>
+      )}
+
       {/* Buscador: aparte de los menús, como pidió el diseño. */}
       <div className="min-w-[120px] max-w-[260px] flex-1">
         <Input
@@ -275,21 +316,48 @@ export function LogsFilterBar({
         </span>
       </span>
 
+      {canReset && onResetFilters && (
+        // Sólo aparece cuando hay algo que limpiar. El icon-only mantiene la
+        // barra de menú compacta; el tooltip explica el alcance ("niveles,
+        // logger, búsqueda y rango" → no toca env ni contenedores, que son
+        // el encuadre del terminal). Limpiar también despausa: la pausa la
+        // había puesto justamente el filtro que ahora se está sacando.
+        <AppTooltip
+          variant="action"
+          title="Limpiar filtros de este terminal: niveles, logger, búsqueda y rango"
+        >
+          <span className="shrink-0 inline-flex">
+            <Button
+              isIconOnly
+              size="sm"
+              variant="light"
+              color="danger"
+              aria-label="Limpiar filtros del terminal"
+              onPress={onResetFilters}
+            >
+              <RotateCcw size={14} />
+            </Button>
+          </span>
+        </AppTooltip>
+      )}
+
       <div className="ml-auto shrink-0 flex items-center gap-1">{actions}</div>
     </div>
   );
 }
 
 /** La ventana elegida, para el label de al lado del reloj. Con un preset se
- *  dice por su nombre (`1 hora`); con un rango a mano, las dos fechas — que
- *  es justo el caso donde el nombre no alcanza. */
+ *  dice por su nombre (`1 hora`); con un rango a mano, `dd/mm HH:mm` en las
+ *  dos puntas — el mismo formato que muestra el trigger del selector, así
+ *  quien mira el label ve **exactamente** el mismo texto que eligió (con
+ *  `dd/mm` se perdía la hora, que es el motivo por el que se abre el editor). */
 function rangeLabel(f: LogsFiltersState): string {
   if (f.preset !== "custom") return LOGS_RANGE_LABELS[f.preset];
-  if (f.since && f.until) {
-    return `${formatLogDay(f.since)} → ${formatLogDay(f.until)}`;
-  }
-  if (f.since) return `desde ${formatLogDay(f.since)}`;
-  if (f.until) return `hasta ${formatLogDay(f.until)}`;
+  const desde = formatearRangoVisual(f.since);
+  const hasta = formatearRangoVisual(f.until);
+  if (desde && hasta) return `${desde} → ${hasta}`;
+  if (desde) return `desde ${desde}`;
+  if (hasta) return `hasta ${hasta}`;
   return "rango a medida";
 }
 

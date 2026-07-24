@@ -10,25 +10,30 @@ import {
   writeStoredViewMode,
   type ViewModeOption,
 } from "../../components/ViewModeSwitch";
+import { LogsGlobalFilterBar } from "./components/LogsGlobalFilterBar";
 import { LogsWorkspace } from "./components/LogsWorkspace";
 import {
   DEFAULT_LOGS_VIEW,
+  EMPTY_LOGS_GLOBAL_OVERRIDE,
   LOGS_LAYOUT_MODES,
   MAX_LOGS_PANES,
   type LogsFiltersState,
+  type LogsGlobalOverride,
   type LogsLayoutMode,
   type LogsViewState,
 } from "./types/filters";
+import type { TerminalId } from "./types/terminal";
 import {
   addPane,
   logsStateFromUrl,
   logsStateToUrl,
+  movePane,
   patchPane,
   removePane,
-  urlHasPaneParams,
+  renamePane,
+  setMinimized,
   type LogsUrlState,
 } from "./utils/paneState";
-import { readLogsPanes, writeLogsPanes } from "./utils/filtersStorage";
 
 /** Sección para persistir el layout de los terminales, con la convención de
  *  storage compartida del panel (`mcp-panel:view-mode:<section>`). */
@@ -79,6 +84,14 @@ export function LogsPage() {
   const state = useMemo(() => logsStateFromUrl(sp), [sp]);
   const { panes, view } = state;
 
+  // El overlay global vive fuera de la URL a propósito: es un modo puntual
+  // para correlacionar N terminales contra la misma hora/texto, no una vista
+  // que se comparta. Compartir un link con overlay prendido escondería que
+  // los filtros que se ven en cada barra NO son los que están actuando.
+  const [globalOverride, setGlobalOverride] = useState<LogsGlobalOverride>(
+    EMPTY_LOGS_GLOBAL_OVERRIDE,
+  );
+
   // `setSp` en forma funcional en TODOS los writers: leer `sp` del closure
   // pierde updates cuando entran dos patches en el mismo tick.
   const writeState = useCallback(
@@ -91,8 +104,8 @@ export function LogsPage() {
   );
 
   const handlePatchPane = useCallback(
-    (paneId: number, patch: Partial<LogsFiltersState>) => {
-      writeState((prev) => patchPane(prev, paneId, patch));
+    (id: TerminalId, patch: Partial<LogsFiltersState>) => {
+      writeState((prev) => patchPane(prev, id, patch));
     },
     [writeState],
   );
@@ -125,24 +138,6 @@ export function LogsPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Semilla desde lo guardado, sólo en mount y sólo si la URL no trae nada
-  // de terminales: un deep-link siempre gana, porque quien comparte un link
-  // espera que el otro vea eso y no lo último que él estuvo mirando.
-  useEffect(() => {
-    if (urlHasPaneParams(sp)) return;
-    const saved = readLogsPanes();
-    if (!saved) return;
-    writeState((prev) => ({ ...prev, panes: saved }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Persistir con delay: tipear en el buscador emite un patch por commit y
-  // cada uno sería una escritura sincrónica al storage. El cleanup coalesce.
-  useEffect(() => {
-    const timer = window.setTimeout(() => writeLogsPanes(panes), 400);
-    return () => window.clearTimeout(timer);
-  }, [panes]);
 
   const isNarrow = useSyncExternalStore(
     subscribeNarrow,
@@ -209,14 +204,38 @@ export function LogsPage() {
 
       <Card shadow="sm" className="flex-1 min-h-0">
         <CardBody className="flex flex-col gap-2 h-full overflow-hidden p-2">
+          {/* La barra global sólo tiene sentido con >1 terminal: aplicar un
+              overlay sobre un único terminal es equivalente a editarle sus
+              filtros propios, y ese caso ya lo cubre la barra de arriba. */}
+          {panes.length > 1 && (
+            <LogsGlobalFilterBar
+              value={globalOverride}
+              onChange={setGlobalOverride}
+            />
+          )}
           <LogsWorkspace
             panes={panes}
             onPatchPane={handlePatchPane}
             view={workspaceView}
             onPatchView={handlePatchView}
-            onRemovePane={(paneId) =>
-              writeState((prev) => removePane(prev, paneId))
+            onRemovePane={(id) =>
+              writeState((prev) => removePane(prev, id))
             }
+            onMovePane={(from, to) =>
+              writeState((prev) => movePane(prev, from, to))
+            }
+            onRenamePane={(id, name) =>
+              writeState((prev) => renamePane(prev, id, name))
+            }
+            onToggleMinimizePane={(id, minimized) =>
+              writeState((prev) => setMinimized(prev, id, minimized))
+            }
+            onAddPane={
+              canAddPane
+                ? () => writeState((prev) => addPane(prev))
+                : undefined
+            }
+            globalOverride={globalOverride}
             variant="full"
           />
         </CardBody>

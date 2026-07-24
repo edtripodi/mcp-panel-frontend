@@ -27,10 +27,9 @@ export interface LogsPreferencesMenuProps {
   /** Baja el buffer visible como `.log`. */
   onDownload: () => void;
   canDownload: boolean;
-  isZoomed?: boolean;
-  onToggleZoom?: () => void;
-  /** Ausente ⇒ el terminal no se puede cerrar (es el único). */
-  onClose?: () => void;
+  /** Abre el modal de configuración de atajos. Ausente en el embed, donde
+   *  los atajos globales tampoco tienen dueño. */
+  onOpenShortcuts?: () => void;
 }
 
 /** Contenido del menú **Preferencias**: todo lo que antes era una hilera de
@@ -42,6 +41,12 @@ export interface LogsPreferencesMenuProps {
  *  inútiles. El resto son ajustes que se eligen una vez y se olvidan, que es
  *  exactamente lo que va en un menú.
  *
+ *  **Maximizar y Cerrar tampoco viven acá desde el plan #2253**: son las
+ *  acciones canónicas de una ventana y su lugar es la barra de ventana
+ *  (`LogsTerminalWindowBar`) — duplicarlas en el menú confundía sobre cuál
+ *  era la fuente de verdad y dejaba un ítem "Cerrar" con `Esc Esc` visible
+ *  aunque el terminal fuera el único (sin poder cerrarse).
+ *
  *  Las tres secciones se separan con divisores porque responden a preguntas
  *  distintas: cómo se ve el feed, qué columnas tiene, y qué hago con lo que
  *  hay en pantalla. */
@@ -50,7 +55,7 @@ export function LogsPreferencesMenu({
   textZoom, onTextZoomChange,
   columns, columnsValue, onColumnsChange,
   onReload, isFetching, onClear, onDownload, canDownload,
-  isZoomed = false, onToggleZoom, onClose,
+  onOpenShortcuts,
 }: LogsPreferencesMenuProps) {
   const toggleColumn = (key: LogColumnKey) =>
     onColumnsChange({ ...columnsValue, [key]: columnsValue[key] === false });
@@ -128,21 +133,13 @@ export function LogsPreferencesMenu({
         label="Descargar como .log"
         isDisabled={!canDownload}
         onSelect={onDownload}
-        dividerAfter={Boolean(onToggleZoom || onClose)}
+        dividerAfter={Boolean(onOpenShortcuts)}
       />
 
-      {onToggleZoom && (
+      {onOpenShortcuts && (
         <MenuItem
-          label="Maximizar el terminal"
-          checked={isZoomed}
-          onSelect={onToggleZoom}
-        />
-      )}
-      {onClose && (
-        <MenuItem
-          label="Cerrar el terminal"
-          shortcut="Esc Esc"
-          onSelect={onClose}
+          label="Atajos de teclado…"
+          onSelect={onOpenShortcuts}
         />
       )}
     </>

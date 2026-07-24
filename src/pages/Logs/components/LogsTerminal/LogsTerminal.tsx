@@ -1,45 +1,51 @@
 import { Button } from "@heroui/button";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getBuscarLogs, getListarFuentesLogs } from "../../../api/logsClient";
-import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
-import { CopyButton } from "../../../components/CopyButton";
+import { getBuscarLogs, getListarFuentesLogs } from "../../../../api/logsClient";
+import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
+import { CopyButton } from "../../../../components/CopyButton";
 import {
   getStoredVisibility,
   setStoredVisibility,
   type TableColumnVisibility,
-} from "../../../lib/tableColumns";
+} from "../../../../lib/tableColumns";
 import {
   LOG_COLUMNS,
   LOGS_FEED_TABLE_ID,
   type LogColumnKey,
-} from "../utils/logColumns";
+} from "../../utils/logColumns";
 import {
+  DEFAULT_LOG_LEVELS,
+  EMPTY_LOGS_GLOBAL_OVERRIDE,
   LOGS_RANGE_LABELS,
+  applyGlobalOverride,
+  globalOverrideIsActive,
   hasSomethingToShow,
   missingSelectionLabel,
   type LogsFiltersState,
+  type LogsGlobalOverride,
   type LogsViewState,
   type SourceSelection,
-} from "../types/filters";
-import type { LogFeedItem, LogLineVM } from "../types/logLine";
-import type { LogsLagMark, LogsWsState } from "../types/logsWs";
-import { formatLogDay, formatLogTime } from "../utils/formatLogTime";
-import { matchesLiveFilters, matchesSelection } from "../utils/liveFilter";
-import { describeSelection } from "../utils/sourceSelection";
+} from "../../types/filters";
+import type { LogFeedItem, LogLineVM } from "../../types/logLine";
+import type { LogsLagMark, LogsWsState } from "../../types/logsWs";
+import type { TerminalId } from "../../types/terminal";
+import { formatLogDay, formatLogTime } from "../../utils/formatLogTime";
+import { matchesLiveFilters, matchesSelection } from "../../utils/liveFilter";
+import { describeSelection } from "../../utils/sourceSelection";
 import {
   compareLogTs, mergeBackfillAndLive, mergeHistoryPages,
-} from "../utils/mergeLogLines";
+} from "../../utils/mergeLogLines";
 import {
   filtersToServerParams,
   parseLogKey,
   resolveLogsRange,
   selectionToQueryPlan,
-} from "../utils/serializeFilters";
-import { downloadLogs } from "../utils/downloadLogs";
+} from "../../utils/serializeFilters";
+import { downloadLogs } from "../../utils/downloadLogs";
 import {
   formatLogLinesAsJson, formatLogLinesAsText,
-} from "../utils/formatLogLines";
+} from "../../utils/formatLogLines";
 import {
   EMPTY_LINE_SELECTION,
   hasSelection,
@@ -48,16 +54,42 @@ import {
   selectedLines,
   toIdSet,
   type LineSelection,
-} from "../utils/selectionRange";
-import { LogsFilterBar } from "./LogsFilterBar";
-import { LogsPreferencesMenu } from "./LogsPreferencesMenu";
-import { LogsSplitFeed } from "./LogsSplitFeed";
-import { LogsStatusBar } from "./LogsStatusBar";
-import { LogsToolbar } from "./LogsToolbar";
+} from "../../utils/selectionRange";
+import {
+  eventToBinding,
+  parseBinding,
+  type LogsShortcutMap,
+} from "../../utils/shortcuts";
+import type { FeedRegion } from "../LogsFeed";
+import { LogsFilterBar } from "../LogsFilterBar";
+import { LogsPreferencesMenu } from "../LogsPreferencesMenu";
+import { LogsSplitFeed } from "../LogsSplitFeed";
+import { LogsStatusBar } from "../LogsStatusBar";
+import { LogsToolbar } from "../LogsToolbar";
+import { LogsTerminalWindowBar } from "./LogsTerminalWindowBar";
+import { defaultTerminalName } from "../../utils/terminalIdentity";
 
-export interface LogsConsolePanelProps {
-  /** Número visible del terminal dentro del workspace. */
+export interface LogsTerminalProps {
+  /** Identidad estable del terminal (URL). Se usa como payload del drag y
+   *  como discriminante del reorden — no depende de la posición. */
+  id: TerminalId;
+  /** Posición visible del terminal (1-based) dentro del workspace. Se muestra
+   *  en `[N]` y en el nombre default; **no** es identidad. */
   index: number;
+  /** Nombre custom del terminal (vacío ⇒ default `Terminal N` por posición).
+   *  No se toca acá — el consumidor lee de `TerminalIdentity` y lo pasa. */
+  name: string;
+  /** Commit del nombre nuevo desde la barra de ventana. La normalización
+   *  (trim, "" ⇒ default) vive en `paneState.renamePane`. */
+  onRename?: (next: string) => void;
+  /** Estado propio del terminal — ortogonal al zoom. Al minimizar, el terminal
+   *  se reduce al chrome de ventana pero **sigue montado**: el histórico, la
+   *  pausa y la selección sobreviven. */
+  minimized?: boolean;
+  onToggleMinimize?: () => void;
+  /** Rendear el chrome de ventana arriba de la filter bar. `false` ⇒ variante
+   *  embed en `/infraestructura` donde el drawer ya trae header y X. */
+  showWindowBar?: boolean;
   /** Qué fuentes mirar. **Vacía = nada**: el terminal pide que elijas. */
   selection: SourceSelection;
   filters: LogsFiltersState;
@@ -87,6 +119,24 @@ export interface LogsConsolePanelProps {
   onToggleZoom?: () => void;
   /** Ausente ⇒ el terminal no se puede cerrar (es el único). */
   onClose?: () => void;
+  /** Mover ESTE terminal a otra posición del stack/grid. Ausente ⇒ no hay
+   *  drag&drop (embed o único terminal). Firma por ID: el drop-target de UN
+   *  terminal recibe el ID del arrastrado y llama `onMove(from, thisId)`. */
+  onMove?: (from: TerminalId, to: TerminalId) => void;
+  /** Cuántos terminales hay en total, para clampear el destino y saber si el
+   *  drag tiene sentido. */
+  paneCount?: number;
+  /** Overlay global del workspace. El panel usa `filters` para pintar su
+   *  barra (el usuario tiene que seguir viendo sus propios filtros) pero
+   *  hace la query y el filtrado en vivo con `applyGlobalOverride(filters,
+   *  globalOverride)` — así el overlay es un pasaje ortogonal, no una
+   *  edición destructiva de los filtros del terminal. */
+  globalOverride?: LogsGlobalOverride;
+  /** Bindings efectivos de los atajos. Se aplica el `pane`-scope adentro
+   *  del panel para poder resolverlos según cuál tenga el foco. */
+  shortcuts?: LogsShortcutMap;
+  /** Abre el modal de configuración de atajos desde el menú Preferencias. */
+  onOpenShortcuts?: () => void;
   /** `embedded` sólo cambia el CTA de "abrir consola completa": desde el
    *  #2250 los filtros viven en la barra del terminal en las dos variantes. */
   variant?: "full" | "embedded";
@@ -133,21 +183,51 @@ interface ConsoleState {
 /** UN terminal de la consola: backfill histórico propio + su vista derivada
  *  del ring buffer compartido.
  *
+ *  **Identidad por `id`** (URL), posición por `index` (workspace). Cada
+ *  instancia tiene su propio `useState<ConsoleState>` y sus propios `useEffect`
+ *  → aislamiento por diseño; ningún context ni event bus interno. Al reordenar
+ *  la lista de terminales, `key={id}` mantiene esta instancia viva y todo el
+ *  estado interno viaja con el contenido.
+ *
  *  **No toca el WS**: la conexión, el flush y los topics son de
  *  `LogsWorkspace` (ver el comentario de cabecera de ese archivo).
  *
  *  Agnóstico al contenedor — no rendea `Card`, `Modal`, `Drawer`, `<h1>` ni
  *  botón de cierre. En `/logs` el padre es una `Card`; en `/infraestructura`
  *  es el `InfraDetailDrawer`, que ya trae header y X. */
-export function LogsConsolePanel({
-  index, selection, filters, onPatchFilters, view, onPatchView,
+export function LogsTerminal({
+  id, index, name, onRename, minimized = false, onToggleMinimize,
+  showWindowBar = true,
+  selection, filters, onPatchFilters, view, onPatchView,
   liveLines, lags, wsState, onReconnect,
   splitFraction, onSplitFractionChange, targetBudget,
   isActive = false, onActivate,
   isZoomed = false, isCollapsed = false,
   onToggleZoom, onClose,
+  onMove, paneCount = 1,
+  globalOverride,
+  shortcuts, onOpenShortcuts,
   variant = "full", onOpenFullConsole,
-}: LogsConsolePanelProps) {
+}: LogsTerminalProps) {
+  // Nombre efectivo: si no hay custom, se deriva de la posición actual. **No
+  // se persiste** — al reordenar, `Terminal 3` pasa a ser `Terminal 1`
+  // automáticamente (pero un nombre custom no se toca).
+  const effectiveName = name || defaultTerminalName(index);
+  /** Filtros que efectivamente van a la query y al filtrado en vivo:
+   *  `filters` con el overlay global aplicado por encima. La barra sigue
+   *  mostrando `filters` propios — el overlay se ve en la barra global
+   *  arriba del workspace, no acá adentro. */
+  const effectiveFilters = useMemo(
+    () =>
+      applyGlobalOverride(
+        filters,
+        globalOverride ?? EMPTY_LOGS_GLOBAL_OVERRIDE,
+      ),
+    [filters, globalOverride],
+  );
+  const overlayActive = globalOverride
+    ? globalOverrideIsActive(globalOverride)
+    : false;
   const [state, setState] = useState<ConsoleState>({
     detachedAt: null,
     // Envolver por defecto: un mensaje cortado esconde justo la parte que
@@ -160,14 +240,70 @@ export function LogsConsolePanel({
     anchorMs: Date.now(),
     selection: EMPTY_LINE_SELECTION,
   });
-  /** Instante del último `Escape`, para el atajo de cerrar con dos seguidos.
-   *  Fuera de React: no hay nada que rendear con esto. */
-  const escArmedAt = useRef<number | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  /** Se ilumina el borde cuando estás arrastrando otro terminal por encima:
+   *  marca visualmente cuál va a ser el destino. Local del panel — es un
+   *  feedback visual, no viaja a URL. */
+  const [dropTarget, setDropTarget] = useState(false);
   const paused = state.pausedAt !== null;
   const follow = state.detachedAt === null;
   const patch = (p: Partial<ConsoleState>) =>
     setState((prev) => ({ ...prev, ...p }));
+
+  /** Wrapper de `onPatchFilters`: cuando el patch introduce un filtro
+   *  **narrow** —rango custom con fechas puestas, o una búsqueda no vacía—
+   *  auto-pausa el terminal Y lo re-ancla al final del resultado filtrado.
+   *
+   *  El motivo es semántico: quien tipea una búsqueda o elige "el tramo entre
+   *  las 14:00 y las 16:00 de ayer" NO está mirando el tail, está
+   *  investigando un pasado puntual. Además de congelar el live (que
+   *  seguiría empujando líneas nuevas), **hay que llevar los ojos al
+   *  resultado** — de nada sirve filtrar si la pantalla sigue mostrando el
+   *  scroll donde estaba. Por eso se suelta el detach (`follow=true` →
+   *  `detachedAt=null`) y se limpia el corte de "limpiar": el auto-scroll a
+   *  `scrollHeight` del feed enfoca la última línea del backfill nuevo, que
+   *  es donde razonablemente aparece "lo último que pasó" del tramo o el
+   *  match más reciente.
+   *
+   *  Auto-pausa es de UNA sola dirección: **no** se despausa al limpiar el
+   *  filtro, porque el usuario pudo haber pausado por otro motivo antes o
+   *  después. Se despausa manual desde la toolbar. */
+  const handlePatchFilters = (fp: Partial<LogsFiltersState>) => {
+    const introducesNarrowRange =
+      fp.preset === "custom" && (Boolean(fp.since) || Boolean(fp.until));
+    const introducesSearch =
+      (fp.q !== undefined && fp.q !== "") ||
+      (fp.regex !== undefined && fp.regex !== "");
+    if (introducesNarrowRange || introducesSearch) {
+      const focusPatch: Partial<ConsoleState> = {
+        detachedAt: null,
+        clearedAt: null,
+      };
+      if (!paused) focusPatch.pausedAt = new Date().toISOString();
+      patch(focusPatch);
+    }
+    onPatchFilters(fp);
+  };
+
+  /** Reset de todos los filtros "narrow" del terminal: niveles al default,
+   *  logger/búsqueda vaciados, rango al preset por defecto. Además
+   *  **despausa** — la pausa la había puesto `handlePatchFilters` justo por
+   *  esos filtros, así que limpiarlos sin despausar dejaría al terminal
+   *  congelado sin motivo visible. El encuadre (env, sources, textZoom) NO
+   *  se toca: son elección de qué terminal es este, no filtros que se
+   *  apilan. */
+  const handleResetFilters = () => {
+    patch({ pausedAt: null });
+    onPatchFilters({
+      levels: [...DEFAULT_LOG_LEVELS],
+      logger: "",
+      q: "",
+      regex: "",
+      preset: "1h",
+      since: "",
+      until: "",
+    });
+  };
 
   // Preferencia de columnas: localStorage por `tableId`, como el resto de las
   // tablas del panel. Es la misma consola en `/logs` y en el drawer de
@@ -210,24 +346,26 @@ export function LogsConsolePanel({
   );
 
   const range = useMemo(
-    () => resolveLogsRange(filters, state.anchorMs),
-    [filters, state.anchorMs],
+    () => resolveLogsRange(effectiveFilters, state.anchorMs),
+    [effectiveFilters, state.anchorMs],
   );
 
   // Sin fuentes o sin niveles el terminal no pide nada: no hay query que
-  // disparar ni topic al que suscribirse, y el feed lo explica.
-  const ready = hasSomethingToShow(filters);
+  // disparar ni topic al que suscribirse, y el feed lo explica. La check va
+  // sobre los filtros efectivos, aunque `sources` y `levels` no se sobreescriben
+  // desde el overlay global (por ahora).
+  const ready = hasSomethingToShow(effectiveFilters);
 
   const historyQuery = useQuery({
     queryKey: [
       "getBuscarLogs",
       {
-        env: filters.env,
+        env: effectiveFilters.env,
         targets: queryPlan.targets,
-        levels: filters.levels,
-        logger: filters.logger,
-        q: filters.q,
-        regex: filters.regex,
+        levels: effectiveFilters.levels,
+        logger: effectiveFilters.logger,
+        q: effectiveFilters.q,
+        regex: effectiveFilters.regex,
         since: range.since ?? "",
         until: range.until ?? "",
         limit: state.limit,
@@ -236,7 +374,9 @@ export function LogsConsolePanel({
     queryFn: () =>
       Promise.all(
         queryPlan.targets.map((t) =>
-          getBuscarLogs(filtersToServerParams(filters, t, range, state.limit)),
+          getBuscarLogs(
+            filtersToServerParams(effectiveFilters, t, range, state.limit),
+          ),
         ),
       ),
     enabled: ready,
@@ -268,10 +408,10 @@ export function LogsConsolePanel({
     return liveLines.filter(
       (l) =>
         matchesSelection(l, selection) &&
-        matchesLiveFilters(l, filters) &&
+        matchesLiveFilters(l, effectiveFilters) &&
         (cut === null || compareLogTs(l.ts, cut) <= 0),
     );
-  }, [liveLines, selection, filters, ready, state.pausedAt]);
+  }, [liveLines, selection, effectiveFilters, ready, state.pausedAt]);
 
   const visibleLags = useMemo(() => {
     const cut = state.pausedAt;
@@ -326,95 +466,201 @@ export function LogsConsolePanel({
   );
   const pickedIds = useMemo(() => toIdSet(picked), [picked]);
 
-  const handleSelectLine = (line: LogLineVM, extend: boolean) =>
-    patch({ selection: nextSelection(state.selection, line.id, extend) });
-
-  /** Atajos que necesitan el foco adentro (copiar, seleccionar todo). Van en
-   *  el contenedor y no en `document` para que, con cuatro terminales,
-   *  responda aquel donde está el foco. El `Escape` NO está acá — ver el
-   *  efecto de abajo. */
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement | null;
-    // Un `Ctrl+A` adentro del buscador selecciona el texto del buscador.
-    if (target?.closest("input, textarea, [contenteditable='true']")) return;
-
-    const mod = e.ctrlKey || e.metaKey;
-    if (!mod) return;
-
-    if (e.key.toLowerCase() === "a") {
-      if (lines.length === 0) return;
-      e.preventDefault();
-      patch({ selection: selectAll(lines) });
-      return;
-    }
-
-    if (e.key.toLowerCase() === "c") {
-      // Con texto marcado a mano gana la copia nativa: el usuario pidió ESE
-      // pedazo, no las filas enteras.
-      if (window.getSelection()?.toString()) return;
-      if (picked.length === 0) return;
-      e.preventDefault();
-      void navigator.clipboard.writeText(
-        e.shiftKey
-          ? formatLogLinesAsJson(picked)
-          : formatLogLinesAsText(picked),
-      );
-    }
+  /** Región (banda del split) donde vive un id. `single` cuando el feed no
+   *  está partido: se trata todo como una sola banda y `Shift`+click no tiene
+   *  frontera que respetar. */
+  const regionOfId = (id: string): FeedRegion => {
+    if (state.detachedAt === null) return "single";
+    for (const l of split.staticLines) if (l.id === id) return "static";
+    for (const l of split.freshLines) if (l.id === id) return "live";
+    return "single";
   };
 
-  // El `Escape` se escucha en `window` y no en el contenedor: para apretarlo
-  // el foco tendría que estar adentro del terminal, y salvo que acabes de
-  // clickear una fila está en el `body`. Era el motivo por el que el atajo
-  // anunciado en el menú no hacía nada.
-  //
-  // Con cuatro terminales hay que elegir a quién le habla: **manda el foco y,
-  // si nadie lo tiene, el mouse encima**. Si no aplica ninguno, el Escape no
-  // es para ningún terminal y no pasa nada.
-  const escState = useRef({
-    hasSel: false,
-    isActive: false,
-    onClose: undefined as (() => void) | undefined,
-  });
-  escState.current = {
-    hasSel: hasSelection(state.selection),
+  const handleSelectLine = (
+    line: LogLineVM,
+    extend: boolean,
+    region: FeedRegion,
+  ) => {
+    // Con el feed partido en dos, extender el rango de la banda estática a la
+    // viva (o al revés) fabrica un tramo con todo lo que hay entremedio — que
+    // no es lo que el usuario está tocando y arrastra a la copia líneas que
+    // no ve. El corte se detecta comparando la región del click con la del
+    // ancla; si difieren, el `Shift` degrada a click simple.
+    if (extend && state.selection.anchorId !== null) {
+      const anchorRegion = regionOfId(state.selection.anchorId);
+      if (
+        anchorRegion !== "single" &&
+        region !== "single" &&
+        anchorRegion !== region
+      ) {
+        patch({ selection: nextSelection(state.selection, line.id, false) });
+        return;
+      }
+    }
+    patch({ selection: nextSelection(state.selection, line.id, extend) });
+  };
+
+  /** Ref con lo que el listener global necesita ver en cada tick — evita
+   *  reinstalar el listener por cambio de `lines`, `picked`, `isActive`,
+   *  etc. El listener sí se reinstala cuando cambian los BINDINGS, para
+   *  refrescar los `if` de match. */
+  const kbdState = useRef({
+    lines,
+    picked,
     isActive,
     onClose,
+    hasSel: hasSelection(state.selection),
+    isSingle: paneCount <= 1,
+    filters,
+    view,
+    canLoadMore: false,
+    handleFollowChangeTrue: () => {},
+    handleTogglePause: () => {},
+    handleClear: () => {},
+    handleReload: () => {},
+    handleOpenShortcuts: undefined as (() => void) | undefined,
+  });
+
+  // Chord tracker (armado de la primera tecla). Fuera del state: nadie
+  // rendea con esto.
+  const chordArmedRef = useRef<{ key: string; at: number } | null>(null);
+
+  // Actions dispararbles desde el matcher. Cada una preserva sus
+  // pre-condiciones (menú abierto, texto marcado, foco en pane).
+  const dispatchAction = (id: string): boolean => {
+    const s = kbdState.current;
+    switch (id) {
+      case "copySelection": {
+        // Con texto marcado a mano gana la copia nativa: el usuario pidió
+        // ESE pedazo, no las filas enteras.
+        if (window.getSelection()?.toString()) return false;
+        if (s.picked.length === 0) return false;
+        void navigator.clipboard.writeText(formatLogLinesAsText(s.picked));
+        return true;
+      }
+      case "copyJson": {
+        if (window.getSelection()?.toString()) return false;
+        if (s.picked.length === 0) return false;
+        void navigator.clipboard.writeText(formatLogLinesAsJson(s.picked));
+        return true;
+      }
+      case "selectAll": {
+        if (s.lines.length === 0) return false;
+        patch({ selection: selectAll(s.lines) });
+        return true;
+      }
+      case "closeTerminal": {
+        if (!s.onClose) return false;
+        s.onClose();
+        return true;
+      }
+      case "togglePause": {
+        s.handleTogglePause();
+        return true;
+      }
+      case "jumpToBottom": {
+        s.handleFollowChangeTrue();
+        return true;
+      }
+      case "clearTerminal": {
+        s.handleClear();
+        return true;
+      }
+      case "reloadHistory": {
+        s.handleReload();
+        return true;
+      }
+      default:
+        return false;
+    }
   };
 
   useEffect(() => {
+    // Sin bindings (embed, o config vacía) no hay nada que escuchar.
+    if (!shortcuts) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // Un menú abierto se lleva el Escape (lo cierra `MenuBar`): cerrarlo no
-      // arma el atajo, o cerrar un menú dejaría el terminal a un Esc de
-      // desaparecer.
+      // Un menú abierto se lleva el Escape (lo cierra `MenuBar`) y cualquier
+      // otra tecla se está dirigiendo al menú, no al pane.
       if (document.querySelector("[data-logs-menu]")) return;
-      // Sólo responde el terminal con el foco, que es el que lleva el borde
-      // marcado. Con un solo terminal `isActive` es false y no hay nada que
-      // cerrar (`onClose` tampoco existe), así que el atajo queda inerte.
-      if (!escState.current.isActive) return;
 
-      e.preventDefault();
-      // Primer Esc: limpia la selección si hay. Segundo seguido (o el primero
-      // si no había nada seleccionado) cierra el terminal. La ventana de
-      // 700ms separa "dos veces seguidas" de "dos veces en la sesión".
-      if (escState.current.hasSel) {
-        patch({ selection: EMPTY_LINE_SELECTION });
-        escArmedAt.current = Date.now();
+      // Los atajos scope=pane sólo responden en el terminal con foco. Con un
+      // solo terminal no hay ambigüedad y `isActive` es false — pero igual
+      // hay que responder, porque el usuario sólo tiene ESE terminal.
+      const s = kbdState.current;
+      const paneCanReceive = s.isSingle || s.isActive;
+
+      const target = e.target as HTMLElement | null;
+      const inInput = Boolean(
+        target?.closest("input, textarea, [contenteditable='true']"),
+      );
+
+      const part = eventToBinding(e);
+      if (!part) return;
+
+      // Chord: si hay una primera tecla armada y la segunda llega a tiempo,
+      // formamos el binding `A B`. Sino, `part` solo.
+      const now =
+        typeof performance !== "undefined" ? performance.now() : Date.now();
+      const armed = chordArmedRef.current;
+      const chord =
+        armed && now - armed.at < 700 ? `${armed.key} ${part}` : null;
+
+      // Encontrar el shortcut que matchea. Priorizamos chord sobre single —
+      // sino, la primera tecla dispararía la acción del single-binding y el
+      // chord nunca completaría.
+      const tryFire = (candidate: string): boolean => {
+        for (const id of Object.keys(shortcuts) as (keyof LogsShortcutMap)[]) {
+          const binding = shortcuts[id];
+          if (!binding || binding !== candidate) continue;
+          // `selectAll` y `copySelection`/`copyJson` no deben pisar el
+          // Ctrl+A / Ctrl+C nativo dentro de un input: si el usuario está
+          // escribiendo, pertenece al input.
+          if (
+            inInput &&
+            (id === "selectAll" || id === "copySelection" || id === "copyJson")
+          ) {
+            continue;
+          }
+          if (!paneCanReceive) continue;
+          const handled = dispatchAction(id as string);
+          if (handled) {
+            e.preventDefault();
+            e.stopPropagation();
+            chordArmedRef.current = null;
+            return true;
+          }
+        }
+        return false;
+      };
+
+      if (chord && tryFire(chord)) return;
+      if (tryFire(part)) return;
+
+      // Ninguna acción matcheó. ¿Alguna esperando este `part` como primera
+      // tecla de un chord? Si sí, armamos.
+      const isFirstOfChord = Object.values(shortcuts).some((b) => {
+        const parts = parseBinding(b);
+        return parts.length === 2 && parts[0] === part;
+      });
+
+      if (isFirstOfChord && paneCanReceive) {
+        // Caso especial: el chord `Escape …` sigue haciendo lo del Esc
+        // "clear selection" en la primera tecla — es el patrón heredado de
+        // #2250 y evita que rebindear a `Escape Escape` pierda ese gesto.
+        if (part === "Escape" && s.hasSel && !inInput) {
+          e.preventDefault();
+          patch({ selection: EMPTY_LINE_SELECTION });
+        }
+        chordArmedRef.current = { key: part, at: now };
         return;
       }
-      const armed =
-        escArmedAt.current !== null && Date.now() - escArmedAt.current < 700;
-      if (armed && escState.current.onClose) {
-        escArmedAt.current = null;
-        escState.current.onClose();
-        return;
-      }
-      escArmedAt.current = Date.now();
+
+      chordArmedRef.current = null;
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [shortcuts]);
 
   // ---- Render -------------------------------------------------------------
 
@@ -422,6 +668,32 @@ export function LogsConsolePanel({
    *  (decisión #14 del `_VIEW.md`), ahora en forma de corte. */
   const handleFollowChange = (next: boolean) =>
     patch({ detachedAt: next ? null : new Date().toISOString() });
+  const handleTogglePause = () =>
+    patch({ pausedAt: paused ? null : new Date().toISOString() });
+  const handleClear = () =>
+    patch({ clearedAt: new Date().toISOString() });
+  const handleReload = () =>
+    patch({ anchorMs: Date.now(), limit: PAGE_SIZE, clearedAt: null });
+
+  // Refrescamos las refs para el listener global de shortcuts en cada render
+  // — sin esto, `dispatchAction` vería una snapshot vieja de `lines`,
+  // `picked`, `hasSel`, etc.
+  kbdState.current = {
+    lines,
+    picked,
+    isActive,
+    onClose,
+    hasSel: hasSelection(state.selection),
+    isSingle: paneCount <= 1,
+    filters,
+    view,
+    canLoadMore: backfill.length >= state.limit && state.limit < MAX_LIMIT,
+    handleFollowChangeTrue: () => handleFollowChange(true),
+    handleTogglePause,
+    handleClear,
+    handleReload,
+    handleOpenShortcuts: onOpenShortcuts,
+  };
 
   const freshCount = split.freshLines.length;
   // Partir sólo tiene sentido si hay vivo produciendo: con `live=0` o en
@@ -435,29 +707,17 @@ export function LogsConsolePanel({
   // Sin fuentes o sin niveles el terminal no está vacío por falta de datos:
   // está esperando que le digan qué mirar, y el copy lo dice con ese verbo.
   const emptyLabel =
-    missingSelectionLabel(filters) ??
+    missingSelectionLabel(effectiveFilters) ??
     "No hay logs para estos filtros en la ventana elegida. Probá ampliar el rango o marcar más niveles.";
 
-  // Colapsado por el zoom de otro terminal: se rendea sólo el rail. El
-  // componente **sigue montado** — desmontarlo perdería su histórico
-  // cargado, su selección de líneas y su corte de "limpiar" — y por eso el
-  // rail puede decir cuántas líneas tiene sin que nadie las cuente por él.
-  if (isCollapsed) {
-    return (
-      <button
-        type="button"
-        onClick={onToggleZoom}
-        className="h-6 w-full flex items-center gap-2 px-2 border-l-2 border-transparent bg-default-100 hover:bg-default-200 font-mono text-[10px] text-default-500 outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        <span className="shrink-0 font-semibold tabular-nums">[{index}]</span>
-        <span className="truncate min-w-0">{describeSelection(selection)}</span>
-        <span className="ml-auto shrink-0 tabular-nums text-default-600">
-          {lines.length}
-        </span>
-        <span className="shrink-0">líneas</span>
-      </button>
-    );
-  }
+  // Reducido a chrome (minimizado por el usuario o colapsado por el zoom de
+  // otro terminal). El componente **sigue montado** — desmontarlo perdería
+  // su histórico cargado, su selección de líneas y su corte de "limpiar" —
+  // y por eso el rail puede pintar la barra de ventana sin re-cargar nada.
+  //
+  // El outer div sigue siendo drop-target del reorden, así podés arrastrar
+  // uno visible sobre un minimizado y intercambiar posiciones.
+  const reducedToChrome = minimized || isCollapsed;
 
   return (
     // `onKeyDown` en el contenedor: los eventos burbujean desde la fila
@@ -477,17 +737,84 @@ export function LogsConsolePanel({
       // ganarle al `click` de la fila (que selecciona) y a los botones de la
       // barra, que si no tendrían que avisar cada uno.
       onMouseDownCapture={onActivate}
-      // El borde vive siempre — transparente cuando no tiene el foco — para
-      // que activar un terminal no mueva 1px el layout de los otros.
-      className={`flex flex-col h-full min-h-0 min-w-0 gap-2 rounded-md border ${
-        isActive ? "border-primary" : "border-transparent"
+      // Drop target del reorden: aceptamos si el payload trae un índice de
+      // otro terminal. El `dragover` DEBE `preventDefault` para habilitar el
+      // drop; sin eso el browser lo cancela en silencio y el `onDrop` no
+      // dispara. Con un solo terminal no hay a quién mover, así que no se
+      // instala.
+      onDragOver={
+        onMove
+          ? (e) => {
+              const raw = e.dataTransfer.types.includes("text/plain");
+              if (!raw) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (!dropTarget) setDropTarget(true);
+            }
+          : undefined
+      }
+      onDragLeave={
+        onMove
+          ? (e) => {
+              // El `dragleave` dispara también al pasar entre hijos del panel:
+              // sólo apagamos el highlight cuando salimos DEL panel entero.
+              if (!(e.currentTarget as HTMLElement).contains(
+                e.relatedTarget as Node | null,
+              )) {
+                setDropTarget(false);
+              }
+            }
+          : undefined
+      }
+      onDrop={
+        onMove
+          ? (e) => {
+              e.preventDefault();
+              setDropTarget(false);
+              const from = e.dataTransfer.getData("text/plain");
+              // Payload vacío o el propio terminal: no hay nada que mover.
+              if (!from || from === id) return;
+              onMove(from, id);
+            }
+          : undefined
+      }
+      // El borde vive siempre — transparente cuando no hay drop — para que
+      // el highlight de drop no mueva 1px el layout de los otros. El foco lo
+      // señala la barra de ventana con su fondo, así que el outer no marca
+      // active para no duplicar la señal.
+      className={`flex flex-col h-full min-h-0 min-w-0 rounded-md border ${
+        dropTarget
+          ? "border-primary border-dashed bg-primary-50/30"
+          : "border-transparent"
       }`}
-      onKeyDown={handleKeyDown}
     >
+      {showWindowBar && (
+        <LogsTerminalWindowBar
+          id={id}
+          index={index}
+          name={effectiveName}
+          onRename={onRename ?? (() => {})}
+          paneCount={paneCount}
+          minimized={minimized}
+          onToggleMinimize={onToggleMinimize ?? (() => {})}
+          isZoomed={isZoomed}
+          onToggleZoom={onToggleZoom}
+          onClose={onClose}
+          isActive={isActive}
+          onActivate={onActivate}
+          canDrag={!!onMove}
+        />
+      )}
+
+      {!reducedToChrome && (
+        <div className="flex-1 min-h-0 flex flex-col gap-2 pt-2">
       <LogsFilterBar
         index={index}
+        paneCount={paneCount}
+        overlayActive={overlayActive}
         filters={filters}
-        onPatch={onPatchFilters}
+        onPatch={handlePatchFilters}
+        onResetFilters={handleResetFilters}
         sources={sourcesQuery.data}
         sourcesLoading={sourcesQuery.isLoading}
         sourcesError={sourcesQuery.isError ? sourcesQuery.error : null}
@@ -507,28 +834,31 @@ export function LogsConsolePanel({
             // recargar vuelve a anclar la ventana y suelta el corte de
             // "limpiar". Lo que el histórico vuelva a traer se dedupea contra
             // el vivo por identidad de línea, así que no se duplica nada.
-            onReload={() =>
-              patch({ anchorMs: Date.now(), limit: PAGE_SIZE, clearedAt: null })
-            }
+            onReload={handleReload}
             isFetching={historyQuery.isFetching}
-            onClear={() => patch({ clearedAt: new Date().toISOString() })}
+            onClear={handleClear}
             onDownload={() =>
-              downloadLogs(lines, downloadContext(filters, selection))
+              downloadLogs(lines, downloadContext(effectiveFilters, selection))
             }
             canDownload={lines.length > 0}
-            isZoomed={isZoomed}
-            onToggleZoom={onToggleZoom}
-            onClose={onClose}
+            onOpenShortcuts={onOpenShortcuts}
           />
         }
         actions={
       <LogsToolbar
         live={view.live}
         paused={paused}
-        onToggleLive={() => onPatchView({ live: !view.live })}
-        onTogglePause={() =>
-          patch({ pausedAt: paused ? null : new Date().toISOString() })
-        }
+        onToggleLive={() => {
+          const nextLive = !view.live;
+          onPatchView({ live: nextLive });
+          // Enganchar live con el pane pausado no muestra líneas nuevas: la
+          // pausa la pudo haber puesto un filtro anterior (auto-pause) y el
+          // usuario que clickea "en vivo" espera ver el tail flowing, no
+          // seguir mirando lo congelado. Al **desenganchar** no se toca la
+          // pausa — quien pause y desconecte tiene motivo para dejarlo así.
+          if (nextLive && paused) patch({ pausedAt: null });
+        }}
+        onTogglePause={handleTogglePause}
         endContent={
           <>
             {picked.length > 0 && (
@@ -585,8 +915,8 @@ export function LogsConsolePanel({
 
       <LogsStatusBar
         lineCount={lines.length}
-        rangeLabel={rangeLabel(range, filters.preset)}
-        levels={filters.levels}
+        rangeLabel={rangeLabel(range, effectiveFilters.preset)}
+        levels={effectiveFilters.levels}
         sourceCount={selection.length}
         lagCount={visibleLags.length}
         detachedAt={state.detachedAt}
@@ -600,6 +930,8 @@ export function LogsConsolePanel({
           patch({ limit: Math.min(MAX_LIMIT, state.limit + PAGE_SIZE) })
         }
       />
+        </div>
+      )}
     </div>
   );
 }

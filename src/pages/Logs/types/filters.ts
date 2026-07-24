@@ -6,6 +6,7 @@ import {
   RANGO_HORAS_LABELS,
   type RangoHorasKey,
 } from "../../../components/SelectorRangoHoras/utils/rangoHoras";
+import type { TerminalId } from "./terminal";
 
 /** Selección del árbol de fuentes: lista de `log_key` (un componente) y/o
  *  `log_key_pattern` (un slug entero) tal cual vienen de `/logs/sources`, más
@@ -132,8 +133,9 @@ export interface LogsViewState {
    *  línea de log es ancha, no alta, así que partir el ancho a la mitad es la
    *  operación más cara que se le puede hacer a esta pantalla. */
   layout: LogsLayoutMode;
-  /** Terminal maximizado (id, 1-based); 0 = ninguno. */
-  zoom: number;
+  /** Terminal maximizado (por `TerminalId`); `""` = ninguno. Es por ID y no
+   *  por posición: al reordenar el zoom sigue al contenido, no al slot. */
+  zoom: TerminalId | "";
 }
 
 export type LogsLayoutMode = "stack" | "grid";
@@ -143,9 +145,69 @@ export const LOGS_LAYOUT_MODES = new Set<string>(["stack", "grid"]);
 export const DEFAULT_LOGS_VIEW: LogsViewState = {
   live: true,
   layout: "stack",
-  zoom: 0,
+  zoom: "",
 };
 
 /** Techo de terminales. Cuatro es lo que entra en una pantalla sin que cada
  *  uno deje de ser legible, y es el techo que fija el plan #2249. */
 export const MAX_LOGS_PANES = 4;
+
+/** Overlay global aplicado por encima de los filtros de cada terminal. Se
+ *  usa para correlacionar N terminales contra el MISMO instante o texto: el
+ *  caso motivante fue "veo un error acá y quiero ver qué pasaba en otros dos
+ *  servicios a la misma hora".
+ *
+ *  Cada campo se activa por su propio flag. Cuando `useRange` está prendido,
+ *  el override reemplaza `preset/since/until` de todos los terminales; cuando
+ *  `useSearch` está prendido, reemplaza `q` y `regex` (excluyentes, como en
+ *  la barra por terminal).
+ *
+ *  Los valores propios de cada terminal NO se pisan — quedan en el estado
+ *  para reaparecer apenas se apaga el flag global. Es un overlay puro. */
+export interface LogsGlobalOverride {
+  useRange: boolean;
+  preset: LogsRangePreset;
+  since: string;
+  until: string;
+  useSearch: boolean;
+  /** Con `regex` no vacío, `q` va vacío y viceversa: el consumo del server
+   *  también los trata como excluyentes desde una sola caja. */
+  q: string;
+  regex: string;
+}
+
+export const EMPTY_LOGS_GLOBAL_OVERRIDE: LogsGlobalOverride = {
+  useRange: false,
+  preset: "1h",
+  since: "",
+  until: "",
+  useSearch: false,
+  q: "",
+  regex: "",
+};
+
+/** ¿El overlay está haciendo algo? */
+export function globalOverrideIsActive(o: LogsGlobalOverride): boolean {
+  return o.useRange || o.useSearch;
+}
+
+/** Reemplaza en `f` los campos que el overlay decida pisar. Sin overlay
+ *  activo devuelve el mismo objeto (referencial) para no invalidar los
+ *  `useMemo` que dependen de `filters`. */
+export function applyGlobalOverride(
+  f: LogsFiltersState,
+  o: LogsGlobalOverride,
+): LogsFiltersState {
+  if (!o.useRange && !o.useSearch) return f;
+  const next: LogsFiltersState = { ...f };
+  if (o.useRange) {
+    next.preset = o.preset;
+    next.since = o.since;
+    next.until = o.until;
+  }
+  if (o.useSearch) {
+    next.q = o.q;
+    next.regex = o.regex;
+  }
+  return next;
+}

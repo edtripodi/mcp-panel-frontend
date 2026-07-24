@@ -4,7 +4,7 @@ import type { LogFeedItem, LogLineVM } from "../types/logLine";
 import { formatLogTime } from "../utils/formatLogTime";
 import type { LogsFeedZoom } from "../utils/feedZoom";
 import type { LogColumnKey } from "../utils/logColumns";
-import { LogsFeed } from "./LogsFeed";
+import { LogsFeed, type FeedRegion } from "./LogsFeed";
 import { ResizeHandle } from "./ResizeHandle";
 
 export interface LogsSplitFeedProps {
@@ -31,7 +31,7 @@ export interface LogsSplitFeedProps {
   columns: TableColumnVisibility<LogColumnKey>;
   isLoading: boolean;
   emptyLabel: string;
-  onSelectLine?: (line: LogLineVM, extend: boolean) => void;
+  onSelectLine?: (line: LogLineVM, extend: boolean, region: FeedRegion) => void;
   selectedIds?: ReadonlySet<string>;
   hoveredSource?: string | null;
   onHoverSource?: (source: string | null) => void;
@@ -125,6 +125,7 @@ export function LogsSplitFeed({
           selectedIds={selectedIds}
           hoveredSource={hoveredSource}
           onHoverSource={onHoverSource}
+          region={isSplit ? "static" : "single"}
         />
       </div>
 
@@ -155,6 +156,7 @@ export function LogsSplitFeed({
             selectedIds={selectedIds}
             hoveredSource={hoveredSource}
             onHoverSource={onHoverSource}
+            region="live"
           />
         </div>
       ) : null}
