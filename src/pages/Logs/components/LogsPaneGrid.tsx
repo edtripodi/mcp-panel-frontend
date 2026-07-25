@@ -68,18 +68,15 @@ export function LogsPaneGrid({
     );
   }
 
-  // Grid: con un solo pane, ocupa todo el alto. Con 2+, GridLayout reparte
-  // ancho y alto en 2/3/4 celdas.
-  if (count === 1) {
-    return (
-      <div className="flex-1 min-h-0 flex flex-col">
-        <div className="flex-1 min-h-0 flex flex-col min-w-0">
-          {panes[0].node}
-        </div>
-      </div>
-    );
-  }
-
+  // Grid: siempre a través de `GridLayout`, incluso con un solo terminal (que
+  // colapsa a una única celda sin handles). Bifurcar el árbol según `count`
+  // hacía que al abrir un segundo terminal cambiara el chain de padres del
+  // primero (`{pane.node}` colgaba de un `<div>` en count=1 y pasaba a colgar
+  // de `<GridLayout>` en count>=2). Aunque `key={pane.id}` seguía siendo el
+  // mismo, la key sólo reconcilia dentro de un mismo padre — con la ruta
+  // cambiada, React desmontaba y remontaba `LogsTerminal` perdiendo todo el
+  // `useState<ConsoleState>` interno: el corte de detach, la selección de
+  // líneas, la pausa y el corte de "limpiar" se iban al toco.
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 flex flex-col">
@@ -107,8 +104,12 @@ interface GridLayoutProps {
  *  los terminales y las pares los separadores, así que un terminal que ocupa
  *  las dos columnas hace `span 3` — se lleva también la pista del handle.
  *
- *  2 → lado a lado · 3 → dos arriba y uno ancho abajo · 4 → 2x2. */
+ *  1 → celda única (sin handles) · 2 → lado a lado · 3 → dos arriba y uno
+ *  ancho abajo · 4 → 2x2. */
 const GRID_CELLS: Record<number, ReadonlyArray<{ column: string; row: string }>> = {
+  1: [
+    { column: "1", row: "1" },
+  ],
   2: [
     { column: "1", row: "1" },
     { column: "3", row: "1" },
@@ -131,6 +132,12 @@ function GridLayout({
 }: GridLayoutProps) {
   const count = panes.length;
   const cells = GRID_CELLS[count] ?? GRID_CELLS[4];
+  // Con un solo terminal el grid es de una pista por eje: no hay handles y la
+  // celda ocupa el 100%. Con 2+ aparece la pista de handle y la segunda
+  // columna; con 3+ además la segunda fila. Mantener siempre el mismo
+  // GridLayout como padre del `<div key={pane.id}>` evita que el terminal se
+  // remonte al agregar otro (ver comentario en `LogsPaneGrid`).
+  const twoCols = count >= 2;
   const twoRows = count >= 3;
 
   return (
@@ -142,7 +149,9 @@ function GridLayout({
       // encima de su fracción y el segundo terminal se derramaba fuera de la
       // Card.
       style={{
-        gridTemplateColumns: `minmax(0, ${col}fr) 6px minmax(0, ${1 - col}fr)`,
+        gridTemplateColumns: twoCols
+          ? `minmax(0, ${col}fr) 6px minmax(0, ${1 - col}fr)`
+          : "minmax(0, 1fr)",
         gridTemplateRows: twoRows
           ? `minmax(0, ${row}fr) 6px minmax(0, ${1 - row}fr)`
           : "minmax(0, 1fr)",
@@ -165,15 +174,17 @@ function GridLayout({
           pista — porque miden el contenedor con `parentElement`: envolverlos
           en un div les daría por referencia el wrapper y el arrastre saldría
           descalibrado. */}
-      <ResizeHandle
-        orientation="vertical"
-        cell={{ column: "2", row: "1" }}
-        value={col}
-        onChange={onColChange}
-        min={MIN_GRID_FRACTION}
-        max={1 - MIN_GRID_FRACTION}
-        label="Repartir el ancho entre el terminal 1 y el 2"
-      />
+      {twoCols && (
+        <ResizeHandle
+          orientation="vertical"
+          cell={{ column: "2", row: "1" }}
+          value={col}
+          onChange={onColChange}
+          min={MIN_GRID_FRACTION}
+          max={1 - MIN_GRID_FRACTION}
+          label="Repartir el ancho entre el terminal 1 y el 2"
+        />
+      )}
 
       {twoRows && (
         <ResizeHandle
