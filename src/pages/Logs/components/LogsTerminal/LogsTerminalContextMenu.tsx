@@ -68,10 +68,19 @@ const PANEL_W = 320;
  *  problema (trampa K del CLAUDE.md §12) — un panel `absolute` queda
  *  recortado por el `overflow-hidden` del `CardBody`. */
 export function LogsTerminalContextMenu({
-  at, onClose,
-  selectionCount, selectionRangeLabel,
-  onCopyText, onCopyJson, copyTextBinding, copyJsonBinding,
-  targets, resolvedRangeLabel, offset, onOffsetChange, onApply,
+  at,
+  onClose,
+  selectionCount,
+  selectionRangeLabel,
+  onCopyText,
+  onCopyJson,
+  copyTextBinding,
+  copyJsonBinding,
+  targets,
+  resolvedRangeLabel,
+  offset,
+  onOffsetChange,
+  onApply,
 }: LogsTerminalContextMenuProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -89,9 +98,7 @@ export function LogsTerminalContextMenu({
         ? Math.max(8, at.y - ESTIMATED_H)
         : at.y;
     const left =
-      at.x + PANEL_W > window.innerWidth
-        ? Math.max(8, at.x - PANEL_W)
-        : at.x;
+      at.x + PANEL_W > window.innerWidth ? Math.max(8, at.x - PANEL_W) : at.x;
     setPos({ top, left });
   }, [at]);
 
@@ -298,7 +305,10 @@ interface OffsetEditorProps {
  *  eventos NO cierran el menú porque el listener `pointerdown` sólo cierra
  *  si el click cae fuera del panel (ref del padre). */
 function OffsetEditor({
-  offset, onOffsetChange, applyPreset, changeSide,
+  offset,
+  onOffsetChange,
+  applyPreset,
+  changeSide,
 }: OffsetEditorProps) {
   return (
     <div className="px-2 py-1.5 border-t border-divider space-y-1.5">
@@ -326,7 +336,11 @@ function OffsetEditor({
         <button
           type="button"
           onClick={() => onOffsetChange({ linked: !offset.linked })}
-          aria-label={offset.linked ? "Desligar antes/después" : "Sincronizar antes/después"}
+          aria-label={
+            offset.linked
+              ? "Desligar antes/después"
+              : "Sincronizar antes/después"
+          }
           className={`ml-auto p-1 rounded border ${
             offset.linked
               ? "border-primary bg-primary-50 text-primary"
@@ -337,7 +351,7 @@ function OffsetEditor({
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="flex flex-col w-full">
         <OffsetSideInput
           label="Antes"
           ms={offset.beforeMs}
