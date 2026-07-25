@@ -24,7 +24,7 @@ export interface PlanChipProps {
 
 /** Chip compacto del plan de origen. Se monta en la fila de status del
  *  header de los JobDetail y en los `CommitDetailAccordion` de la vista
- *  Infraestructura (cuando el BE emite `linked_plan_ref`, FR #2163).
+ *  Infraestructura, derivado de `linked_plan_ref` (FR #2163).
  *
  *  Comportamiento (post-Fase 9 #2180):
  *  - **Click** → `onOpen(planId)` (típicamente abre `PlansModal`).

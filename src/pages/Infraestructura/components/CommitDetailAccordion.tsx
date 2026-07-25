@@ -21,14 +21,23 @@ const DEFAULT_LIMIT = 10;
 export interface CommitDetailAccordionProps {
   serviceSlug: string;
   /** Worktree label del que fetchear los últimos commits. `null` cuando la
-   *  fila no matchea ningún worktree conocido (ej. build sobre ref remota
-   *  sin worktree local) — el panel degrada a "sin rama asociada". */
+   *  fila no matchea ningún worktree remoto conocido (ej. build sobre ref
+   *  que no está checked-out en el sandbox) — el panel degrada a
+   *  `currentCommitFallback` si está y, en última instancia, al mensaje
+   *  "sin worktree en el sandbox". */
   worktreeLabel: string | null;
   /** SHA (largo o corto) del commit que corre en este contexto (build
    *  actual, worktree HEAD, deploy activo). Se destaca con border-primary
    *  y chip "commit actual" en el listado. `null` = no hay commit
    *  destacado (ej. la fila representa una acción sin sha resuelto todavía). */
   currentSha: string | null;
+  /** Fallback del "commit actual" para cuando el fetch a `recent_commits`
+   *  no lo resuelve (worktree ausente o SHA fuera de los últimos 10). El
+   *  caller lo compone de las HEADs de los worktrees remotos que ya vienen
+   *  en el mount enriquecido (mount.worktrees[].git + appliedGit del bulk).
+   *  Cuando está, se renderiza como bloque `commit actual` y se suprime el
+   *  mensaje vacío. */
+  currentCommitFallback?: MountCommit | null;
   /** Ref textual del contexto (branch/tag) — sólo para el label del vacío
    *  "sin commits en <ref>". Puede omitirse. */
   refLabel?: string | null;
@@ -60,6 +69,7 @@ export function CommitDetailAccordion({
   serviceSlug,
   worktreeLabel,
   currentSha,
+  currentCommitFallback = null,
   refLabel,
   onOpenPlan,
   hideCurrentCommit = false,
@@ -104,7 +114,8 @@ export function CommitDetailAccordion({
         (c) => c.sha === currentSha || c.sha.startsWith(currentSha),
       )
     : -1;
-  const currentCommit = currentIdx >= 0 ? commits[currentIdx] : null;
+  const currentFromQuery = currentIdx >= 0 ? commits[currentIdx] : null;
+  const currentCommit = currentFromQuery ?? currentCommitFallback;
   const history = commits.filter((_, i) => i !== currentIdx);
 
   return (
@@ -147,7 +158,15 @@ export function CommitDetailAccordion({
 
       {!enabled && !currentCommit && (
         <p className="text-default-500 italic py-1">
-          Sin rama asociada — no hay historial disponible.
+          Sin worktree en el sandbox para
+          {refLabel ? (
+            <>
+              {" "}<code className="font-mono">{refLabel}</code>
+            </>
+          ) : (
+            " esta ref"
+          )}
+          {" "}— no hay historial disponible.
         </p>
       )}
 

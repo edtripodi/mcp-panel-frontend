@@ -6,6 +6,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import type {
   BuildRequest,
   LocalDev,
+  MountBulkAppliedGit,
+  MountCommit,
   MountState,
   PlanKind,
 } from "../../../../api/types";
@@ -30,15 +32,24 @@ interface Props {
    *  fallback cuando el detalle `/mount` no trae git (caso canonical, que es
    *  el 99% — `worktrees` vacío). Sin esto el badge `sbx` nunca prende. */
   appliedHeadSha: string | null;
+  /** Git enriquecido del worktree aplicado (subject/author/at del HEAD), del
+   *  mismo bulk que `appliedHeadSha`. Se usa para sintetizar el "commit
+   *  actual" del accordion cuando el build apunta a un SHA que corre en
+   *  sandbox pero cuya ref no tiene worktree remoto checked-out (ej. build
+   *  por tag). */
+  appliedGit: MountBulkAppliedGit | null;
   onRequestDeploy: (version: string) => void;
   onOpenDrawer: (key: string) => void;
   onOpenPlan?: (planId: number, kind: PlanKind) => void;
   /** Click sobre el hash de un build → abre drawer left-side con detalle
-   *  del commit + `PlanChip` cuando el BE emita `linked_plan_ref`. */
+   *  del commit + `PlanChip` derivado de `linked_plan_ref` (FR #2163). Se
+   *  pasa el `build` entero para que el drawer pueda mostrar version, quién
+   *  lo pidió y cuándo aun cuando el worktree no esté disponible. */
   onOpenCommitDrawer: (input: {
     sha: string;
     ref: string;
     worktreeLabel: string | null;
+    build: BuildRequest;
   }) => void;
 }
 
@@ -64,6 +75,7 @@ export function BeUnifiedRegistrySection({
   devsById,
   canPromoteProd,
   appliedHeadSha,
+  appliedGit,
   onRequestDeploy,
   onOpenDrawer,
   onOpenPlan,
@@ -141,6 +153,42 @@ export function BeUnifiedRegistrySection({
     }
     return map;
   }, [mount]);
+
+  const localCommitBySha = useMemo(() => {
+    const map = new Map<string, MountCommit>();
+    const push = (git: {
+      head_sha: string | null;
+      head_short?: string | null;
+      head_subject: string | null;
+      head_author: string | null;
+      head_author_email?: string | null;
+      head_at: string | null;
+    }) => {
+      if (
+        !git.head_sha ||
+        !git.head_subject ||
+        !git.head_author ||
+        !git.head_at
+      ) {
+        return;
+      }
+      map.set(git.head_sha, {
+        sha: git.head_sha,
+        short: git.head_short ?? git.head_sha.slice(0, 7),
+        subject: git.head_subject,
+        author_name: git.head_author,
+        author_email: git.head_author_email ?? "",
+        at: git.head_at,
+        parents: [],
+        linked_plan_ref: null,
+      });
+    };
+    for (const wt of normalizeMountWorktrees(mount)) {
+      if (wt.git) push(wt.git);
+    }
+    if (appliedGit) push(appliedGit);
+    return map;
+  }, [mount, appliedGit]);
 
   return (
     <section aria-labelledby="be-registry-heading" className="space-y-2">
@@ -339,6 +387,7 @@ export function BeUnifiedRegistrySection({
                                   sha: b.result!.sha,
                                   ref: b.git_ref,
                                   worktreeLabel,
+                                  build: b,
                                 })
                               }
                             >
@@ -445,6 +494,11 @@ export function BeUnifiedRegistrySection({
                             serviceSlug={serviceSlug}
                             worktreeLabel={worktreeLabel}
                             currentSha={b.result?.sha ?? null}
+                            currentCommitFallback={
+                              b.result?.sha
+                                ? (localCommitBySha.get(b.result.sha) ?? null)
+                                : null
+                            }
                             refLabel={b.git_ref}
                             onOpenPlan={onOpenPlan}
                           />

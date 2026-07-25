@@ -21,8 +21,10 @@ import type {
   PostServiceBuildBody,
   PostServiceBuildResponse,
 } from "../../../../api/types";
+import { normalizeMountWorktrees } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
+import { DevName } from "../../../../components/DevName";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import { BuildConfirmModal } from "../../../Sandbox/components/builds/BuildConfirmModal";
 import { MountHistoryTable } from "../../../Sandbox/components/MountHistoryTable";
@@ -112,6 +114,7 @@ export function BeUnifiedDetailPanel(props: Props) {
     sha: string;
     ref: string;
     worktreeLabel: string | null;
+    build: BuildRequest;
   } | null>(null);
 
   const handleOpenPlan = (planId: number, _kind: PlanKind) => {
@@ -122,6 +125,7 @@ export function BeUnifiedDetailPanel(props: Props) {
     sha: string;
     ref: string;
     worktreeLabel: string | null;
+    build: BuildRequest;
   }) => {
     setCommitDrawer(input);
   };
@@ -409,6 +413,7 @@ export function BeUnifiedDetailPanel(props: Props) {
                 devsById={props.devsById}
                 canPromoteProd={canPromoteProd}
                 appliedHeadSha={appliedHeadSha}
+                appliedGit={props.appliedGit}
                 onRequestDeploy={handleRequestDeploy}
                 onOpenDrawer={props.onOpenDrawer}
                 onOpenPlan={handleOpenPlan}
@@ -486,6 +491,10 @@ export function BeUnifiedDetailPanel(props: Props) {
             sha={commitDrawer.sha}
             gitRef={commitDrawer.ref}
             worktreeLabel={commitDrawer.worktreeLabel}
+            build={commitDrawer.build}
+            devsById={props.devsById}
+            mount={mount}
+            appliedGit={props.appliedGit}
             onOpenPlan={handleOpenPlan}
           />
         )}
@@ -788,20 +797,36 @@ function WorktreeDrawerContent({
  *
  *  - Sha full + short + ref.
  *  - Subject, author, when, parents.
- *  - `PlanChip` cuando `commit.linked_plan_ref` está presente (BE debe
- *    emitir el campo, FR #2163 abierta). Click en el chip abre el modal
+ *  - Metadata del build (version, quién lo pidió, cuándo) — siempre, aun
+ *    cuando el worktree no exista, tirando de la row `build` del registry.
+ *  - Fallback desde el mount enriquecido: si el `sha` matchea el HEAD de
+ *    algún worktree remoto (`mount.worktrees[].git` o `appliedGit`), se
+ *    puebla subject/author/at desde ahí, sin depender del fetch
+ *    `recent_commits`. Esto cubre el caso ref sin worktree checked-out
+ *    pero SHA aplicado en sandbox.
+ *  - `PlanChip` cuando `commit.linked_plan_ref` está presente (FR #2163;
+ *    lo emite `recent_commits` con el join server-side contra
+ *    `ProgressEntry.git_head_sha`). Click en el chip abre el modal
  *    embebido del plan via `onOpenPlan` (que hoistea `PlansModal`). */
 function CommitDrawerContent({
   serviceSlug,
   sha,
   gitRef,
   worktreeLabel,
+  build,
+  devsById,
+  mount,
+  appliedGit,
   onOpenPlan,
 }: {
   serviceSlug: string;
   sha: string;
   gitRef: string;
   worktreeLabel: string | null;
+  build: BuildRequest;
+  devsById: Map<number, LocalDev>;
+  mount: MountState | null;
+  appliedGit: MountBulkAppliedGit | null;
   onOpenPlan: (planId: number, kind: PlanKind) => void;
 }) {
   const enabled = !!worktreeLabel;
@@ -819,17 +844,52 @@ function CommitDrawerContent({
   });
 
   const commits = commitsQuery.data?.commits ?? [];
-  type EnrichedCommit = (typeof commits)[number] & {
-    linked_plan_ref?: {
-      id: number;
-      kind: PlanKind;
-      title: string;
-    } | null;
-  };
-  const commit = commits.find((c) => c.sha === sha || c.sha.startsWith(sha)) as
-    | EnrichedCommit
-    | undefined;
+  const commit = commits.find((c) => c.sha === sha || c.sha.startsWith(sha));
   const linked = commit?.linked_plan_ref ?? null;
+
+  const localGitHit = useMemo(() => {
+    const shaMatches = (headSha: string | null | undefined) =>
+      !!headSha && (headSha === sha || headSha.startsWith(sha));
+    for (const wt of normalizeMountWorktrees(mount)) {
+      if (shaMatches(wt.git?.head_sha)) {
+        return {
+          worktreeLabel: wt.label,
+          subject: wt.git!.head_subject,
+          author_name: wt.git!.head_author,
+          author_email: wt.git!.head_author_email,
+          at: wt.git!.head_at,
+        };
+      }
+    }
+    if (shaMatches(appliedGit?.head_sha)) {
+      return {
+        worktreeLabel: null,
+        subject: appliedGit!.head_subject,
+        author_name: appliedGit!.head_author,
+        author_email: appliedGit!.head_author_email ?? null,
+        at: appliedGit!.head_at,
+      };
+    }
+    return null;
+  }, [mount, appliedGit, sha]);
+
+  const commitMeta = commit
+    ? {
+        subject: commit.subject,
+        author_name: commit.author_name,
+        author_email: commit.author_email,
+        at: commit.at,
+        parents: commit.parents,
+      }
+    : localGitHit
+      ? {
+          subject: localGitHit.subject,
+          author_name: localGitHit.author_name,
+          author_email: localGitHit.author_email,
+          at: localGitHit.at,
+          parents: [] as string[],
+        }
+      : null;
 
   return (
     <div className="p-4 space-y-4">
@@ -844,32 +904,38 @@ function CommitDrawerContent({
           </Desc>
           <Term>Ref</Term>
           <Desc mono>{gitRef}</Desc>
-          {commit && (
+          {commitMeta && (
             <>
               <Term>Subject</Term>
-              <Desc>{commit.subject}</Desc>
+              <Desc>{commitMeta.subject ?? "Subject no disponible"}</Desc>
               <Term>Autor</Term>
               <Desc>
-                {commit.author_name}
-                {commit.author_email && (
+                {commitMeta.author_name ?? "Autor no disponible"}
+                {commitMeta.author_email && (
                   <span className="text-default-500">
                     {" "}
-                    ({commit.author_email})
+                    ({commitMeta.author_email})
                   </span>
                 )}
               </Desc>
               <Term>Cuándo</Term>
               <Desc>
-                {formatDateTime(commit.at)}{" "}
-                <span className="text-default-500">
-                  · hace {formatRelative(commit.at)}
-                </span>
+                {commitMeta.at ? (
+                  <>
+                    {formatDateTime(commitMeta.at)}{" "}
+                    <span className="text-default-500">
+                      · hace {formatRelative(commitMeta.at)}
+                    </span>
+                  </>
+                ) : (
+                  "Fecha no disponible"
+                )}
               </Desc>
-              {commit.parents.length > 0 && (
+              {commitMeta.parents.length > 0 && (
                 <>
                   <Term>Parents</Term>
                   <Desc mono>
-                    {commit.parents.map((p) => p.slice(0, 8)).join(", ")}
+                    {commitMeta.parents.map((p) => p.slice(0, 8)).join(", ")}
                   </Desc>
                 </>
               )}
@@ -878,10 +944,39 @@ function CommitDrawerContent({
         </dl>
       </div>
 
-      {!enabled && (
+      <div>
+        <h4 className="text-xs font-semibold text-default-700 uppercase tracking-wide mb-2">
+          Build
+        </h4>
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-xs">
+          <Term>Version</Term>
+          <Desc mono>{build.result?.version ?? "Sin version registrada"}</Desc>
+          <Term>Pedido por</Term>
+          <Desc>
+            {build.requested_by_dev_id != null ? (
+              <DevName
+                devId={build.requested_by_dev_id}
+                devsById={devsById}
+                placeholder="Dev desconocido"
+              />
+            ) : (
+              "Dev no registrado"
+            )}
+          </Desc>
+          <Term>Buildeado</Term>
+          <Desc>
+            {formatDateTime(build.created_at)}{" "}
+            <span className="text-default-500">
+              · hace {formatRelative(build.created_at)}
+            </span>
+          </Desc>
+        </dl>
+      </div>
+
+      {!enabled && !localGitHit && (
         <p className="text-xs text-default-500 italic">
-          Sin worktree asociado — no se puede resolver el commit en la sandbox
-          local. Solo se muestra la metadata del build.
+          Sin worktree en el sandbox y el SHA no es HEAD de ningún worktree
+          remoto conocido. Solo se muestra la metadata del build.
         </p>
       )}
 
@@ -894,11 +989,11 @@ function CommitDrawerContent({
 
       {commitsQuery.error && <ApiErrorMessage error={commitsQuery.error} />}
 
-      {enabled && commitsQuery.isSuccess && !commit && (
+      {enabled && commitsQuery.isSuccess && !commit && !localGitHit && (
         <p className="text-xs text-default-500 italic">
-          Este commit está fuera de los últimos 10 del worktree{" "}
+          Este commit está fuera de los últimos 10 del worktree remoto{" "}
           <code className="font-mono">{worktreeLabel}</code>. La metadata
-          extendida no está disponible localmente.
+          extendida no está disponible en el sandbox.
         </p>
       )}
 
@@ -912,11 +1007,15 @@ function CommitDrawerContent({
             planKindHint={linked.kind}
             onOpen={(id) => onOpenPlan(id, linked.kind)}
           />
+        ) : commit ? (
+          <p className="text-xs text-default-500 italic">
+            Este commit no está enlazado a ningún plan/bug/FR/directive
+            registrado.
+          </p>
         ) : (
           <p className="text-xs text-default-500 italic">
-            {enabled && commit
-              ? "Este commit no está enlazado a un plan/bug/FR/directive todavía. El BE aún no emite el campo `linked_plan_ref` (FR #2163 pendiente)."
-              : "Pendiente hasta resolver la metadata del commit."}
+            Enlace no disponible — el commit no está en ningún worktree
+            remoto conocido, así que no podemos consultar su plan asociado.
           </p>
         )}
       </div>
