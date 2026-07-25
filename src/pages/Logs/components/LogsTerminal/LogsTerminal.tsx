@@ -56,6 +56,12 @@ import {
   type LineSelection,
 } from "../../utils/selectionRange";
 import {
+  applyContextOffset,
+  readContextOffset,
+  writeContextOffset,
+  type LogsContextOffset,
+} from "../../utils/contextOffset";
+import {
   eventToBinding,
   parseBinding,
   type LogsShortcutMap,
@@ -251,12 +257,29 @@ export function LogsTerminal({
    *  feedback visual, no viaja a URL. */
   const [dropTarget, setDropTarget] = useState(false);
   /** Coordenadas viewport del click derecho sobre el feed (o `null` si el
-   *  menú contextual no está abierto). Sólo se abre si hay selección de
-   *  líneas Y hay otros terminales a los que aplicar el rango — sin destino
-   *  no tendría acción. */
+   *  menú contextual no está abierto). Se abre siempre que haya selección de
+   *  líneas: las acciones de copia aplican con un solo terminal, y "aplicar
+   *  rango a…" se rendea como sección extra cuando hay otros a los que
+   *  apuntar. */
   const [contextMenuAt, setContextMenuAt] = useState<
     { x: number; y: number } | null
   >(null);
+  /** Offset "de contexto" alrededor de la selección al aplicar el rango a
+   *  otro terminal. Global vía localStorage — cada terminal lee el default
+   *  al montar y el menú permite editarlo inline. Los otros terminales
+   *  abiertos siguen con SU valor en memoria hasta que reabran el menú:
+   *  no vale la pena un event bus para un ajuste que se toca una vez cada
+   *  tanto. */
+  const [contextOffset, setContextOffset] = useState<LogsContextOffset>(
+    readContextOffset,
+  );
+  const patchContextOffset = (p: Partial<LogsContextOffset>) => {
+    setContextOffset((prev) => {
+      const next = { ...prev, ...p };
+      writeContextOffset(next);
+      return next;
+    });
+  };
   const paused = state.pausedAt !== null;
   const follow = state.detachedAt === null;
   const patch = (p: Partial<ConsoleState>) =>
@@ -757,42 +780,102 @@ export function LogsTerminal({
     backfill.length >= state.limit && state.limit < MAX_LIMIT;
 
   const selectionActive = hasSelection(state.selection);
-  const contextMenuEnabled =
-    Boolean(onApplyRangeToPanes) && (otherPanes?.length ?? 0) > 0;
+  const rangeTargets = otherPanes && onApplyRangeToPanes ? otherPanes : [];
 
-  /** Rango absoluto (custom `since`/`until`) que se aplica cuando el usuario
-   *  elige un destino en el menú contextual. Resolver **acá** —contra el
-   *  ancla del terminal fuente— y mandar como custom evita que el target
-   *  interprete un preset relativo ("1h") contra SU ancla y muestre otra
-   *  ventana: la intención del gesto es correlacionar el mismo instante
-   *  entre terminales. */
+  /** Ts min/max de las líneas seleccionadas. `picked` viene en orden de
+   *  pantalla; la lista visible no está garantizada estrictamente
+   *  monotónica (merge de dos streams), así que resolvemos con string
+   *  compare — ISO comparable lexicográfico. `null` si no hay selección. */
+  const selectionTsRange = useMemo(() => {
+    if (picked.length === 0) return null;
+    let minTs = picked[0].ts;
+    let maxTs = picked[0].ts;
+    for (const l of picked) {
+      if (l.ts < minTs) minTs = l.ts;
+      if (l.ts > maxTs) maxTs = l.ts;
+    }
+    return { since: minTs, until: maxTs };
+  }, [picked]);
+
+  /** Rango base a copiar al target: si hay selección, sus ts min/max; si no
+   *  (fallback defensivo — el menú no se abre sin selección), el rango de
+   *  filtro del terminal. Al widenearlo con el offset, este es el `since` y
+   *  `until` que se resuelven contra el ANCLA del terminal fuente — mandar
+   *  como custom evita que el target interprete un preset relativo ("1h")
+   *  contra SU ancla y muestre otra ventana. */
+  const baseContextRange = selectionTsRange ?? {
+    since: range.since ?? "",
+    until: range.until ?? "",
+  };
+
+  /** Rango final que se aplicará al target: base + offset. También alimenta
+   *  el preview en el header del menú, para que el usuario lea antes de
+   *  clickear qué ventana va a abrir. */
+  const widenedContextRange = useMemo(
+    () =>
+      applyContextOffset(
+        baseContextRange.since,
+        baseContextRange.until,
+        contextOffset,
+      ),
+    [baseContextRange.since, baseContextRange.until, contextOffset],
+  );
+
   const applyContextRange = () => {
     if (!onApplyRangeToPanes) return null;
     return {
       preset: "custom" as const,
-      since: range.since ?? "",
-      until: range.until ?? "",
+      since: widenedContextRange.since,
+      until: widenedContextRange.until,
     };
   };
 
   const handleFeedContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!contextMenuEnabled || !selectionActive) return;
+    // Sin selección de líneas no hay nada para ofrecer que el menú nativo no
+    // dé mejor (buscar en la web, guardar como…, inspeccionar): lo dejamos
+    // pasar. Con selección tomamos siempre el gesto — al menos "Copiar" tiene
+    // sentido, y "aplicar rango a…" se agrega si hay a quién.
+    if (!selectionActive) return;
     e.preventDefault();
     setContextMenuAt({ x: e.clientX, y: e.clientY });
   };
 
   const handleApplyRangeToTarget = (target: TerminalId | "all") => {
     const toApply = applyContextRange();
-    if (!toApply || !onApplyRangeToPanes || !otherPanes) return;
+    if (!toApply || !onApplyRangeToPanes || rangeTargets.length === 0) return;
     const ids =
       target === "all"
-        ? otherPanes.map((t) => t.id)
+        ? rangeTargets.map((t) => t.id)
         : [target];
     if (ids.length === 0) return;
     onApplyRangeToPanes(ids, toApply);
   };
 
-  const contextRangeLabel = rangeLabel(range, effectiveFilters.preset);
+  /** Copia desde el menú contextual: a diferencia de los shortcuts
+   *  (`dispatchAction`), acá NO cedemos a la selección nativa de texto —
+   *  el usuario acaba de elegir explícitamente "copiar la selección de
+   *  filas" haciendo click en el ítem del menú. */
+  const handleContextCopyText = () => {
+    if (picked.length === 0) return;
+    void navigator.clipboard.writeText(formatLogLinesAsText(picked));
+  };
+  const handleContextCopyJson = () => {
+    if (picked.length === 0) return;
+    void navigator.clipboard.writeText(formatLogLinesAsJson(picked));
+  };
+
+  /** Preview del rango base (selección, sin offset) — para el header
+   *  "SELECCIÓN" del menú. Con selección devuelve `HH:MM:SS.SSS →
+   *  HH:MM:SS.SSS`; sin selección cae al label del rango de filtro. */
+  const contextBaseRangeLabel = selectionTsRange
+    ? formatTsRange(selectionTsRange.since, selectionTsRange.until)
+    : rangeLabel(range, effectiveFilters.preset);
+  /** Preview del rango final (base + offset) — para el header "APLICAR
+   *  RANGO TEMPORAL A" del menú, para que el usuario lea antes de
+   *  clickear qué ventana se va a abrir. */
+  const contextResolvedRangeLabel = selectionTsRange
+    ? formatTsRange(widenedContextRange.since, widenedContextRange.until)
+    : rangeLabel(range, effectiveFilters.preset);
 
   // Sin fuentes o sin niveles el terminal no está vacío por falta de datos:
   // está esperando que le digan qué mirar, y el copy lo dice con ese verbo.
@@ -968,10 +1051,10 @@ export function LogsTerminal({
 
       {historyQuery.isError && <ApiErrorMessage error={historyQuery.error} />}
 
-      {/* Wrapper con `onContextMenu` para el menú "aplicar rango a…": abre
-          sólo cuando hay selección de líneas Y hay otros terminales
-          disponibles. Sin selección, el navegador muestra su menú default —
-          nada que restringir. */}
+      {/* Wrapper con `onContextMenu` para el menú de acciones sobre la
+          selección: se abre cuando hay líneas seleccionadas por rango — trae
+          copiar (texto + JSON crudo) y, si hay otros terminales, "aplicar
+          rango a…". Sin selección cae el menú nativo del navegador. */}
       <div
         className="flex-1 min-h-0 min-w-0 flex flex-col"
         onContextMenu={handleFeedContextMenu}
@@ -1015,19 +1098,25 @@ export function LogsTerminal({
       />
       </div>
 
-      {/* Menú contextual del rango: se abre con click derecho sobre el feed
-          cuando hay selección de líneas Y hay otros terminales. Portalizado
-          al body (trampa K del `_VIEW.md` §5) — un panel `absolute` quedaría
-          recortado por el `overflow-hidden` del `CardBody`. */}
-      {contextMenuEnabled && otherPanes && (
-        <LogsTerminalContextMenu
-          at={contextMenuAt}
-          onClose={() => setContextMenuAt(null)}
-          targets={otherPanes}
-          rangeLabel={contextRangeLabel}
-          onApply={handleApplyRangeToTarget}
-        />
-      )}
+      {/* Menú contextual de la selección: click derecho sobre el feed con
+          líneas seleccionadas. Portalizado al body (trampa K del `_VIEW.md`
+          §5) — un panel `absolute` quedaría recortado por el
+          `overflow-hidden` del `CardBody`. */}
+      <LogsTerminalContextMenu
+        at={contextMenuAt}
+        onClose={() => setContextMenuAt(null)}
+        selectionCount={picked.length}
+        selectionRangeLabel={contextBaseRangeLabel}
+        onCopyText={handleContextCopyText}
+        onCopyJson={handleContextCopyJson}
+        copyTextBinding={shortcuts?.copySelection}
+        copyJsonBinding={shortcuts?.copyJson}
+        targets={rangeTargets}
+        resolvedRangeLabel={contextResolvedRangeLabel}
+        offset={contextOffset}
+        onOffsetChange={patchContextOffset}
+        onApply={handleApplyRangeToTarget}
+      />
     </div>
   );
 }
@@ -1177,4 +1266,19 @@ function rangeLabel(
   }
   if (range.since) return `Desde ${formatLogDay(range.since)}`;
   return `Hasta ${formatLogDay(range.until ?? "")}`;
+}
+
+/** Rango puntual (dos ISOs), formato con hora completa para el menú
+ *  contextual — cuando el offset son 5s, el `dd/mm` del `rangeLabel` no
+ *  alcanza para ver el cambio. */
+function formatTsRange(sinceIso: string, untilIso: string): string {
+  if (!sinceIso && !untilIso) return "—";
+  if (sinceIso && untilIso) {
+    const sameDay = formatLogDay(sinceIso) === formatLogDay(untilIso);
+    return sameDay
+      ? `${formatLogTime(sinceIso)} → ${formatLogTime(untilIso)}`
+      : `${formatLogDay(sinceIso)} ${formatLogTime(sinceIso)} → ${formatLogDay(untilIso)} ${formatLogTime(untilIso)}`;
+  }
+  if (sinceIso) return `Desde ${formatLogTime(sinceIso)}`;
+  return `Hasta ${formatLogTime(untilIso)}`;
 }

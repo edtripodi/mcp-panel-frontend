@@ -1,6 +1,16 @@
+import { Copy, FileJson, Link2, Link2Off } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TerminalId } from "../../types/terminal";
+import {
+  bestFitUnit,
+  formatOffsetSide,
+  MAX_OFFSET_MS,
+  OFFSET_PRESETS,
+  toMs,
+  type LogsContextOffset,
+  type LogsOffsetUnit,
+} from "../../utils/contextOffset";
 
 /** Marca del portal del menú contextual: reutilizamos la convención de los
  *  menús de barra (`data-logs-menu`) para que el listener global que cierra
@@ -19,28 +29,49 @@ export interface LogsTerminalContextMenuProps {
    *  `fixed` para no depender del scroll. */
   at: { x: number; y: number } | null;
   onClose: () => void;
+  /** Cantidad de líneas seleccionadas — se muestra en el header. Si es 0,
+   *  el menú no se abre: sin selección no hay nada para copiar ni rango
+   *  distinto del filtro actual. */
+  selectionCount: number;
+  /** Preview del rango cubierto por la selección (SIN offset). Va en el
+   *  header de la sección "SELECCIÓN". */
+  selectionRangeLabel: string;
+  /** Copiar la selección como texto (con las columnas visibles). */
+  onCopyText: () => void;
+  /** Copiar la selección como JSON crudo. */
+  onCopyJson: () => void;
+  /** Bindings actuales de las copias (para mostrarlos como hint a la derecha
+   *  del ítem). Vacío/undefined = no se muestra chip. */
+  copyTextBinding?: string;
+  copyJsonBinding?: string;
   /** Terminales sobre los que el rango se puede aplicar (excluye al propio).
-   *  Si viene vacío el menú no se abre — el consumidor no debería mostrarlo,
-   *  pero como defensa el render aborta. */
+   *  Vacío ⇒ la sección "aplicar rango a…" no se rendea. */
   targets: readonly LogsTerminalContextMenuTarget[];
-  /** Etiqueta corta del rango a copiar, para el header. `24 horas` o
-   *  `15:32 → 16:03`. */
-  rangeLabel: string;
+  /** Preview del rango final que se aplicará al target (selección + offset).
+   *  Va en el header de "APLICAR RANGO TEMPORAL A". */
+  resolvedRangeLabel: string;
+  /** Offset actual (persistido en localStorage global). El menú es la única
+   *  UI que lo edita; los inputs escriben directo a través de `onOffsetChange`. */
+  offset: LogsContextOffset;
+  onOffsetChange: (patch: Partial<LogsContextOffset>) => void;
   /** Aplicar a un target puntual (o al comodín `"all"`). */
   onApply: (target: TerminalId | "all") => void;
 }
 
 /** Alto estimado del menú (header + ítems). Se usa sólo para clampear al
  *  borde inferior del viewport — no importa que sea exacto. */
-const ESTIMATED_H = 200;
-const PANEL_W = 260;
+const ESTIMATED_H = 360;
+const PANEL_W = 320;
 
 /** Menú contextual del terminal, portalizado al `body`. Vive fuera del
  *  árbol del terminal a propósito: la barra de menús ya sufrió el mismo
  *  problema (trampa K del CLAUDE.md §12) — un panel `absolute` queda
  *  recortado por el `overflow-hidden` del `CardBody`. */
 export function LogsTerminalContextMenu({
-  at, onClose, targets, rangeLabel, onApply,
+  at, onClose,
+  selectionCount, selectionRangeLabel,
+  onCopyText, onCopyJson, copyTextBinding, copyJsonBinding,
+  targets, resolvedRangeLabel, offset, onOffsetChange, onApply,
 }: LogsTerminalContextMenuProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -87,16 +118,35 @@ export function LogsTerminalContextMenu({
     };
   }, [at, onClose]);
 
-  if (!at || !pos || targets.length === 0) return null;
+  if (!at || !pos || selectionCount === 0) return null;
 
+  const hasRangeSection = targets.length > 0;
   const showBulk = targets.length > 1;
+
+  // Aplicar un preset a AMBOS lados por igual — la intención del chip es
+  // "±X alrededor". Si el usuario quiere asimétrico, edita los inputs.
+  const applyPreset = (ms: number) => {
+    onOffsetChange({ beforeMs: ms, afterMs: ms });
+  };
+
+  // Cambiar UN lado: si `linked` está activo, replicamos al otro. La
+  // conversión a ms se hace en `toMs` y ya clampa a `MAX_OFFSET_MS`.
+  const changeSide = (side: "before" | "after", ms: number) => {
+    if (offset.linked) {
+      onOffsetChange({ beforeMs: ms, afterMs: ms });
+    } else if (side === "before") {
+      onOffsetChange({ beforeMs: ms });
+    } else {
+      onOffsetChange({ afterMs: ms });
+    }
+  };
 
   return createPortal(
     <div
       ref={ref}
       {...{ [MENU_ATTR]: "" }}
       role="menu"
-      aria-label="Acciones del rango seleccionado"
+      aria-label="Acciones sobre la selección"
       style={{
         position: "fixed",
         top: pos.top,
@@ -107,60 +157,256 @@ export function LogsTerminalContextMenu({
     >
       <div className="px-2 py-1.5 border-b border-divider">
         <p className="text-[10px] uppercase tracking-wide text-default-500">
-          Aplicar rango temporal a
+          Selección
         </p>
-        <p className="mt-0.5 font-mono text-[11px] text-default-700 truncate">
-          {rangeLabel}
+        <p className="mt-0.5 text-[11px] text-default-700">
+          {selectionCount} línea{selectionCount === 1 ? "" : "s"}
+          <span className="text-default-400"> · {selectionRangeLabel}</span>
         </p>
       </div>
 
       <ul className="py-1">
-        {targets.map((t) => (
-          <li key={t.id}>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onApply(t.id);
-                onClose();
-              }}
-              className="w-full flex items-center gap-2 px-2 min-h-11 md:min-h-7 text-xs text-left hover:bg-default-100 outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <span className="shrink-0 font-mono text-[11px] font-semibold text-default-500">
-                [{t.id}]
+        <li>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onCopyText();
+              onClose();
+            }}
+            className="w-full flex items-center gap-2 px-2 min-h-11 md:min-h-7 text-xs text-left hover:bg-default-100 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Copy size={13} className="shrink-0 text-default-500" />
+            <span className="flex-1 min-w-0 truncate text-default-700">
+              Copiar selección (texto)
+            </span>
+            {copyTextBinding && (
+              <span className="ml-auto shrink-0 font-mono text-[10px] text-default-400">
+                {copyTextBinding}
               </span>
-              <span className="flex-1 min-w-0 truncate text-default-700">
-                {t.name}
+            )}
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onCopyJson();
+              onClose();
+            }}
+            className="w-full flex items-center gap-2 px-2 min-h-11 md:min-h-7 text-xs text-left hover:bg-default-100 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <FileJson size={13} className="shrink-0 text-default-500" />
+            <span className="flex-1 min-w-0 truncate text-default-700">
+              Copiar como JSON crudo
+            </span>
+            {copyJsonBinding && (
+              <span className="ml-auto shrink-0 font-mono text-[10px] text-default-400">
+                {copyJsonBinding}
               </span>
-            </button>
-          </li>
-        ))}
-
-        {showBulk && (
-          <>
-            <li className="my-1 border-t border-divider" />
-            <li>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onApply("all");
-                  onClose();
-                }}
-                className="w-full flex items-center gap-2 px-2 min-h-11 md:min-h-7 text-xs text-left font-medium hover:bg-default-100 outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <span className="text-primary">
-                  Todos los otros terminales
-                </span>
-                <span className="ml-auto shrink-0 font-mono text-[10px] text-default-400">
-                  {targets.map((t) => t.id).join(", ")}
-                </span>
-              </button>
-            </li>
-          </>
-        )}
+            )}
+          </button>
+        </li>
       </ul>
+
+      {hasRangeSection && (
+        <>
+          <div className="px-2 py-1.5 border-t border-divider">
+            <p className="text-[10px] uppercase tracking-wide text-default-500">
+              Aplicar rango temporal a
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] text-default-700 truncate">
+              {resolvedRangeLabel}
+            </p>
+            {(offset.beforeMs > 0 || offset.afterMs > 0) && (
+              <p className="mt-0.5 text-[10px] text-default-400">
+                selección + {formatOffsetSide(offset.beforeMs)} antes /{" "}
+                {formatOffsetSide(offset.afterMs)} después
+              </p>
+            )}
+          </div>
+
+          <OffsetEditor
+            offset={offset}
+            onOffsetChange={onOffsetChange}
+            applyPreset={applyPreset}
+            changeSide={changeSide}
+          />
+
+          <ul className="py-1">
+            {targets.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onApply(t.id);
+                    onClose();
+                  }}
+                  className="w-full flex items-center gap-2 px-2 min-h-11 md:min-h-7 text-xs text-left hover:bg-default-100 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span className="shrink-0 font-mono text-[11px] font-semibold text-default-500">
+                    [{t.id}]
+                  </span>
+                  <span className="flex-1 min-w-0 truncate text-default-700">
+                    {t.name}
+                  </span>
+                </button>
+              </li>
+            ))}
+
+            {showBulk && (
+              <>
+                <li className="my-1 border-t border-divider" />
+                <li>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onApply("all");
+                      onClose();
+                    }}
+                    className="w-full flex items-center gap-2 px-2 min-h-11 md:min-h-7 text-xs text-left font-medium hover:bg-default-100 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span className="text-primary">
+                      Todos los otros terminales
+                    </span>
+                    <span className="ml-auto shrink-0 font-mono text-[10px] text-default-400">
+                      {targets.map((t) => t.id).join(", ")}
+                    </span>
+                  </button>
+                </li>
+              </>
+            )}
+          </ul>
+        </>
+      )}
     </div>,
     document.body,
+  );
+}
+
+interface OffsetEditorProps {
+  offset: LogsContextOffset;
+  onOffsetChange: (patch: Partial<LogsContextOffset>) => void;
+  applyPreset: (ms: number) => void;
+  changeSide: (side: "before" | "after", ms: number) => void;
+}
+
+/** Bloque compacto para editar el offset. Vive dentro del menú y sus
+ *  eventos NO cierran el menú porque el listener `pointerdown` sólo cierra
+ *  si el click cae fuera del panel (ref del padre). */
+function OffsetEditor({
+  offset, onOffsetChange, applyPreset, changeSide,
+}: OffsetEditorProps) {
+  return (
+    <div className="px-2 py-1.5 border-t border-divider space-y-1.5">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[10px] uppercase tracking-wide text-default-500 mr-1">
+          Offset
+        </span>
+        {OFFSET_PRESETS.map((p) => {
+          const active = offset.beforeMs === p.ms && offset.afterMs === p.ms;
+          return (
+            <button
+              key={p.ms}
+              type="button"
+              onClick={() => applyPreset(p.ms)}
+              className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                active
+                  ? "border-primary bg-primary-50 text-primary"
+                  : "border-default-200 bg-default-50 text-default-600 hover:bg-default-100"
+              }`}
+            >
+              ±{p.label}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => onOffsetChange({ linked: !offset.linked })}
+          aria-label={offset.linked ? "Desligar antes/después" : "Sincronizar antes/después"}
+          className={`ml-auto p-1 rounded border ${
+            offset.linked
+              ? "border-primary bg-primary-50 text-primary"
+              : "border-default-200 bg-default-50 text-default-500 hover:bg-default-100"
+          }`}
+        >
+          {offset.linked ? <Link2 size={12} /> : <Link2Off size={12} />}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5">
+        <OffsetSideInput
+          label="Antes"
+          ms={offset.beforeMs}
+          onChange={(ms) => changeSide("before", ms)}
+        />
+        <OffsetSideInput
+          label="Después"
+          ms={offset.afterMs}
+          onChange={(ms) => changeSide("after", ms)}
+        />
+      </div>
+    </div>
+  );
+}
+
+interface OffsetSideInputProps {
+  label: string;
+  ms: number;
+  onChange: (ms: number) => void;
+}
+
+/** Input numérico + select de unidad para UN lado. La unidad se deriva de
+ *  `bestFitUnit(ms)` — si el valor persistido es 60000 arranca en `m`, si
+ *  es 500 arranca en `ms`. El usuario puede cambiar la unidad y el valor
+ *  se re-derivan en el próximo abrir del menú desde el ms persistido. */
+function OffsetSideInput({ label, ms, onChange }: OffsetSideInputProps) {
+  const derived = bestFitUnit(ms);
+  // Unidad en state local — un cambio de unidad sin cambiar el número no
+  // debería reescribir localStorage (no hay ms nuevo hasta que se tipee).
+  const [unit, setUnit] = useState<LogsOffsetUnit>(derived.unit);
+  // Si el ms cambia por afuera (preset, link), re-derivamos la unidad
+  // para no mostrar "5000" con unidad "ms" cuando el preset puso 5s.
+  useEffect(() => {
+    setUnit(bestFitUnit(ms).unit);
+  }, [ms]);
+
+  const value = (() => {
+    const { value: v, unit: u } = bestFitUnit(ms);
+    // Si la unidad seleccionada difiere del best-fit, convertimos.
+    if (u === unit) return v;
+    if (unit === "ms") return ms;
+    if (unit === "s") return ms / 1000;
+    return ms / 60000;
+  })();
+
+  return (
+    <label className="flex items-center gap-1 text-[10px] text-default-500">
+      <span className="shrink-0 w-14">{label}</span>
+      <input
+        type="number"
+        min={0}
+        step={1}
+        value={Number.isFinite(value) ? value : 0}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          const next = toMs(Number.isFinite(n) ? n : 0, unit);
+          onChange(Math.min(next, MAX_OFFSET_MS));
+        }}
+        className="w-14 px-1.5 py-0.5 rounded border border-default-200 bg-default-50 text-default-700 text-[11px] font-mono outline-none focus:border-primary"
+      />
+      <select
+        value={unit}
+        onChange={(e) => setUnit(e.target.value as LogsOffsetUnit)}
+        className="px-1 py-0.5 rounded border border-default-200 bg-default-50 text-default-700 text-[10px] outline-none focus:border-primary"
+      >
+        <option value="ms">ms</option>
+        <option value="s">s</option>
+        <option value="m">m</option>
+      </select>
+    </label>
   );
 }
