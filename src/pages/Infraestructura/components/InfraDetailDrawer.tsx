@@ -1,6 +1,6 @@
 import { Button } from "@heroui/button";
 import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 interface Props {
   isOpen: boolean;
@@ -18,20 +18,25 @@ interface Props {
   widthClass?: string;
 }
 
-/** Drawer overlay de `/infraestructura`. Overlay-a SOLO la col 2 (o la col
- *  Sandbox si `side="left"`) del layout — el resto del panel sigue
- *  interactivo para navegar sin cerrar el drawer. Se posiciona con
- *  `absolute inset-y-0 <side>-0` dentro del wrapper padre (que debe tener
- *  `relative`).
+/** Drawer overlay de `/infraestructura`. Overlay-a SOLO la col del panel de
+ *  detalle del layout — el resto (sidebar, lista de backends, otras cols)
+ *  sigue interactivo. Se posiciona con `absolute inset-y-0 <side>-0` dentro
+ *  del wrapper padre (que debe tener `relative`).
  *
- *  Excepción documentada al patrón modal canónico: sin backdrop. La col
- *  restante debe quedar visible y clickeable para navegar mientras el
- *  drawer está abierto (ver `_VIEW.md → Decisiones congeladas`).
+ *  Cierre por Esc, botón X y click en el backdrop invisible. El backdrop
+ *  se posiciona en `absolute inset-0 z-[5]` dentro del wrapper padre
+ *  `relative` — cubre SOLO la col del panel de detalle, no afecta clicks
+ *  en el resto del layout. El aside está en `z-10`, encima del backdrop.
  *
- *  Cierre por Esc, botón X y click fuera del `aside`. El pointerdown
- *  listener se registra en el `useEffect` — el click que abre el drawer
- *  termina de burbujear antes de que el listener se enganche, así que no
- *  hay race condition auto-cerrando en el primer render. Sin focus trap. */
+ *  **Por qué backdrop y no window listener**: HeroUI Button (via react-aria
+ *  `usePress`) dispara `onPress` en `pointerup`, no en `click` — capturar
+ *  `click` en window no llega a tiempo y el nuevo drawer se abría en el
+ *  mismo gesto. Un backdrop DOM real absorbe el pointer event antes de que
+ *  llegue al target de abajo. Compensa el trade-off: el 38% visible del
+ *  panel detrás del drawer deja de ser clickeable, pero desaparece el bug
+ *  de "clickeo por error y salto de fila".
+ *
+ *  Sin focus trap. */
 export function InfraDetailDrawer({
   isOpen,
   onClose,
@@ -41,23 +46,14 @@ export function InfraDetailDrawer({
   side = "right",
   widthClass = "xl:w-[62%]",
 }: Props) {
-  const asideRef = useRef<HTMLElement>(null);
-
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (!target || !asideRef.current) return;
-      if (!asideRef.current.contains(target)) onClose();
-    };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onPointerDown);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onPointerDown);
     };
   }, [isOpen, onClose]);
 
@@ -67,44 +63,60 @@ export function InfraDetailDrawer({
     side === "left" ? "-translate-x-full" : "translate-x-full";
 
   return (
-    <aside
-      ref={asideRef}
-      aria-hidden={!isOpen}
-      aria-label={title}
-      className={[
-        "absolute inset-y-0 z-10 flex flex-col",
-        sidePos,
-        "w-full",
-        widthClass,
-        "bg-content1 shadow-xl",
-        borderSide,
-        "border-divider",
-        "transform transition-transform duration-200 ease-out",
-        isOpen ? "translate-x-0" : `${closedTransform} pointer-events-none`,
-      ].join(" ")}
-    >
-      <header className="flex items-start justify-between gap-3 p-4 border-b border-divider flex-shrink-0">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-foreground truncate">
-            {title}
-          </h2>
-          {subtitle && (
-            <p className="text-xs text-default-500 truncate mt-0.5 font-mono">
-              {subtitle}
-            </p>
-          )}
-        </div>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="light"
-          aria-label="Cerrar drawer"
-          onPress={onClose}
-        >
-          <X size={16} />
-        </Button>
-      </header>
-      <div className="flex-1 overflow-auto">{children}</div>
-    </aside>
+    <>
+      {isOpen && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 z-[5]"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            onClose();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+        />
+      )}
+      <aside
+        aria-hidden={!isOpen}
+        aria-label={title}
+        className={[
+          "absolute inset-y-0 z-10 flex flex-col",
+          sidePos,
+          "w-full",
+          widthClass,
+          "bg-content1 shadow-xl",
+          borderSide,
+          "border-divider",
+          "transform transition-transform duration-200 ease-out",
+          isOpen ? "translate-x-0" : `${closedTransform} pointer-events-none`,
+        ].join(" ")}
+      >
+        <header className="flex items-start justify-between gap-3 p-4 border-b border-divider flex-shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-foreground truncate">
+              {title}
+            </h2>
+            {subtitle && (
+              <p className="text-xs text-default-500 truncate mt-0.5 font-mono">
+                {subtitle}
+              </p>
+            )}
+          </div>
+          <Button
+            isIconOnly
+            size="sm"
+            variant="light"
+            aria-label="Cerrar drawer"
+            onPress={onClose}
+          >
+            <X size={16} />
+          </Button>
+        </header>
+        <div className="flex-1 overflow-auto">{children}</div>
+      </aside>
+    </>
   );
 }

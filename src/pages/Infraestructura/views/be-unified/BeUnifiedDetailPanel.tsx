@@ -27,10 +27,13 @@ import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { DevName } from "../../../../components/DevName";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import { BuildConfirmModal } from "../../../Sandbox/components/builds/BuildConfirmModal";
+import {
+  CommitAttributionAccordion,
+  CommitAttributionBlock,
+} from "../../../Sandbox/components/CommitAttributionAccordion";
 import { MountHistoryTable } from "../../../Sandbox/components/MountHistoryTable";
 import { SandboxActionStrip } from "../../../Sandbox/components/SandboxActionStrip";
 import { canBuildPush } from "../../../Sandbox/utils/buildCaps";
-import { PlanChip } from "../../../Pipeline/components/PlanChip";
 import { PlansModal } from "../../../Plans/components/PlansModal";
 import type { PlansModalView } from "../../../Plans/types/modalView";
 import { formatDateTime } from "../../../Plans/utils/formatDateTime";
@@ -474,6 +477,7 @@ export function BeUnifiedDetailPanel(props: Props) {
             drawerKey={props.drawerKey}
             devsById={props.devsById}
             builds={allBuilds}
+            onOpenPlan={handleOpenPlan}
           />
         )}
       </InfraDetailDrawer>
@@ -557,12 +561,14 @@ function BeDrawerContent({
   drawerKey,
   devsById,
   builds,
+  onOpenPlan,
 }: {
   slug: string;
   mount: MountState;
   drawerKey: string;
   devsById: Map<number, LocalDev>;
   builds: BuildRequest[];
+  onOpenPlan: (planId: number, kind: PlanKind) => void;
 }) {
   if (drawerKey === "history") {
     return (
@@ -576,7 +582,14 @@ function BeDrawerContent({
   }
   if (drawerKey.startsWith("wt:")) {
     const label = drawerKey.slice(3);
-    return <WorktreeDrawerContent slug={slug} mount={mount} label={label} />;
+    return (
+      <WorktreeDrawerContent
+        slug={slug}
+        mount={mount}
+        label={label}
+        onOpenPlan={onOpenPlan}
+      />
+    );
   }
   if (drawerKey.startsWith("build:")) {
     const id = Number.parseInt(drawerKey.slice(6), 10);
@@ -656,10 +669,12 @@ function WorktreeDrawerContent({
   slug,
   mount,
   label,
+  onOpenPlan,
 }: {
   slug: string;
   mount: MountState;
   label: string;
+  onOpenPlan: (planId: number, kind: PlanKind) => void;
 }) {
   const worktrees = mount.worktrees ?? [];
   const wtRaw = worktrees.find((w) =>
@@ -761,26 +776,36 @@ function WorktreeDrawerContent({
         {commits.length > 0 && (
           <ol className="space-y-1.5">
             {commits.map((c) => (
-              <li
-                key={c.sha}
-                className="border border-default-200 rounded-md p-2 text-xs space-y-0.5"
-              >
-                <div className="flex items-center gap-2">
-                  <code className="text-default-500 text-[11px]">
-                    {c.short}
-                  </code>
-                  <span className="text-foreground truncate">{c.subject}</span>
-                </div>
-                <div className="text-[11px] text-default-400">
-                  {c.author_name} ·{" "}
-                  <AppTooltip
-                    variant="action"
-                    title={formatDateTime(c.at)}
-                    placement="top"
-                  >
-                    <span className="cursor-help">{formatRelative(c.at)}</span>
-                  </AppTooltip>
-                </div>
+              <li key={c.sha}>
+                <CommitAttributionAccordion
+                  serviceSlug={slug}
+                  sha={c.sha}
+                  worktree={label}
+                  onOpenPlan={onOpenPlan}
+                >
+                  <div className="text-xs space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <code className="text-default-500 text-[11px]">
+                        {c.short}
+                      </code>
+                      <span className="text-foreground truncate">
+                        {c.subject}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-default-400">
+                      {c.author_name} ·{" "}
+                      <AppTooltip
+                        variant="action"
+                        title={formatDateTime(c.at)}
+                        placement="top"
+                      >
+                        <span className="cursor-help">
+                          {formatRelative(c.at)}
+                        </span>
+                      </AppTooltip>
+                    </div>
+                  </div>
+                </CommitAttributionAccordion>
               </li>
             ))}
           </ol>
@@ -804,10 +829,10 @@ function WorktreeDrawerContent({
  *    puebla subject/author/at desde ahí, sin depender del fetch
  *    `recent_commits`. Esto cubre el caso ref sin worktree checked-out
  *    pero SHA aplicado en sandbox.
- *  - `PlanChip` cuando `commit.linked_plan_ref` está presente (FR #2163;
- *    lo emite `recent_commits` con el join server-side contra
- *    `ProgressEntry.git_head_sha`). Click en el chip abre el modal
- *    embebido del plan via `onOpenPlan` (que hoistea `PlansModal`). */
+ *  - `CommitAttributionBlock` con `showCommitMeta=false` para el bloque de
+ *    attribution rica (source + plan + approved_by + closed_by) via el
+ *    endpoint `/mount/commits/{sha}`. Click en el PlanChip embebido abre
+ *    el modal del plan via `onOpenPlan` (que hoistea `PlansModal`). */
 function CommitDrawerContent({
   serviceSlug,
   sha,
@@ -845,7 +870,6 @@ function CommitDrawerContent({
 
   const commits = commitsQuery.data?.commits ?? [];
   const commit = commits.find((c) => c.sha === sha || c.sha.startsWith(sha));
-  const linked = commit?.linked_plan_ref ?? null;
 
   const localGitHit = useMemo(() => {
     const shaMatches = (headSha: string | null | undefined) =>
@@ -999,25 +1023,15 @@ function CommitDrawerContent({
 
       <div>
         <h4 className="text-xs font-semibold text-default-700 uppercase tracking-wide mb-2">
-          Plan / Bug / FR / Directive origen
+          Attribution (plan · aprobación · cierre)
         </h4>
-        {linked ? (
-          <PlanChip
-            planId={linked.id}
-            planKindHint={linked.kind}
-            onOpen={(id) => onOpenPlan(id, linked.kind)}
-          />
-        ) : commit ? (
-          <p className="text-xs text-default-500 italic">
-            Este commit no está enlazado a ningún plan/bug/FR/directive
-            registrado.
-          </p>
-        ) : (
-          <p className="text-xs text-default-500 italic">
-            Enlace no disponible — el commit no está en ningún worktree
-            remoto conocido, así que no podemos consultar su plan asociado.
-          </p>
-        )}
+        <CommitAttributionBlock
+          serviceSlug={serviceSlug}
+          sha={sha}
+          worktree={worktreeLabel ?? undefined}
+          onOpenPlan={onOpenPlan}
+          showCommitMeta={false}
+        />
       </div>
     </div>
   );

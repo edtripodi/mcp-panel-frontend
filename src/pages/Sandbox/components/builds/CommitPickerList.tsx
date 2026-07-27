@@ -13,6 +13,7 @@ import {
   type MountState,
   type MountWorktreeItem,
 } from "../../../../api/types";
+import { CommitAttributionBlock } from "../CommitAttributionAccordion";
 import { formatRelative } from "../../utils/formatRelative";
 import {
   extractMountNotFoundCode,
@@ -194,32 +195,46 @@ export function CommitPickerList({
                   }
                 }}
                 className={[
-                  "flex items-start gap-2 rounded-md border p-2 cursor-pointer transition-colors",
+                  "rounded-md border p-2 cursor-pointer transition-colors",
                   isSelected
                     ? "border-primary-300 bg-primary-50 ring-1 ring-primary-200"
                     : "border-divider bg-content1 hover:bg-default-100",
                 ].join(" ")}
               >
-                <GitCommit
-                  size={14}
-                  className={
-                    isSelected ? "text-primary mt-0.5" : "text-default-500 mt-0.5"
-                  }
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2 flex-wrap">
-                    <code className="text-xs text-default-500">{c.short}</code>
-                    <p
-                      className="text-sm text-foreground truncate"
-                      title={c.subject}
-                    >
-                      {c.subject}
+                <div className="flex items-start gap-2">
+                  <GitCommit
+                    size={14}
+                    className={
+                      isSelected
+                        ? "text-primary mt-0.5"
+                        : "text-default-500 mt-0.5"
+                    }
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <code className="text-xs text-default-500">{c.short}</code>
+                      <p
+                        className="text-sm text-foreground truncate"
+                        title={c.subject}
+                      >
+                        {c.subject}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-default-500 truncate">
+                      {c.author_name} · {formatRelative(c.at)}
                     </p>
                   </div>
-                  <p className="text-[11px] text-default-500 truncate">
-                    {c.author_name} · {formatRelative(c.at)}
-                  </p>
                 </div>
+                {isSelected && (
+                  <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+                    <CommitAttributionBlock
+                      serviceSlug={serviceSlug}
+                      sha={c.sha}
+                      worktree={selectedWorktree}
+                      className="border-primary-200 bg-content1"
+                    />
+                  </div>
+                )}
               </li>
             );
           })}

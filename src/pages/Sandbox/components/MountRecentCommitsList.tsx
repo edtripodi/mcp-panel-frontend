@@ -11,7 +11,9 @@ import {
   normalizeMountWorktrees,
   type MountRecentCommitsResponse,
   type MountState,
+  type PlanKind,
 } from "../../../api/types";
+import { CommitAttributionAccordion } from "./CommitAttributionAccordion";
 import {
   extractMountNotFoundCode, isGitHostUnavailable,
 } from "../utils/gitHostError";
@@ -22,13 +24,17 @@ const DEFAULT_LIMIT = 5;
 export interface MountRecentCommitsListProps {
   serviceSlug: string;
   mount: MountState;
+  /** Handler para abrir el modal de Plan/FR/Bug/Directive desde el popover
+   *  de detalle del commit. Sin él, el PlanChip del attribution queda
+   *  informativo (no navega). */
+  onOpenPlan?: (planId: number, kind: PlanKind) => void;
 }
 
 /** Tab "Commits" del drawer detalle. Selector de worktree + últimos N
  *  commits del HEAD del ref del worktree seleccionado (endpoint FR #1767).
  *  Default worktree = `applied_label` (si existe) o `canonical`. */
 export function MountRecentCommitsList(
-  { serviceSlug, mount }: MountRecentCommitsListProps,
+  { serviceSlug, mount, onOpenPlan }: MountRecentCommitsListProps,
 ) {
   const worktrees = useMemo(() => normalizeMountWorktrees(mount), [mount]);
   const defaultWorktree =
@@ -107,22 +113,35 @@ export function MountRecentCommitsList(
       {q.isSuccess && q.data.commits.length > 0 && (
         <ul className="space-y-2">
           {q.data.commits.map((c) => (
-            <li
-              key={c.sha}
-              className="flex items-start gap-2 rounded-md border border-divider bg-content1 p-2"
-            >
-              <GitCommit size={14} className="text-default-500 flex-shrink-0 mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2 flex-wrap">
-                  <code className="text-xs text-default-500">{c.short}</code>
-                  <p className="text-sm text-foreground truncate" title={c.subject}>
-                    {c.subject}
-                  </p>
+            <li key={c.sha}>
+              <CommitAttributionAccordion
+                serviceSlug={serviceSlug}
+                sha={c.sha}
+                worktree={selectedWorktree}
+                onOpenPlan={onOpenPlan}
+              >
+                <div className="flex items-start gap-2">
+                  <GitCommit
+                    size={14}
+                    className="text-default-500 flex-shrink-0 mt-0.5"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <code className="text-xs text-default-500">{c.short}</code>
+                      <p
+                        className="text-sm text-foreground truncate"
+                        title={c.subject}
+                      >
+                        {c.subject}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-default-500 truncate">
+                      {c.author_name} &lt;{c.author_email}&gt; ·{" "}
+                      {formatRelative(c.at)}
+                    </p>
+                  </div>
                 </div>
-                <p className="text-[11px] text-default-500 truncate">
-                  {c.author_name} &lt;{c.author_email}&gt; · {formatRelative(c.at)}
-                </p>
-              </div>
+              </CommitAttributionAccordion>
             </li>
           ))}
         </ul>

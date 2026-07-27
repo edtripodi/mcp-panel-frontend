@@ -1902,6 +1902,75 @@ export interface WorktreeOpResponse {
 /** Label reservado del worktree que corre el sandbox (no se puede borrar). */
 export const CANONICAL_WORKTREE_LABEL = "canonical";
 
+// ---- Sandbox: detalle de commit por SHA (endpoint /mount/commits/{sha}) ----
+
+/** Origen de la atribución de un commit a un Plan (server-side, orden de
+ *  confiabilidad decreciente):
+ *   - `feature_job`: `feature_job.result_commit` (pipeline SIEMPRE deja el
+ *     merge acá; el más confiable).
+ *   - `plan_event_fixed`: `PlanEvent(kind='fixed').payload_json.commit_sha`
+ *     (declarado por humano al cerrar un bug con `set_fixed`; opcional).
+ *   - `progress_entry`: `ProgressEntry.git_head_sha` (cierre manual vía
+ *     `close_plan`/`log_progress`).
+ *   - `fix_job`: `fix_job.result_commit` (el bot en su branch `bot-fixed` —
+ *     el MENOS confiable, no siempre matchea main).
+ *   - `null`: commit fuera del pipeline (push manual). NO es error. */
+export type MountCommitAttributionSource =
+  | "feature_job"
+  | "plan_event_fixed"
+  | "progress_entry"
+  | "fix_job"
+  | null;
+
+/** Dev embebido en la atribución (approved_by / closed_by). El servidor lo
+ *  resuelve al devolver el detalle; nunca es un id pelado. */
+export interface MountCommitAttributionDev {
+  id: number;
+  name: string;
+  email: string;
+}
+
+/** Plan al que fue atribuido el commit. Más rico que `MountCommitLinkedPlanRef`
+ *  porque incluye status y scope — el join va contra las 4 fuentes en orden. */
+export interface MountCommitAttributionPlan {
+  id: number;
+  kind: PlanKind;
+  title: string;
+  status: string;
+  scope_type: string;
+  scope_id: string;
+}
+
+/** Bloque `attribution` de la respuesta. `source=null` significa commit
+ *  huérfano (push manual / hotfix). `approved_by` puede ser `null` cuando fue
+ *  auto-merge; `closed_by` es el actor que emitió el evento `feature_merged`
+ *  / `fixed` / `progress`. */
+export interface MountCommitAttribution {
+  source: MountCommitAttributionSource;
+  /** Presente si `source === "feature_job"`. */
+  feature_job_id?: number | null;
+  /** Presente si `source === "fix_job"`. */
+  fix_job_id?: number | null;
+  plan: MountCommitAttributionPlan | null;
+  approved_by: MountCommitAttributionDev | null;
+  closed_by: MountCommitAttributionDev | null;
+  /** ISO-8601 UTC del evento que fija la attribution (merge / fixed / progress). */
+  event_at: string | null;
+}
+
+/** Response de `GET /services/{slug}/mount/commits/{sha}` — detalle rico de
+ *  UN commit por SHA (hex 7-40). El shape del `commit` es el mismo que
+ *  `MountCommit` (subject/autor/at/parents), y el `attribution` cruza contra
+ *  4 fuentes server-side para responder "¿qué plan/bug/FR originó este
+ *  commit y quién lo aprobó/cerró?". Requiere el daemon `git_read` del host
+ *  (502/503 si no responde — sin fallback en este endpoint). */
+export interface MountCommitDetailResponse {
+  service_slug: string;
+  worktree: string;
+  commit: MountCommit;
+  attribution: MountCommitAttribution;
+}
+
 // ---- Registry tokens (fe_registry_push) -----------------------------
 //
 // Credenciales long-lived del docker login contra `registry.indetec.com.ar`.

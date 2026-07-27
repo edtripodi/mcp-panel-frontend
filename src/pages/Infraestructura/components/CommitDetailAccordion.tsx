@@ -11,6 +11,7 @@ import type {
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
+import { CommitAttributionAccordion } from "../../Sandbox/components/CommitAttributionAccordion";
 import { PlanChip } from "../../Pipeline/components/PlanChip";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import { formatRelative } from "../../Sandbox/utils/formatRelative";
@@ -125,6 +126,8 @@ export function CommitDetailAccordion({
           commit={currentCommit}
           isCurrent
           onOpenPlan={onOpenPlan}
+          serviceSlug={serviceSlug}
+          worktreeLabel={worktreeLabel}
         />
       )}
 
@@ -180,7 +183,12 @@ export function CommitDetailAccordion({
           <ul className="space-y-1">
             {history.map((c) => (
               <li key={c.sha}>
-                <CommitBlock commit={c} onOpenPlan={onOpenPlan} />
+                <CommitBlock
+                  commit={c}
+                  onOpenPlan={onOpenPlan}
+                  serviceSlug={serviceSlug}
+                  worktreeLabel={worktreeLabel}
+                />
               </li>
             ))}
           </ul>
@@ -204,49 +212,61 @@ interface CommitBlockProps {
   commit: MountCommit;
   isCurrent?: boolean;
   onOpenPlan?: (planId: number, kind: PlanKind) => void;
+  serviceSlug: string;
+  worktreeLabel: string | null;
 }
 
-function CommitBlock({ commit, isCurrent, onOpenPlan }: CommitBlockProps) {
-  const container = isCurrent
+function CommitBlock({
+  commit,
+  isCurrent,
+  onOpenPlan,
+  serviceSlug,
+  worktreeLabel,
+}: CommitBlockProps) {
+  const containerClass = isCurrent
     ? "border-primary-200 bg-primary-50/40"
     : "border-default-200 bg-content1";
   const linked = commit.linked_plan_ref ?? null;
   return (
-    <div className={`rounded-md border ${container} p-2 space-y-1`}>
-      <div className="flex items-baseline gap-2 flex-wrap">
-        <AppTooltip variant="action" title={commit.sha} placement="top">
-          <code className="text-[11px] text-default-500 cursor-help">
-            {commit.short}
-          </code>
-        </AppTooltip>
-        <span className="text-foreground truncate flex-1 min-w-0">
-          {commit.subject}
-        </span>
-        {isCurrent && (
-          <Chip size="sm" color="primary" variant="flat">
-            commit actual
-          </Chip>
-        )}
-        {linked && (
-          <PlanChip
-            planId={linked.id}
-            planKindHint={linked.kind}
-            onOpen={onOpenPlan ? (id) => onOpenPlan(id, linked.kind) : undefined}
-          />
-        )}
+    <CommitAttributionAccordion
+      serviceSlug={serviceSlug}
+      sha={commit.sha}
+      worktree={worktreeLabel ?? undefined}
+      onOpenPlan={onOpenPlan}
+      className={containerClass}
+    >
+      <div className="space-y-1">
+        <div className="flex items-baseline gap-2 flex-wrap">
+          <code className="text-[11px] text-default-500">{commit.short}</code>
+          <span className="text-foreground truncate flex-1 min-w-0">
+            {commit.subject}
+          </span>
+          {isCurrent && (
+            <Chip size="sm" color="primary" variant="flat">
+              commit actual
+            </Chip>
+          )}
+          {linked && (
+            <PlanChip
+              planId={linked.id}
+              planKindHint={linked.kind}
+              onOpen={onOpenPlan ? (id) => onOpenPlan(id, linked.kind) : undefined}
+            />
+          )}
+        </div>
+        <div className="text-[11px] text-default-400 flex items-center gap-1.5 flex-wrap">
+          <GitCommit size={10} />
+          <span>{commit.author_name}</span>
+          <span>·</span>
+          <AppTooltip
+            variant="action"
+            title={formatDateTime(commit.at)}
+            placement="top"
+          >
+            <span className="cursor-help">{formatRelative(commit.at)}</span>
+          </AppTooltip>
+        </div>
       </div>
-      <div className="text-[11px] text-default-400 flex items-center gap-1.5 flex-wrap">
-        <GitCommit size={10} />
-        <span>{commit.author_name}</span>
-        <span>·</span>
-        <AppTooltip
-          variant="action"
-          title={formatDateTime(commit.at)}
-          placement="top"
-        >
-          <span className="cursor-help">{formatRelative(commit.at)}</span>
-        </AppTooltip>
-      </div>
-    </div>
+    </CommitAttributionAccordion>
   );
 }
