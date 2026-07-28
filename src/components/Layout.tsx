@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { logout } from "@core/utils/utilsAuth";
+import { logout } from "../auth/session";
 import {
   ChatPrefillProvider,
   useChatPrefill,
@@ -222,14 +222,17 @@ function LayoutInner() {
       <aside className="group absolute left-0 top-0 bottom-0 z-30 w-16 hover:w-60 transition-[width] duration-200 delay-100 hover:delay-0 ease-out bg-content1 border-r border-divider hover:shadow-xl flex flex-col overflow-hidden">
         <div className="flex items-center gap-2.5 px-3 py-4 shrink-0">
           <Link to="/home" aria-label="Inicio" className="shrink-0">
+            {/* `BASE_URL` y no "/edt-logo.svg": Vite reescribe las rutas
+                absolutas de index.html según `base`, pero NO los strings del
+                TSX — con base "/mcp-panel-frontend/" un "/…" da 404 en Pages. */}
             <img
-              src="/isulabs.svg"
+              src={`${import.meta.env.BASE_URL}edt-logo.svg`}
               alt=""
-              className="h-9 w-9 dark:brightness-0 dark:invert"
+              className="h-11 w-11 dark:brightness-0 dark:invert"
             />
           </Link>
           <div className="min-w-0 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 group-hover:delay-150">
-            <h1 className="text-lg font-bold leading-tight">IsuLabs</h1>
+            <h1 className="text-lg font-bold leading-tight">EDT</h1>
             <p className="text-xs text-default-500 leading-tight">
               Internal managment
             </p>
