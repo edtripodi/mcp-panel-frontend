@@ -3,7 +3,38 @@
 > Este archivo es un **adapter delgado**: la source of truth de las reglas vive en los
 > agents cross-proyecto en `~/.claude/claude-agents/`. Consultalos antes de tocar código no trivial.
 >
-> Última edición: 2026-07-08 · Formato: delegado (experimento)
+> Última edición: 2026-07-27 · Formato: delegado (experimento)
+
+---
+
+## ⚠ El panel corre en MODO LOCAL (desconectado)
+
+Desde 2026-07-27 este repo **no habla con ningún backend**. Antes de tocar
+cualquier cosa relacionada con datos, auth o infraestructura, leé esto:
+
+- **Todo el REST** lo resuelve un mock en memoria (`src/mocks/`), inyectado como
+  `adapter` de la instancia axios `mcp` (`src/api/managementClient.ts`). Los ~250
+  call sites y sus `useQuery`/`useMutation` quedaron **intactos**.
+- **Los dos WebSocket** (`/ws` bus de logs, `/ws/chat`) y el **stream SSE** del
+  sandbox también son mock (`src/mocks/ws/`, `src/mocks/sse/`).
+- **No hay submódulos.** `src/core` y `src/modules/serviceAuth` fueron
+  eliminados junto con los aliases `@core` / `@auth` y las peer deps que
+  arrastraban (`jwt-decode`, `qs`, `@capacitor/core`).
+- **No hay SSO.** La sesión es sintética (`src/auth/session.ts` +
+  `src/auth/LoginProvider.tsx`); `logout()` y `redirectToLogin()` son locales.
+- **No hay ninguna URL de infraestructura real** en el repo.
+
+**Cómo agregar un endpoint al mock:** ver el bloque de documentación al inicio de
+`src/mocks/index.ts`. Si el panel pega a una ruta sin handler, el adapter lo
+avisa por consola (`[mock-api] sin handler para …`) y devuelve un 404
+estructurado.
+
+**Estado:** vive en memoria y se pierde al recargar. Las mutations sí escriben
+de verdad mientras dura la sesión.
+
+Las secciones de abajo que hablan de submódulos, SSO o backends siguen siendo
+útiles como **contexto histórico** del diseño, pero no describen el estado
+actual del código.
 
 ---
 
@@ -12,9 +43,9 @@
 - **Repo:** `mcp-panel-frontend` (`package.json` name: `mcp-admin-panel`)
 - **Slug MCP** (`frontend_project`): `mcp-panel-frontend` ⚠ **CONFIRMAR** — no estaba declarado en el CLAUDE.md previo. Ajustar acá si el slug real es otro (ej. `fe_mcp_panel`).
 - **Stack:** React + TypeScript + Vite, Tailwind, HeroUI, TanStack Query, react-router-dom
-- **Submódulos:** `src/core` (`@core`, branch `sbx`), `src/modules/serviceAuth` (`@auth`, branch `master`)
+- **Submódulos:** ~~`src/core` / `src/modules/serviceAuth`~~ — **eliminados**. No quedan aliases ni imports hacia ellos.
 - **Rol del panel:** herramienta administrativa del MCP Context Server — planes, bugs, feature requests, directivas, catálogo de services/endpoints, dashboards de actividad, sandbox de fix jobs
-- **Backends consumidos:** el MCP Context Server (auto-consumido). No consume `boxit_v2`, `gotita`, `manager_productos`, etc.
+- **Backends consumidos:** ninguno. El dataset sale de `src/mocks/data/`.
 - **Mobile:** este proyecto **NO** tiene build móvil. No hay `serviceMovil`. Ignorar reglas mobile-only al aplicar los agents.
 
 ---
@@ -34,25 +65,34 @@ Este proyecto **se aparta** del CLAUDE.md canónico en estos 12 puntos. Cuando t
 
 → Detalle: `estructura-logica` §7 y §8.
 
-### 2. Auth — solo `LoginProvider`, NO `AuthProvider` grande
+### 2. Auth — sesión local, sin SSO
 
-- `LoginProvider` del submódulo SÍ va en `App.tsx`.
-- `AuthProvider` grande (empresas / sucursales / LiveKit / MUI) **NO va** — arrastra deps pesadas y conceptos que no aplican al panel admin.
-- Vistas UI del submódulo (`MiPerfil`, `MiEmpresa`, `PanelUsuarios`) **no se rutean** acá. Si necesitás equivalente, vista propia — no forkear ni stubear.
+**Actualizado (modo local).** Toda la auth vive en `src/auth/`:
 
-→ Detalle: `estructura-logica` §18.
+- `session.ts` — store externo module-level con la sesión sintética. Exporta
+  `logout()` / `redirectToLogin()` como funciones sueltas (las importan `Layout`
+  y `WorkspaceContext`, que antes las tomaban de `@core`).
+- `LoginProvider.tsx` — provider local con la misma superficie que consumía el
+  panel (`status`, `isError`, `authTokens`). No hay canje de ticket.
+- `mockAuthService.ts` — los 8 métodos de auth que usa `/profile`, en memoria.
+- `token.ts` — sigue siendo el **único** lector del access token.
+
+Nada de esto sale a la red. El `AuthProvider` grande de Boxito (empresas /
+sucursales / LiveKit / MUI) sigue sin existir acá, por diseño.
 
 ### 3. Sin `React.StrictMode`
 
-Incompatible con el bootstrap SSO de `LoginProvider` — genera loop de login en dev por el double-run de `useEffect`. Comentario obligatorio en `main.tsx` explicando el motivo.
+El motivo original (el bootstrap SSO del submódulo rompía con el double-run del
+`useEffect`) **ya no aplica**: el `LoginProvider` local es idempotente. Se
+mantiene apagado igual, porque varias vistas asumen un solo mount en dev — sobre
+todo las que abren WebSocket o miden layout. El comentario en `main.tsx` explica
+esto.
 
-→ Detalle: `estructura-logica` §18 "StrictMode".
+### 4. Aliases — ya no hay
 
-### 4. Aliases solo en `vite.config.ts`
-
-**NO** en `tsconfig.json` `paths`. Motivo: tsc trazaría el interior del submódulo y explotaría por errores internos. `tsconfig.json` lleva `exclude: ["src/core", "src/modules/serviceAuth"]`.
-
-→ Detalle: `estructura-directorios` §4.
+`@core` y `@auth` se eliminaron junto con los submódulos. `vite.config.ts` no
+declara `resolve.alias` y `tsconfig.json` no excluye nada más que los tests.
+Todos los imports del panel son relativos.
 
 ### 5. Barras de búsqueda con URL — patrón obligatorio "estado local + commit"
 
@@ -155,14 +195,21 @@ Si algo de §Peculiaridades contradice a un agent, **gana este CLAUDE.md**. Si u
 
 ## Notas rápidas del stack
 
-- **Env vars** (inyectadas por Vite `define`, leídas como `process.env.*`):
-  - `PATH_API_AUTH` default `""` (mismo origin — proxy Vite/nginx redirige). **No poner host absoluto en dev** — genera loop de login por CORS.
-  - `PATH_FRONT_LOGIN` default `https://sbx-authapp.boxito.com.ar`.
-  - `APP_NAME` default = slug del proyecto.
-- **Peers obligatorios en `package.json`** (arrastrados por `serviceAuth`): `jwt-decode`, `qs`, `@capacitor/core`.
-- **Aliases:** `@core` → `src/core`, `@auth` → `src/modules/serviceAuth/src`.
-- **Helper único de token:** `src/auth/token.ts` → `getAccessToken()`. NUNCA leer `localStorage["authTokens"]` desde otro archivo.
-- **Logout:** `utilsAuth.logout()` (importado de `@core/utils/utilsAuth`). NUNCA inventar logout casero.
+- **Env vars:** ninguna. No hay `.env`, ni `config/env.js`, ni `define` en
+  `vite.config.ts`. Correr es `npm install && npm run dev`.
+- **Aliases:** ninguno. Todos los imports son relativos.
+- **Helper único de token:** `src/auth/token.ts` → `getAccessToken()`. NUNCA leer el blob de sesión desde otro archivo.
+- **Logout:** `logout()` de `src/auth/session.ts`. NUNCA inventar logout casero.
+- **Dataset del mock:** `src/mocks/data/`. Es determinista (PRNG con semilla
+  fija) salvo las fechas, que son relativas al arranque. Para agrandar el
+  universo de prueba, tocá `data/catalog.ts` primero — el resto cuelga de ahí.
+- **Puerto:** dev en `5173`, `preview` en `4173`, container en `8080`.
+- **Deploy:** GitHub Pages (project site), vía `.github/workflows/deploy.yml` en
+  push a `main`. Dos cosas que NO hay que "corregir" pensando que son un error:
+  `base: "/mcp-panel-frontend/"` en `vite.config.ts` (el subpath del repo — con
+  `/` los assets dan 404) y `HashRouter` en `App.tsx` (Pages no tiene fallback
+  SPA: con `BrowserRouter`, recargar en `/plans` devuelve el 404 de Pages). Los
+  query params de los filtros funcionan igual detrás del hash.
 
 ---
 

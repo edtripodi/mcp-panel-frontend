@@ -14,6 +14,7 @@
 // del lado cliente evitando conexiones ruidosas.
 
 import { CHAT_WS_URL } from "../lib/config";
+import { openMockWebSocket } from "../mocks/ws";
 import type {
   ChatWsState,
   WsFrameDown,
@@ -167,7 +168,9 @@ function openSocket(): void {
 
   let sock: WebSocket;
   try {
-    sock = new WebSocket(CHAT_WS_URL);
+    // Modo local: supervisor de chat mock, mismo protocolo de frames que el
+    // real. Para volver al supervisor real, `new WebSocket(CHAT_WS_URL)`.
+    sock = openMockWebSocket(CHAT_WS_URL);
   } catch (err) {
     console.warn("[chatWs] constructor failed", err);
     scheduleReconnect();

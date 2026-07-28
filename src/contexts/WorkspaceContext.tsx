@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { mcp } from "../api/managementClient";
 import type { MeResponse, WorkspaceResponse } from "../api/types";
-import { logout } from "@core/utils/utilsAuth";
+import { logout } from "../auth/session";
 
 const STALE_MS = 5 * 60 * 1000;
 

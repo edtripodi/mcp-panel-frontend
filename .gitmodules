@@ -1,8 +1,0 @@
-[submodule "src/core"]
-	path = src/core
-	url = https://git.indetec.com.ar/lautaro/ProyectoReact-core.git
-	branch = sbx
-[submodule "src/modules/serviceAuth"]
-	path = src/modules/serviceAuth
-	url = https://git.indetec.com.ar/lautaro/ProyectoReact-ServiceAuth.git
-	branch = sbx

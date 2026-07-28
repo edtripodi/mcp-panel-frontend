@@ -1,0 +1,56 @@
+# Deploy del panel a GitHub Pages.
+#
+# El panel corre 100% local (todo el REST sale del adapter mock de axios y los
+# WebSocket se instancian en proceso), así que el build es un estático puro:
+# no hay secrets, ni env vars, ni backend al que apuntar.
+#
+# Requisito de una sola vez: Settings → Pages → Source = "GitHub Actions".
+# Por esta vía no corre Jekyll, así que no hace falta `.nojekyll`.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Un deploy a la vez. `cancel-in-progress: false` para no abortar un deploy ya
+# en vuelo: preferimos que termine y que el push siguiente lo pise después.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # `npm run build` = `tsc && vite build`. El typecheck es parte del gate:
+      # si no compila, no se publica.
+      - run: npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

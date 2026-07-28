@@ -15,7 +15,7 @@ import { useWorkspace } from "../../../../../contexts/WorkspaceContext";
 import { CodeBlockWithCopy } from "./CodeBlockWithCopy";
 import { RegistryTokensSection } from "./RegistryTokensSection";
 
-const REGISTRY_HOST = "registry.indetec.com.ar";
+const REGISTRY_HOST = "registry.local";
 
 type PushEnv = "sbx" | "prd";
 

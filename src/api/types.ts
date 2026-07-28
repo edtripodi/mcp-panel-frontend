@@ -1973,7 +1973,7 @@ export interface MountCommitDetailResponse {
 
 // ---- Registry tokens (fe_registry_push) -----------------------------
 //
-// Credenciales long-lived del docker login contra `registry.indetec.com.ar`.
+// Credenciales long-lived del docker login contra `registry.local`.
 // Endpoints REST bajo `/api/management/registry/token[/{id}]` (workflow
 // `fe_registry_push`). El token plano SOLO viene en la respuesta del POST;
 // los GET listan metadata sin el secreto.
@@ -2008,7 +2008,7 @@ export interface RegistryTokenMintResponse {
 
 // ---- Registry: repos (Fase 2 del epic 1823) -------------------------
 //
-// Listado de imágenes FE del registry (`registry.indetec.com.ar`) agrupadas
+// Listado de imágenes FE del registry (`registry.local`) agrupadas
 // por FrontendProject, filtradas por `read_full`. Fuente del selector de tags
 // en `/deployments` (Fase 3 lee este listado para elegir qué promover a prod).
 // Endpoint doc: `GET /api/management/registry/repos` (id 2621).

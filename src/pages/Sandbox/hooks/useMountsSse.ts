@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { getAccessToken } from "../../../auth/token";
 import { MCP_API_BASE } from "../../../lib/config";
+import { openMockMountsSse } from "../../../mocks/sse/mountsStream";
 import type {
   MountBulkRow, MountsBulkResponse,
 } from "../../../api/types";
@@ -126,13 +127,12 @@ export function useMountsSse(serviceSlugs: string[]): UseMountsSseState {
 
       try {
         const url = `${MCP_API_BASE}/api/management/sse/mounts?services=${encodeURIComponent(csv)}`;
-        const res = await fetch(url, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "text/event-stream",
-          },
-          signal: abort.signal,
-        });
+        // Modo local: el stream lo sirve el mock. Es el único consumidor que
+        // no pasa por axios (necesita el header Authorization, que
+        // `EventSource` no soporta), así que el adapter no lo cubre y hay que
+        // reemplazarlo acá. Para volver al backend real, restaurar el
+        // `fetch(url, { headers: { Authorization: \`Bearer ${token}\` }, … })`.
+        const res = await openMockMountsSse(url, abort.signal);
 
         if (!res.ok || !res.body) {
           setState({

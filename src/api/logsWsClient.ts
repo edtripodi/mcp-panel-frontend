@@ -12,6 +12,7 @@
 // vuelca cada 250ms.
 
 import { MCP_WS_URL } from "../lib/config";
+import { openMockWebSocket } from "../mocks/ws";
 import { toLogLineVM } from "../pages/Logs/types/logLine";
 import type { LogLineVM } from "../pages/Logs/types/logLine";
 import type {
@@ -180,7 +181,10 @@ function openSocket(): void {
 
   let sock: WebSocket;
   try {
-    sock = new WebSocket(MCP_WS_URL);
+    // Modo local: en vez de abrir un socket real se instancia el bus mock,
+    // que habla el mismo protocolo de frames. Para volver a un bus real,
+    // cambiar por `new WebSocket(MCP_WS_URL)`.
+    sock = openMockWebSocket(MCP_WS_URL);
   } catch {
     // Constructor fallido: URL mal formada o esquema bloqueado. No hay
     // reintento que lo arregle.

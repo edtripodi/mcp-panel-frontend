@@ -1,28 +1,14 @@
 import { useMemo } from "react";
-import createAuthService from "@auth/service/authService";
-import { useLogin } from "@auth/context/LoginProvider";
+import { createMockAuthService, type MockAuthService } from "./mockAuthService";
 
-// El `useAuthService` del submódulo asume `AuthProvider` grande (empresa/
-// sucursal) + `useAlert` — ninguno existe en este panel por diseño. Este
-// adapter reconstruye la instancia con lo que sí tenemos: Bearer del
-// LoginProvider, headers de empresa/sucursal vacíos, y onErrorGlobal
-// no-op (errores se muestran inline con ApiErrorMessage).
-export function useAuthApi() {
-  const { authTokens } = useLogin();
-  const access = authTokens?.access_token ?? "";
-
-  return useMemo(
-    () =>
-      createAuthService(
-        {
-          Authorization: access ? `Bearer ${access}` : "",
-          empresa: "",
-          sucursal: "",
-        },
-        null,
-      ),
-    [access],
-  );
+// Antes este hook reconstruía el `authService` del submódulo con los headers
+// del LoginProvider. Ahora devuelve el servicio local en memoria: no hay
+// backend de auth al que pegarle, así que tampoco hay headers que armar.
+//
+// Se mantiene como hook (y no como singleton importado directo) para no tocar
+// los consumidores de `/profile`, que ya lo llaman así.
+export function useAuthApi(): MockAuthService {
+  return useMemo(() => createMockAuthService(), []);
 }
 
-export type AuthApi = ReturnType<typeof useAuthApi>;
+export type AuthApi = MockAuthService;

@@ -1,7 +1,8 @@
 import axios, { AxiosError } from "axios";
-import { redirectToLogin } from "@core/utils/utilsAuth";
+import { redirectToLogin } from "../auth/session";
 import { getAccessToken } from "../auth/token";
 import { MCP_API_BASE } from "../lib/config";
+import { getMockAdapter } from "../mocks";
 import type {
   BuildRequest,
   GetBeDeployDetail,
@@ -17,9 +18,14 @@ import type {
   RegistryTokenMintResponse,
 } from "./types";
 
+// El `adapter` reemplaza el transporte XHR por el router en memoria de
+// `src/mocks/`: el pipeline de axios (interceptors, transforms, cancelación)
+// sigue corriendo igual, pero ninguna request sale a la red. Para volver a un
+// backend real alcanza con sacar esta línea y restaurar `MCP_API_BASE`.
 export const mcp = axios.create({
   baseURL: MCP_API_BASE,
   timeout: 15000,
+  adapter: getMockAdapter(),
 });
 
 // Inyectar bearer en cada request.
@@ -152,8 +158,8 @@ export async function postRegistryMount(
 // ---- Registry tokens (workflow fe_registry_push) --------------------
 //
 // Credenciales long-lived para el `docker login` contra
-// `registry.indetec.com.ar`. El plano solo viene en la respuesta del POST
-// (una sola vez). Ver types.RegistryToken + doc `src/core/docker/README.md`.
+// `registry.local`. El plano solo viene en la respuesta del POST
+// (una sola vez). Ver `types.RegistryToken`.
 
 /** Mint de un token de registry. El plano viaja UNA sola vez en la
  *  response — guardar antes de cerrar el modal. `label` opcional pero

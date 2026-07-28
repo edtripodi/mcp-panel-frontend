@@ -3,14 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@react-aria/i18n";
 import { SnackbarProvider } from "notistack";
 import {
-  BrowserRouter,
+  HashRouter,
   Navigate,
   Route,
   Routes,
   useHref,
   useNavigate,
 } from "react-router-dom";
-import { LoginProvider } from "@auth/context/LoginProvider";
+import { LoginProvider } from "./auth/LoginProvider";
 import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
 import { AuditPage } from "./pages/Audit/AuditPage";
@@ -41,11 +41,11 @@ const qc = new QueryClient({
   },
 });
 
-// AppInner corre DENTRO de <BrowserRouter> para que useNavigate + useHref
+// AppInner corre DENTRO de <HashRouter> para que useNavigate + useHref
 // resuelvan. Se lo pasamos a HeroUIProvider (`navigate={navigate}`) —
-// necesario para que Autocomplete/Dropdown/Link de HeroUI usen el router
-// en vez de `window.location`, que reinicia LoginProvider y dispara loops
-// SSO. Mismo patrón que `@core/context/provider.tsx` en MiSoderia.
+// necesario para que Autocomplete/Dropdown/Link de HeroUI usen el router en
+// vez de `window.location`, que remontaría la app entera y perdería el estado
+// en memoria del mock.
 function AppInner() {
   const navigate = useNavigate();
   return (
@@ -109,14 +109,22 @@ function AppInner() {
   );
 }
 
+// HashRouter, no BrowserRouter. El panel se publica en GitHub Pages, que sirve
+// archivos estáticos sin fallback SPA: con history API, entrar directo a
+// /plans o recargar ahí devuelve el 404 de Pages en vez del index.html. El
+// hash mantiene toda la navegación del lado del cliente sin tocar el server.
+//
+// Los query params de las vistas (?stack=be, ?group=team, ?view=tiempo) siguen
+// funcionando igual — react-router los parsea después del hash — así que
+// `useSearchParams` y el patrón `setSp` funcional de los filtros no cambian.
 export function App() {
   return (
-    <BrowserRouter>
+    <HashRouter>
       <QueryClientProvider client={qc}>
         <LoginProvider>
           <AppInner />
         </LoginProvider>
       </QueryClientProvider>
-    </BrowserRouter>
+    </HashRouter>
   );
 }

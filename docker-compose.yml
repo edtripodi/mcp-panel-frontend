@@ -1,20 +1,16 @@
-# Container del panel admin del MCP. Imagen estática (vite build → nginx).
-# El nginx público (/home/sandbox/dockers/nginx/) le hace proxy_pass desde
-# https://mcp-admin.indetec.com.ar/.
+# Panel de administración del MCP — imagen estática (vite build → nginx).
 #
-# Las llamadas del panel a /api/management/* y /api/authentication/* las
-# resuelve el nginx público:
-#   - /api/management/* → mcp_context_server:8765 (mismo origen, no CORS)
-#   - /api/authentication/* → autentication_server_gunicorn:8000
+# El panel corre 100% local: no consume ningún backend, no necesita red
+# externa ni proxy reverso delante. Todas las respuestas del API salen del
+# mock en memoria del propio bundle.
+#
+#   docker compose up --build
+#   → http://localhost:8080
 
 services:
   panel:
     build: .
     container_name: mcp_admin_panel
     restart: unless-stopped
-    networks:
-      - mailnet
-
-networks:
-  mailnet:
-    external: true
+    ports:
+      - "8080:80"

@@ -1,5 +1,5 @@
 // Helpers para convertir el `git_repo_url` bruto del catálogo (formato GitLab
-// self-hosted, `https://git.indetec.com.ar/<user>/<project>.git`) en URLs
+// self-hosted, `https://git.local/<user>/<project>.git`) en URLs
 // navegables a commit y branch. Sirve tanto para PlanProgressTab como para
 // PlanCommitsTab.
 //

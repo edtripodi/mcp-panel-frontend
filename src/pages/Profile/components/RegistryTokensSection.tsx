@@ -31,7 +31,7 @@ import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CopyButton } from "../../../components/CopyButton";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 
-const REGISTRY_HOST = "registry.indetec.com.ar";
+const REGISTRY_HOST = "registry.local";
 
 type ModalView =
   | null

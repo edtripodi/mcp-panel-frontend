@@ -19,10 +19,5 @@
     "types": ["vite/client"]
   },
   "include": ["src"],
-  "exclude": [
-    "src/core",
-    "src/modules/serviceAuth",
-    "src/**/*.test.ts",
-    "src/**/*.test.tsx"
-  ]
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

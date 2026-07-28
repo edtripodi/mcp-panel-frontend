@@ -2,14 +2,12 @@ import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
 
-// Sin React.StrictMode a propósito. El `LoginProvider` del submódulo
-// `@auth/context/LoginProvider` limpia los params SSO (`?ticket_id=&temp_code=`)
-// con `history.replaceState` ANTES de que termine el canje async. En dev con
-// StrictMode, el useEffect corre 2× y el segundo run ya no ve los params →
-// dispatchea `SET_UNAUTHENTICATED` y `RequireAuth` redirige al login →
-// loop infinito con pantalla en blanco. Los otros FEs del ecosistema Boxito
-// tampoco usan StrictMode por la misma razón. Si el submódulo publica una
-// versión StrictMode-safe, se puede reactivar.
+// Sin React.StrictMode. Originalmente era por el bootstrap SSO del submódulo
+// de auth (el double-run del useEffect rompía el canje del ticket). Ese
+// submódulo ya no está: el `LoginProvider` local es idempotente y toleraría
+// StrictMode sin problemas. Se mantiene apagado para no cambiar el
+// comportamiento de montaje de las vistas (varias asumen un solo mount en
+// dev, sobre todo las que abren WebSocket o miden layout).
 
 // Tras un deploy, el index.html cacheado en el browser apunta a chunks con hash
 // viejo que el server ya borró. El SPA fallback devuelve index.html con MIME
