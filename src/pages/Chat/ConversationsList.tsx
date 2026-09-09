@@ -3,10 +3,12 @@ import { Skeleton } from "@heroui/skeleton";
 import { Switch } from "@heroui/switch";
 import { Button } from "@heroui/button";
 import { useQuery } from "@tanstack/react-query";
-import { MessageSquarePlus } from "lucide-react";
+import { Archive } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { getListarConversaciones } from "../../api/chatClient";
 import { ApiErrorMessage } from "../../components/ApiErrorMessage";
 import { formatDateTime } from "../Plans/utils/formatDateTime";
+import { ArchiveAndFreshModal } from "./ArchiveAndFreshModal";
 import type { Conversation } from "./types";
 
 export interface ConversationsListProps {
@@ -14,26 +16,40 @@ export interface ConversationsListProps {
   activeCid: number | null;
   /** Llamado al elegir una conversación existente. */
   onSelect: (cid: number) => void;
-  /** Llamado al tocar "Nueva conversación". Entra en **draft mode** — NO
-   *  crea la conv server-side todavía; eso lo hace el `ThreadInput` al primer
-   *  send. Evita orphan empty convs (que además obfuscarían la activa previa
-   *  sin motivo, ver `POST /chat/conversations/new`). */
+  /** Llamado al confirmar "Archivar y empezar fresco". Dispara la mutation
+   *  compartida (vive en ChatPage) que obfusca las activas del dev + crea
+   *  una nueva. El botón antes decía "Nueva conversación" y sólo entraba en
+   *  draft mode; el primer send caía en la conv previa por el TTL de 60s
+   *  del WS server-side. */
   onStartNew: () => void;
+  /** Loading state del mutation compartido. */
+  isStartingNew: boolean;
+  /** Error del mutation compartido, mostrado dentro del modal. */
+  startNewError?: unknown;
   /** Si true, incluye conversaciones obfuscated (histórico). */
   includeObfuscated: boolean;
   onChangeIncludeObfuscated: (next: boolean) => void;
 }
 
-/** Listado de conversaciones del caller + botón "Nueva conversación".
+/** Listado de conversaciones del caller + botón "Archivar y empezar".
  *  Componente agnóstico al contenedor (regla 18): el consumidor decide si
  *  vive en una página, un drawer, etc. */
 export function ConversationsList({
   activeCid,
   onSelect,
   onStartNew,
+  isStartingNew,
+  startNewError,
   includeObfuscated,
   onChangeIncludeObfuscated,
 }: ConversationsListProps) {
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  // Marca si vimos `isStartingNew=true` durante el ciclo actual de modal
+  // abierto. Sin esto, el effect de cierre dispararía apenas abrimos (con
+  // pending=false, error=null) y el modal se cerraría antes de que el user
+  // pueda confirmar. Reseteamos al cerrar.
+  const sawPendingRef = useRef(false);
+
   const listQuery = useQuery({
     queryKey: ["getListarConversaciones", { includeObfuscated }],
     queryFn: () =>
@@ -41,18 +57,38 @@ export function ConversationsList({
   });
 
   const items: Conversation[] = listQuery.data?.items ?? [];
+  const hasActiveConversation = items.some((c) => c.status === "active");
+
+  // Cerramos el modal cuando la mutation salió de pending sin error (éxito).
+  // Con error, el modal queda abierto mostrando el ApiErrorMessage.
+  useEffect(() => {
+    if (!confirmOpen) {
+      sawPendingRef.current = false;
+      return;
+    }
+    if (isStartingNew) {
+      sawPendingRef.current = true;
+      return;
+    }
+    if (!sawPendingRef.current) return;
+    if (startNewError != null) return;
+    setConfirmOpen(false);
+  }, [isStartingNew, startNewError, confirmOpen]);
 
   return (
     <div className="flex flex-col gap-3 h-full min-h-0">
       <div className="flex flex-col gap-2 flex-shrink-0">
         <Button
           size="sm"
-          color="primary"
+          color="warning"
           variant="flat"
-          startContent={<MessageSquarePlus size={16} />}
-          onPress={onStartNew}
+          startContent={<Archive size={16} />}
+          onPress={() => setConfirmOpen(true)}
+          isDisabled={isStartingNew}
         >
-          Nueva conversación
+          {hasActiveConversation
+            ? "Archivar y empezar fresco"
+            : "Nueva conversación"}
         </Button>
         <div className="flex items-center justify-between gap-2 px-1">
           <span className="text-xs text-default-500">Incluir obfuscadas</span>
@@ -87,6 +123,15 @@ export function ConversationsList({
           />
         ))}
       </div>
+
+      <ArchiveAndFreshModal
+        isOpen={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={onStartNew}
+        isPending={isStartingNew}
+        error={startNewError}
+        hasActiveConversation={hasActiveConversation}
+      />
     </div>
   );
 }

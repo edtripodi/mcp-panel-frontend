@@ -6,7 +6,7 @@ import { mcp } from "../../../api/managementClient";
 import type { DevMetrics, LocalDev } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { SelectAssignee } from "../../../components/SelectAssignee";
-import { StatCard } from "./StatCard";
+import { StatCard } from "../../../components/StatCard";
 
 export interface DevMetricsViewProps {
   /** Email del dev a inspeccionar. Vacío = ningún dev seleccionado. */

@@ -2,22 +2,17 @@ import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Popover, PopoverContent, PopoverTrigger } from "@heroui/popover";
 import { Spinner } from "@heroui/spinner";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GitBranch } from "lucide-react";
 import { useState } from "react";
-import { mcp } from "../../../api/managementClient";
 import {
-  CANONICAL_WORKTREE_LABEL, MOUNT_PRIORITY_VALUES,
+  CANONICAL_WORKTREE_LABEL,
   normalizeMountWorktrees,
   type MountState, type MountWorktreeItem,
-  type ReleaseMountResponse, type RequestMountBody, type RequestMountResponse,
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
-import {
-  clearLeaseToken, getLeaseToken, setLeaseToken,
-} from "../utils/leaseTokenStorage";
+import { useSwitchWorktree } from "../hooks/useSwitchWorktree";
 import { canMount, canPreempt } from "../utils/mountCaps";
 
 export interface SwitchWorktreePopoverProps {
@@ -34,10 +29,6 @@ export interface SwitchWorktreePopoverProps {
   onOpenAdvanced: (mount: MountState) => void;
 }
 
-type SwitchResult =
-  | { kind: "released"; data: ReleaseMountResponse }
-  | { kind: "mounted"; data: RequestMountResponse };
-
 /** Icon-button + popover para cambiar el worktree aplicado del sandbox sin
  *  abrir el modal completo. Fast-path para el caso común: "estoy en canonical
  *  y quiero pasar a `fix-1234`" o viceversa.
@@ -52,85 +43,26 @@ type SwitchResult =
  *
  *  Para preempt con prioridad custom, source_plan_id, o labels que aún no
  *  existen como worktree, hay un link a "Opciones avanzadas" que abre
- *  `RequestMountModal`. */
+ *  `RequestMountModal`. La regla del flip vive en `useSwitchWorktree` —
+ *  compartida con el botón "Llevar a Sandbox" de la matriz BE. */
 export function SwitchWorktreePopover({
   serviceSlug, mount, onOpenAdvanced,
 }: SwitchWorktreePopoverProps) {
   const [open, setOpen] = useState(false);
-  const { has, workspace } = useWorkspace();
-  const qc = useQueryClient();
+  const { has } = useWorkspace();
 
   const canMountCap = canMount(has, serviceSlug);
   const canPreemptCap = canPreempt(has, serviceSlug);
 
-  // Fetch lazy: sólo se dispara cuando el popover se abre Y el padre no nos
-  // pasó mount. Cuando el padre sí lo pasa (detail panel), este useQuery
-  // hidrata la cache con el prop de entrada — así los mutations onSuccess
-  // (invalidateQueries) siguen refrescando ambos consumidores.
-  const mountQuery = useQuery({
-    queryKey: ["getMountState", serviceSlug],
-    queryFn: async () => (
-      await mcp.get<MountState>(
-        `/api/management/services/${serviceSlug}/mount`,
-      )
-    ).data,
-    enabled: open && mount == null,
-    staleTime: 5 * 60 * 1000,
-    refetchOnMount: false,
-  });
-  const effectiveMount = mount ?? mountQuery.data ?? null;
-
-  const appliedLabel = effectiveMount?.applied_label ?? CANONICAL_WORKTREE_LABEL;
-  const holderId = effectiveMount?.lease?.held_by_dev_id
-    ?? effectiveMount?.held_by_dev_id
-    ?? null;
-  const isFree = holderId == null;
-  const isHeldByMe = holderId === workspace.me.id;
-  const requiresPreempt = !isFree && !isHeldByMe;
+  // Fetch lazy: el hook sólo pide el mount cuando el popover está abierto Y el
+  // padre no nos pasó uno. Cuando el padre sí lo pasa (detail panel), comparte
+  // la query key `["getMountState", slug]` — nunca duplica requests.
+  const {
+    mutation, mount: effectiveMount, appliedLabel, isFree, isHeldByMe,
+    requiresPreempt,
+  } = useSwitchWorktree(serviceSlug, mount, { enabled: open });
 
   const items = effectiveMount ? buildWorktreeItems(effectiveMount) : [];
-
-  const mutation = useMutation<SwitchResult, unknown, string>({
-    mutationFn: async (targetLabel) => {
-      if (targetLabel === CANONICAL_WORKTREE_LABEL && isHeldByMe) {
-        const token = getLeaseToken(serviceSlug);
-        if (!token) {
-          throw new Error(
-            "No hay lease_token guardado en la sesión — no puedo liberar el "
-            + "lease. Usá 'Opciones avanzadas' para reclamar canonical de nuevo.",
-          );
-        }
-        const res = await mcp.post<ReleaseMountResponse>(
-          `/api/management/services/${serviceSlug}/mount/release`,
-          { lease_token: token },
-        );
-        return { kind: "released", data: res.data };
-      }
-      const body: RequestMountBody = {
-        label: targetLabel,
-        priority: MOUNT_PRIORITY_VALUES.med,
-        preempt: requiresPreempt,
-        source_plan_id: null,
-      };
-      const res = await mcp.post<RequestMountResponse>(
-        `/api/management/services/${serviceSlug}/mount`,
-        body,
-      );
-      return { kind: "mounted", data: res.data };
-    },
-    onSuccess: (result) => {
-      if (result.kind === "mounted" && result.data.state === "granted") {
-        setLeaseToken(serviceSlug, result.data.lease_token);
-      }
-      if (result.kind === "released") {
-        clearLeaseToken(serviceSlug);
-      }
-      qc.invalidateQueries({ queryKey: ["getMountState", serviceSlug] });
-      qc.invalidateQueries({ queryKey: ["getMountsBulk"] });
-      qc.invalidateQueries({ queryKey: ["mountLeaseToken", serviceSlug] });
-      setOpen(false);
-    },
-  });
 
   const triggerDisabled = !canMountCap;
 
@@ -204,9 +136,6 @@ export function SwitchWorktreePopover({
           {mutation.error != null && (
             <ApiErrorMessage error={mutation.error} />
           )}
-          {mountQuery.error != null && effectiveMount == null && (
-            <ApiErrorMessage error={mountQuery.error} />
-          )}
 
           {effectiveMount == null ? (
             <div className="flex items-center justify-center py-6">
@@ -224,7 +153,11 @@ export function SwitchWorktreePopover({
                     canPreemptCap={canPreemptCap}
                     isHeldByMe={isHeldByMe}
                     isPending={mutation.isPending}
-                    onSelect={(label) => mutation.mutate(label)}
+                    onSelect={(label) =>
+                      mutation.mutate(label, {
+                        onSuccess: () => setOpen(false),
+                      })
+                    }
                   />
                 ))}
               </ul>

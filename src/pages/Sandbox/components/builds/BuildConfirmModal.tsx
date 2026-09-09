@@ -5,13 +5,15 @@ import {
 } from "@heroui/modal";
 import type { UseMutationResult } from "@tanstack/react-query";
 import { AlertTriangle, GitBranch } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   PostServiceBuildBody, PostServiceBuildResponse,
 } from "../../../../api/types";
-import { CANONICAL_WORKTREE_LABEL } from "../../../../api/types";
+import { extractApiError } from "../../../../api/extractApiError";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
-import { CommitPickerList } from "./CommitPickerList";
+import { BranchSelector } from "./BranchSelector";
+import { SelectorCommit } from "./SelectorCommit";
+import { useServiceBranches } from "./hooks/useServiceBranches";
 
 export interface BuildConfirmModalProps {
   serviceSlug: string;
@@ -34,7 +36,7 @@ const MODES: ReadonlyArray<{ mode: RefMode; label: string; hint: string }> = [
   {
     mode: "commit",
     label: "Commit específico",
-    hint: "Elegí una rama y un commit puntual para buildear ese SHA exacto.",
+    hint: "Elegí una rama y buscá un commit puntual para buildear ese SHA exacto.",
   },
   {
     mode: "manual",
@@ -49,23 +51,43 @@ const MODES: ReadonlyArray<{ mode: RefMode; label: string; hint: string }> = [
  *
  *  - `latest` (default): submit sin body → el BE resuelve HEAD de la rama
  *    principal.
- *  - `commit`: `CommitPickerList` navega commits recientes de cada rama
- *    (backend usa worktrees del sandbox como fuente de datos, pero al
- *    usuario se le muestran nombres de rama). SHA elegido → `git_ref`.
+ *  - `commit`: `SelectorCommit` autocompleta commits recientes de la rama
+ *    elegida (SHA elegido → `git_ref`).
  *  - `manual`: input libre para branch/tag/SHA no cubiertos por el picker
  *    (ej. tag `v1.2.3`, branch remota sin worktree local).
  *
+ *  Este modal es el flujo **avanzado**: se abre desde el icon-only Hammer
+ *  del banner git de la matriz BE (o desde el ServiceBuildsTab del sandbox).
+ *  El 🔨 de una fila de commit **no** pasa por acá — dispara el build
+ *  directo contra ese SHA.
+ *
  *  `isDismissable={!mutation.isPending}` para no cerrar mientras dispara.
  *  El caller monta condicionalmente. */
-export function BuildConfirmModal(
-  { serviceSlug, onClose, mutation }: BuildConfirmModalProps,
-) {
+export function BuildConfirmModal({
+  serviceSlug,
+  onClose,
+  mutation,
+}: BuildConfirmModalProps) {
   const [refMode, setRefMode] = useState<RefMode>("latest");
-  const [selectedWorktree, setSelectedWorktree] = useState<string>(
-    CANONICAL_WORKTREE_LABEL,
-  );
+  /** Nombre de la rama del REPO — tal cual va al `?branch=` del BE. Se
+   *  siembra con el canonical HEAD cuando `/branches` carga (effect abajo). */
+  const [selectedBranch, setSelectedBranch] = useState<string | null>(null);
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
   const [manualRef, setManualRef] = useState("");
+
+  // `/branches` sólo cuando el modo `commit` está activo.
+  const branchesQuery = useServiceBranches(serviceSlug, {
+    enabled: refMode === "commit",
+  });
+
+  // Default de rama: canonical current. Se aplica al llegar la query si el
+  // user aún no eligió nada — respeta las elecciones manuales.
+  const canonicalBranch = branchesQuery.data?.branches.find((b) => b.is_current);
+  useEffect(() => {
+    if (selectedBranch == null && canonicalBranch) {
+      setSelectedBranch(canonicalBranch.name);
+    }
+  }, [selectedBranch, canonicalBranch]);
 
   const activeMode = MODES.find((m) => m.mode === refMode)!;
 
@@ -157,16 +179,25 @@ export function BuildConfirmModal(
           </section>
 
           {refMode === "commit" && (
-            <CommitPickerList
-              serviceSlug={serviceSlug}
-              selectedWorktree={selectedWorktree}
-              onSelectWorktree={(label) => {
-                setSelectedWorktree(label);
-                setSelectedSha(null);
-              }}
-              selectedSha={selectedSha}
-              onSelectSha={setSelectedSha}
-            />
+            <div className="space-y-3">
+              <BranchSelector
+                branches={branchesQuery.data?.branches ?? []}
+                totals={branchesQuery.data?.totals ?? null}
+                value={selectedBranch}
+                onChange={(name) => {
+                  setSelectedBranch(name);
+                  setSelectedSha(null);
+                }}
+                isLoading={branchesQuery.isPending}
+                error={branchesQuery.error}
+              />
+              <SelectorCommit
+                serviceSlug={serviceSlug}
+                branch={selectedBranch}
+                selectedSha={selectedSha}
+                onSelectSha={setSelectedSha}
+              />
+            </div>
           )}
 
           {refMode === "manual" && (
@@ -189,7 +220,19 @@ export function BuildConfirmModal(
           </div>
 
           {mutation.error != null && (
-            <ApiErrorMessage error={mutation.error} />
+            <div className="space-y-1.5">
+              <ApiErrorMessage error={mutation.error} />
+              {extractApiError(mutation.error).code === "ref_not_in_remote"
+                && refMode !== "latest" && (
+                <button
+                  type="button"
+                  onClick={() => setRefMode("latest")}
+                  className="text-xs text-primary hover:underline px-1"
+                >
+                  Volver al modo &quot;latest&quot;
+                </button>
+              )}
+            </div>
           )}
         </ModalBody>
         <ModalFooter>

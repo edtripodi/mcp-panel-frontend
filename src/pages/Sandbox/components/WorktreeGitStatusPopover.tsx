@@ -9,7 +9,11 @@ import {
 import { useState } from "react";
 import { mcp } from "../../../api/managementClient";
 import { extractApiError } from "../../../api/extractApiError";
-import type { MountCommit, WorktreeGitStatusResponse } from "../../../api/types";
+import {
+  CANONICAL_WORKTREE_LABEL,
+  type MountCommit,
+  type WorktreeGitStatusResponse,
+} from "../../../api/types";
 import {
   extractMountNotFoundCode, isGitHostUnavailable,
 } from "../utils/gitHostError";
@@ -77,7 +81,7 @@ export function WorktreeGitStatusPopover(
 
           {q.isError && <GitStatusError error={q.error} />}
 
-          {q.isSuccess && <GitStatusBody data={q.data} />}
+          {q.isSuccess && <GitStatusBody data={q.data} worktreeLabel={worktreeLabel} />}
         </div>
       </PopoverContent>
     </Popover>
@@ -108,7 +112,20 @@ function GitStatusError({ error }: { error: unknown }) {
   );
 }
 
-function GitStatusBody({ data }: { data: WorktreeGitStatusResponse }) {
+function GitStatusBody({
+  data,
+  worktreeLabel,
+}: {
+  data: WorktreeGitStatusResponse;
+  worktreeLabel: string;
+}) {
+  // "Sin pushear" sólo cuando el worktree ES canonical: en canonical el HEAD
+  // debería estar siempre en origin, así que la ausencia es señal accionable.
+  // En feature branches con `ahead>0` es lo normal — no chip para no ruidear
+  // (asimetría del contrato v2 del mount-server).
+  const isCanonical = worktreeLabel === CANONICAL_WORKTREE_LABEL;
+  const headMissingRemote =
+    isCanonical && data.head != null && data.head.in_remote === false;
   return (
     <>
       <div className="grid grid-cols-2 gap-2 text-[11px]">
@@ -125,7 +142,7 @@ function GitStatusBody({ data }: { data: WorktreeGitStatusResponse }) {
             HEAD
           </p>
           <code className="text-foreground text-[11px]">
-            {data.head ? data.head.slice(0, 7) : "—"}
+            {data.head?.short ?? "—"}
           </code>
         </div>
         <div className="flex items-center gap-1">
@@ -141,6 +158,16 @@ function GitStatusBody({ data }: { data: WorktreeGitStatusResponse }) {
           </span>
         </div>
       </div>
+
+      {headMissingRemote && (
+        <div className="flex items-start gap-2 rounded-md border border-warning-200 bg-warning-50 p-2">
+          <AlertTriangle size={14} className="text-warning-700 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-warning-700">
+            El HEAD de <code>canonical</code> no está en el remoto. Pushealo
+            antes de buildear (el mount-server rechazaría con 400).
+          </p>
+        </div>
+      )}
 
       <div className="pt-2 border-t border-divider">
         <p className="text-[11px] text-default-500 uppercase font-semibold tracking-wide mb-1">

@@ -1697,22 +1697,56 @@ export interface MountCommit {
    *  Solo lo emite `recent_commits` (#1767); `worktrees/{label}/git` (#1781)
    *  no hace el join, así que ahí siempre viene undefined. */
   linked_plan_ref?: MountCommitLinkedPlanRef | null;
+  /** `true` si el SHA está en el remoto (`origin`), `false` si sólo existe en
+   *  el checkout local. Optional para compat con backends viejos (mount-server
+   *  pre-v2 no manda el campo — tratar `undefined` como "desconocido", NO
+   *  como bloqueante).
+   *
+   *  **Asimetría del gating**: `in_remote=false` en la punta de una feature
+   *  branch con `ahead>0` es NORMAL (todavía no se pusheó). Sólo es señal
+   *  accionable visualmente en `canonical` (donde debería estar siempre en
+   *  remoto). PERO para el gate del build alcanza tal cual: si el commit no
+   *  está en `origin`, el BE lo rechaza con 400 `ref_not_in_remote` sin
+   *  importar en qué worktree apareció. */
+  in_remote?: boolean;
 }
 
-/** Response de `GET /services/{slug}/mount/recent_commits?worktree=&limit=`
- *  (#1767). Default `worktree=canonical`, `limit=5`, max 20. */
+/** Bloque de paginación de `mount/recent_commits`. Contrato v2 mount-server
+ *  (directive #2436). Ausente en backends pre-v2 — el consumer debe tratar
+ *  `page === undefined` como "no hay más para paginar". `has_more` es el
+ *  driver del botón "Cargar más". `total` = `rev-list --count` de la rama
+ *  entera, **no** "cuántos sin pushear". */
+export interface MountRecentCommitsPage {
+  limit: number;
+  offset: number;
+  total: number;
+  returned: number;
+  has_more: boolean;
+}
+
+/** Response de `GET /services/{slug}/mount/recent_commits?worktree=&limit=&branch=&offset=`.
+ *  Contrato v2 (directive #2436): aditivo sobre #1767 — sin `branch` mantiene el
+ *  comportamiento viejo (HEAD del worktree). Default `worktree=canonical`,
+ *  `limit=5`, máx 50 (pre-v2 era 20). `branch=` (alias `ref=`) acepta locales
+ *  y remotas (`origin/bot-fixed`). `page` sólo lo emite mount-server v2. */
 export interface MountRecentCommitsResponse {
   service_slug: string;
   worktree: string;
-  /** Branch/tag/commit-ish del HEAD del worktree. */
+  /** Branch/tag/commit-ish efectivamente resuelto por el server. Con
+   *  `?branch=` pasado, refleja ese ref; sin él, el HEAD del worktree. */
   ref: string | null;
   commits: MountCommit[];
+  /** Bloque de paginación (mount-server v2+). Optional para retro-compat. */
+  page?: MountRecentCommitsPage;
 }
 
 /** Bloque de metadata de UN worktree lado del diff. */
 export interface MountDiffSide {
   label: string;
-  /** Path físico del worktree en el host (útil para debugging visual). */
+  /** Path físico del worktree en el host (útil para debugging visual).
+   *  Desde mount-server v2 el label `canonical` se resuelve a
+   *  `<stack_dir>/trees/canonical` (antes: `central/proyecto_<slug>`). El
+   *  `ahead`/`behind` del diff se computa contra esa nueva ubicación. */
   path: string;
   head_sha: string | null;
 }
@@ -1731,6 +1765,15 @@ export interface MountDiffResponse {
   deletions: number;
 }
 
+/** HEAD de un worktree: SHA corto (7 chars, listo para render) + flag de
+ *  presencia en el remoto. Desde mount-server v2 `head` es este objeto; antes
+ *  era `string | null` con el SHA de 40 chars. **Breaking**: el compilador
+ *  marca los `data.head.slice(...)` viejos. */
+export interface MountWorktreeHead {
+  short: string;
+  in_remote: boolean;
+}
+
 /** Response de `GET /services/{slug}/worktrees/{label}/git?log_limit=`
  *  (#1781). Default log 10, max 50. `ahead`/`behind` son contra el upstream
  *  configurado del branch (no contra `canonical`). */
@@ -1738,11 +1781,120 @@ export interface WorktreeGitStatusResponse {
   service_slug: string;
   worktree: string;
   branch: string | null;
-  head: string | null;
+  head: MountWorktreeHead | null;
   dirty: boolean;
   ahead: number;
   behind: number;
   log: MountCommit[];
+}
+
+// ---- /branches (contrato v2 mount-server, directive #2436) ----------
+//
+// `GET /api/management/services/{slug}/branches` — endpoint nuevo. Devuelve,
+// en UNA sola llamada, los worktrees del disco (via `git worktree list`) y
+// las ramas del repo con metadata rica. Reemplaza el heurístico viejo del
+// picker (conflaciónar worktree con branch): las ramas son del REPO, no del
+// worktree — `?worktree=` sólo elige desde qué árbol físico se lee (el
+// listado es idéntico).
+
+/** Resolución del `?worktree=` param: qué árbol físico leyó git. Como todos
+ *  los worktrees comparten refs, el listado de ramas es el mismo — este
+ *  bloque es sólo trazabilidad. */
+export interface ServiceBranchesResolvedFrom {
+  worktree: string;
+  /** Path físico del worktree resuelto en el host. */
+  path: string;
+}
+
+/** Item de `worktrees[]` en `/branches`. Sale de `git worktree list`, NO de
+ *  la tabla `MountWorktree` del MCP — por eso puede aparecer el checkout
+ *  humano `central/proyecto_<slug>` con `label: null` (el MCP no lo
+ *  gobierna) y `known_to_mount: false`. No es error, es esperado. */
+export interface ServiceBranchesWorktree {
+  path: string;
+  /** Branch checked-out en ese worktree. null cuando `detached=true`. */
+  branch?: string | null;
+  detached: boolean;
+  /** True cuando es el worktree principal del repo (no un secundario
+   *  creado por `git worktree add`). */
+  is_main: boolean;
+  /** Label del worktree en la tabla `MountWorktree` del MCP. null cuando
+   *  no está registrado (checkout humano fuera del pool del MCP). */
+  label: string | null;
+  /** SHA de 40 chars del HEAD, sólo cuando `detached=true`. */
+  head_sha?: string | null;
+  /** True cuando el worktree existe en la tabla `MountWorktree` del MCP. */
+  known_to_mount: boolean;
+  /** True cuando el `applied_label` del mount apunta a este worktree. */
+  is_applied: boolean;
+}
+
+/** HEAD de una rama en `/branches`. */
+export interface ServiceBranchHead {
+  /** SHA corto de 7 chars, listo para render (matchea el formato de
+   *  `MountCommit.short` — comparable con `shaKey()`/`shaMatches()`). */
+  short: string;
+  subject: string;
+  author_name: string;
+  /** ISO-8601 UTC del author date. */
+  at: string;
+  /** True cuando el SHA del HEAD está en `origin`. false = commit local-only
+   *  (bloqueante para build). Semántica idéntica a `MountCommit.in_remote`. */
+  in_remote: boolean;
+}
+
+/** Item de `branches[]` en `/branches`. Las ramas son del REPO, no del
+ *  worktree — `checked_out_in` dice cuál worktree la tiene checkeada (git
+ *  no permite dos worktrees en la misma rama). */
+export interface ServiceBranch {
+  name: string;
+  kind: "local" | "remote";
+  /** Cantidad de commits de la rama (`rev-list --count`). Ausente cuando
+   *  el caller pasó `counts=false`. */
+  commits?: number;
+  head: ServiceBranchHead;
+  /** Nombre del upstream configurado. null si la rama no lo tiene. */
+  upstream: string | null;
+  /** Commits ahead/behind del upstream. null cuando no hay upstream. */
+  ahead: number | null;
+  behind: number | null;
+  /** True cuando el upstream se borró del remoto (el ref local sobrevive). */
+  upstream_gone: boolean;
+  /** True cuando ésta es la rama del worktree resuelto por `?worktree=`
+   *  (default `canonical`). */
+  is_current: boolean;
+  /** Label del worktree que tiene checkeada esta rama. null cuando no
+   *  está checked-out en ningún worktree. */
+  checked_out_in: string | null;
+  /** Path físico del worktree que la tiene checkeada. null cuando
+   *  `checked_out_in` es null. */
+  checked_out_path: string | null;
+}
+
+/** Totales del listado. `truncated=true` cuando el `limit` recortó — el
+ *  consumer debería avisar (aviso o permitir subir el limit / desactivar
+ *  `include_remote`). */
+export interface ServiceBranchesTotals {
+  /** Total de ramas locales del repo (sin recortar). */
+  local: number;
+  /** Total de ramas remotas del repo (sin recortar). */
+  remote: number;
+  /** Cantidad de items devueltos en `branches[]`. */
+  returned: number;
+  truncated: boolean;
+}
+
+/** Response de `GET /api/management/services/{slug}/branches`. Contrato v2
+ *  mount-server (directive #2436). Params: `worktree=` (default
+ *  `canonical`), `include_remote=` (default true), `limit=` (default 200,
+ *  máx 1000), `counts=false` para saltear el `rev-list --count` por rama
+ *  (más rápido con muchas ramas). */
+export interface ServiceBranchesResponse {
+  resolved_from: ServiceBranchesResolvedFrom;
+  applied_label: string | null;
+  worktrees: ServiceBranchesWorktree[];
+  branches: ServiceBranch[];
+  totals: ServiceBranchesTotals;
 }
 
 /** Sub-shape enriquecido del bloque `git` del worktree `applied` en
@@ -1899,6 +2051,40 @@ export interface WorktreeOpResponse {
   kind: WorktreeOpKind;
 }
 
+/** Kinds del endpoint `POST /services/{slug}/branch_op` (release/steal del
+ *  lease + ops adyacentes, FR #1900). Union abierto para tolerar kinds
+ *  nuevos que sume el backend sin obligar bump del FE. */
+export type BranchOpKind =
+  | "release_lease"
+  | "steal_lease"
+  | string;
+
+/** Body de `POST /services/{slug}/branch_op`. `kind` obligatorio; el resto
+ *  varía por operación (ej. `steal_lease` puede llevar `target_dev_id`). */
+export interface BranchOpBody {
+  kind: BranchOpKind;
+  /** Extra por-kind. Ej: `target_dev_id` en `steal_lease`. */
+  [k: string]: unknown;
+}
+
+/** Row del async job que devuelve `POST /branch_op` + `GET /ops_jobs/{id}`.
+ *  Polling típico: cada 1s hasta `status ∈ {done, failed}`, luego invalidate
+ *  `[getMountState, slug]`. `result` opcional — algunos kinds no devuelven
+ *  payload al cerrar. */
+export interface OpsJob {
+  id: number;
+  kind: string;
+  status: OpsJobStatus;
+  service_slug?: string | null;
+  dev_id?: number | null;
+  /** ISO-8601 UTC. */
+  created_at: string;
+  /** ISO-8601 UTC. Null mientras corre. */
+  finished_at?: string | null;
+  error?: string | null;
+  result?: Record<string, unknown> | null;
+}
+
 /** Label reservado del worktree que corre el sandbox (no se puede borrar). */
 export const CANONICAL_WORKTREE_LABEL = "canonical";
 
@@ -2004,6 +2190,130 @@ export interface RegistryTokenMintResponse {
   /** Id del row nuevo, si el BE lo emite (necesario para poder revocarlo
    *  después). Opcional porque hoy la doc del endpoint no lo lista. */
   id?: number;
+}
+
+// ---- Host tokens (plan #3428 — self-service credenciales de máquina) --
+//
+// Credencial por dev por host emitida por el MCP. Reemplaza al login por
+// sesión de Claude Code: cada dev genera un token acá, lo pega una vez con
+// `mcp_login --token <T>` y esa máquina queda conectada 180 días — Claude
+// Code + hooks del host usan el mismo credencial (contrato #3429). Cap
+// configurable por env (default 5) por dev, TTL 180d, revocable de a uno.
+// Endpoints REST bajo `/api/management/host_tokens[/{id}]`, autenticados
+// con el JWT del SSO del panel — NO existe `target_dev_id`: cada dev
+// administra sólo los suyos.
+
+/** Item que devuelve `GET /api/management/host_tokens`. `expired: true` NO
+ *  significa revocado: sigue en la lista para que el dev entienda qué pasó
+ *  con esa máquina, y **no ocupa cupo** contra el `max_per_dev`. */
+export interface HostToken {
+  id: number;
+  name: string;
+  /** ISO-8601 UTC. */
+  created_at: string;
+  /** ISO-8601 UTC. `created_at + expires_in_days` server-side. */
+  expires_at: string;
+  /** ISO-8601 UTC. Null si el token nunca se usó. */
+  last_used_at: string | null;
+  /** Ya venció (now > expires_at). Sigue visible pero NO ocupa cupo. */
+  expired: boolean;
+}
+
+/** Response de `GET /api/management/host_tokens`. Los tres límites vienen
+ *  en el payload porque son configurables por env server-side; el FE NO
+ *  debe hardcodear `max_per_dev=5` ni `default_ttl_days=180`. */
+export interface HostTokensListResponse {
+  tokens: HostToken[];
+  max_per_dev: number;
+  default_ttl_days: number;
+  max_ttl_days: number;
+}
+
+/** Body de `POST /api/management/host_tokens`. `name` es lo único con lo
+ *  que el dev va a reconocer al token en la lista, así que es obligatorio
+ *  (400 `name_required` con `hint` si viene vacío o sólo espacios).
+ *  `expires_in_days` es opcional; el server lo recorta a `max_ttl_days`
+ *  sin avisar, así que el FE capa el input al leer el GET. */
+export interface HostTokenMintRequest {
+  name: string;
+  expires_in_days?: number;
+}
+
+/** Response del `POST`. El plano `token` sólo viaja acá — no se persiste
+ *  server-side y no vuelve en el GET. Si el dev cierra el modal sin
+ *  copiarlo hay que emitir otro. */
+export interface HostTokenMintResponse {
+  token: string;
+  meta: {
+    id: number;
+    name: string;
+    /** ISO-8601 UTC. */
+    expires_at: string;
+  };
+}
+
+/** Payload del 409 `too_many_tokens` cuando el dev intenta emitir uno
+ *  arriba del cap. `live` es la lista actual de tokens vivos (mismo shape
+ *  del GET) y `suggestion` es el candidato natural a revocar (el que hace
+ *  más que no se usa). El FE lo parsea con un guard local en
+ *  `MintHostTokenModal.tsx` porque `extractApiError` colapsa el payload en
+ *  `message + hint` y se pierde la sugerencia estructurada. */
+export interface TooManyTokensPayload {
+  error: "too_many_tokens";
+  live: HostToken[];
+  suggestion: { id: number; name: string };
+}
+
+// ---- Registry: downloads (pull path, TTL 900s) ----------------------
+//
+// Camino de pull para imágenes descargables (dev tools tipo `rpimaker`).
+// Distinto del push (`fe_registry_push`): el token es efímero, one-shot,
+// no se lista y no se revoca — vive únicamente el tiempo del countdown
+// del cliente. Endpoints (aún no documentados en el catálogo MCP al
+// 2026-08-25):
+//   GET  /api/management/registry/downloads               → catálogo público
+//   POST /api/management/registry/downloads/{clave}/token → mint efímero
+//
+// Auditable server-side como `registry.download_token`.
+
+/** Item del catálogo devuelto por `GET /api/management/registry/downloads`.
+ *  Sin secretos — se puede pedir al montar la pantalla. `notas` opcional
+ *  (bullets extras para el user). */
+export interface RegistryDownloadItem {
+  clave: string;
+  nombre: string;
+  imagen: string;
+  repo: string;
+  tag: string;
+  descripcion: string;
+  notas?: string[];
+}
+
+/** Response completa del catálogo. `ttl_segundos` es el TTL declarado del
+ *  token minteado (informativo — el countdown real se deriva de
+ *  `expires_at` del mint). */
+export interface RegistryDownloadsCatalogResponse {
+  items: RegistryDownloadItem[];
+  ttl_segundos: number;
+}
+
+/** Un paso pre-armado por el BE en la respuesta del mint. El único con
+ *  `sensible: true` es el `docker login` — el frontend lo enmascara por
+ *  default y sólo lo revela on-demand. `titulo` es opcional; si falta,
+ *  el consumer lo deriva del `comando`. */
+export interface RegistryDownloadStep {
+  titulo?: string;
+  comando: string;
+  sensible: boolean;
+}
+
+/** Response de `POST /api/management/registry/downloads/{clave}/token`.
+ *  El `token` plano viaja UNA sola vez (ya viene embebido en el `pasos[]`
+ *  del login). `expires_at` = ISO-8601 UTC; TTL server-side = 900s. */
+export interface RegistryDownloadTokenResponse {
+  token: string;
+  expires_at: string;
+  pasos: RegistryDownloadStep[];
 }
 
 // ---- Registry: repos (Fase 2 del epic 1823) -------------------------
@@ -2523,11 +2833,30 @@ export interface BuildResult {
   version: string;
   sha: string;
   components: BuildComponentResult[];
+  /** FR #2165 — SHA del commit source de la imagen (label OCI `built_from_sha`).
+   *  Aditivo: backends viejos no lo emiten, el FE degrada silent (columna
+   *  Origen vacía en el Registry layer). */
+  built_from_sha?: string | null;
+  /** FR #2165 — ref (branch/tag) source de la imagen. Info-only. */
+  built_from_ref?: string | null;
+}
+
+/** Dev que disparó el build, embebido por el BE. Mismo shape que
+ *  `BeDeployRequestedBy` del lado deploys — se declara aparte para no acoplar
+ *  dos endpoints distintos que pueden evolucionar por separado. */
+export interface BuildRequestedBy {
+  id: number;
+  name: string;
+  email: string;
 }
 
 /** Un pedido de build+push. Response de `GET /services/{slug}/build/{id}` y
  *  también embebido en `BuildsListItem.last`/`history`. `detail` puede traer
- *  info humana sobre el estado (ej. motivo de fallo). */
+ *  info humana sobre el estado (ej. motivo de fallo).
+ *
+ *  Shape alineado con el server (bug #2125): el BE emite `requested_by` como
+ *  **objeto embebido**, no `requested_by_dev_id` — mientras el FE declaraba el
+ *  id, la columna "Dev" de todas las tablas de builds mostraba `—`. */
 export interface BuildRequest {
   id: number;
   service_slug: string;
@@ -2535,8 +2864,14 @@ export interface BuildRequest {
   status: BuildStatus;
   detail: string | null;
   result?: BuildResult | null;
-  requested_by_dev_id?: number;
+  /** Opcional: los builds encolados por un bot pueden no tener dev. */
+  requested_by?: BuildRequestedBy | null;
   created_at: string;
+  /** Cuándo el worker tomó el job. Con `created_at` da el tiempo en cola;
+   *  con `now` da el cronómetro del build corriendo. */
+  picked_at?: string | null;
+  /** Cuándo terminó (success o failed). Con `picked_at` da la duración. */
+  finished_at?: string | null;
 }
 
 /** Item de `GET /services/builds` (cross-backend). `last` (nombre del BE,
@@ -2597,10 +2932,35 @@ export interface BeDeployRemote {
   deploy_id: number | null;
 }
 
+/** Kind de la orden que registró la fila local. Sprint 128 (plan #2528)
+ *  distingue accionadores del mismo shape:
+ *   - `deploy` — promote/latest: `compose pull` + `up -d`.
+ *   - `migrate` — aplica pendientes sin redeploy.
+ *   - `restart` — `compose restart`.
+ *   - `rolling` — deploy sin downtime (el hook `.1` lo usa como `recreate`
+ *     value del bloque `remote.last_deploy` para deploys reales; la fila
+ *     local del MCP lo mapea a `deploy` en `promotions.last.recreate`,
+ *     pero el bloque remoto conserva `rolling`). */
+export type RecreateKind = "deploy" | "migrate" | "restart" | "rolling";
+
+/** Resumen del bloque de migraciones que emite el webhook al terminar un
+ *  deploy/migrate. `ran: false` = la sonda no corrió (auto_migrate off);
+ *  `applied_apps: []` = corrió y no había nada pendiente. */
+export interface DeployMigrationsBlock {
+  ran: boolean;
+  ok: boolean;
+  applied_apps: string[];
+}
+
 /** Row local de `be_deploy_request`. Mismo shape para `deploys.last`,
  *  `deploys.history[]` en `ListBeDeploysResponse`, y `PostBeDeployResponse`
  *  (que la extiende con `remote`). `last_event_id` no-null = confirmado
- *  por webhook; null = status desde reconciliación perezosa. */
+ *  por webhook; null = status desde reconciliación perezosa.
+ *
+ *  Sprint 128: se agregaron `recreate` (obligatorio, describe la orden) y
+ *  `migrations` (resumen del bloque post-webhook, opcional). Ambos vienen
+ *  también en las filas viejas — el hook las emitió con `recreate:"deploy"`
+ *  y `migrations:null` durante la migración. */
 export interface BeDeployRequest {
   id: number;
   service_slug: string;
@@ -2612,6 +2972,8 @@ export interface BeDeployRequest {
   detail?: string | null;
   requested_by: BeDeployRequestedBy;
   created_at: string;
+  recreate?: RecreateKind;
+  migrations?: DeployMigrationsBlock | null;
 }
 
 export interface BeDeploysListItem {
@@ -2681,6 +3043,56 @@ export interface PostRegistryMountResponse {
   trigger: "manual" | "push";
 }
 
+/** Status terminal del row `fe_mount_request` (source of truth de "qué
+ *  imagen corre AHORA en el contenedor del FP en sandbox"). Distinto del
+ *  transient `RegistryMountStatus` que devuelve el POST — `mounted` es el
+ *  status del row después de que el fe-mount-worker cerró el swap. */
+export type FeMountRequestStatus =
+  | "pending"
+  | "running"
+  | "mounted"
+  | "ignored_same_digest"
+  | "failed";
+
+/** Un row de `fe_mount_request`. Autor + trazabilidad del swap: quién pidió
+ *  qué, cuándo el worker lo agarró y cuándo terminó (o falló). El `tag` acá
+ *  es el REAL corriendo en el contenedor, NO derivado del push más reciente. */
+export interface FeMountRequestRow {
+  id: number;
+  fp_slug: string;
+  repo: string;
+  tag: string;
+  digest: string | null;
+  status: FeMountRequestStatus;
+  trigger: "manual" | "push";
+  detail: string | null;
+  result: unknown;
+  requested_by: { id: number; name: string; email: string };
+  created_at: string;
+  picked_at: string | null;
+  finished_at: string | null;
+}
+
+/** Un FP dentro del response de `GET /api/management/registry/mounts`. */
+export interface RegistryMountsItem {
+  fp_slug: string;
+  /** Último row con `status='mounted'` — lo que corre AHORA. Null si nunca
+   *  se completó un mount para este FP (o el worker no procesó ninguno). */
+  current_mounted: FeMountRequestRow | null;
+  /** Últimos pedidos (desc), inclusive los `pending`/`running`/`failed`. */
+  history: FeMountRequestRow[];
+}
+
+/** Response de `GET /api/management/registry/mounts`. Estado + historial de
+ *  montajes por FrontendProject accesible (`read_full`). Usamos
+ *  `current_mounted.tag` como la SOURCE OF TRUTH del tag corriendo en sbx —
+ *  el heurístico de "último `pushed_at`" del registry NO alcanza porque un
+ *  mount manual (rollback) desacopla "más reciente pusheada" de "montada". */
+export interface RegistryMountsResponse {
+  items: RegistryMountsItem[];
+  count: number;
+}
+
 // ---- Logs de runtime (consola `/logs`, plan #2231) ------------------
 //
 // Pipeline: Vector lee los logs de Docker de los stacks Django + los FE, los
@@ -2730,6 +3142,9 @@ export interface LogLine {
   /** Sólo en los frames del WS — el histórico no los persiste. */
   container_name?: string | null;
   stream?: string | null;
+  /** Traceback completo cuando la app loguea con `exc_info=True`. Multi-línea.
+   *  El feed lo pinta como bloque preformateado debajo del `msg`. */
+  exc_info?: string | null;
 }
 
 /** Fila de `by_env` en `GET /api/management/logs/sources`. */
@@ -2805,4 +3220,585 @@ export interface ParamsGetBuscarLogs {
   regex?: string;
   /** Default 200, techo 2000. */
   limit?: number;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Pipeline RUNS — trazabilidad económica (`/api/management/pipeline/runs*`)
+// ═══════════════════════════════════════════════════════════════════════
+//
+// ⚠ NO confundir con el cluster `Pipeline*` de arriba (línea ~281 y ~1087):
+// aquel modela los JOBS de triage/design/feature y pega a
+// `/api/management/pipeline/summary`. Éste modela los RUNS — la unidad es el
+// **Plan (ticket)**, no el job — y pega a `/pipeline/runs`, `/runs/summary` y
+// `/runs/{plan_id}`. `PipelineQuestion` (jobs) y `PipelineRunQuestion` (runs)
+// son tipos distintos con el mismo concepto y campos incompatibles.
+//
+// Contratos verificados contra el backend real el 2026-07-30 (plan #2406,
+// directiva #2368). Los EndpointDoc del catálogo cubren `/runs` (id 2940) y
+// `/runs/{plan_id}` (id 2941); `/runs/summary` NO está sincronizado en el
+// catálogo — su forma de acá salió de una respuesta real, no de la doc.
+
+/** Sólo `bug` y `feature_request` entran al pipeline: los planes/tasks/
+ *  directives humanos no lo ejecutan. Subconjunto de `PlanKind`. */
+export type PipelineRunKind = "bug" | "feature_request";
+
+/** Resultado del ticket. NO es `plan_status`: la whitelist de `plan_status`
+ *  del builder no incluye `need_human` ni `ready_review`, así que para filtrar
+ *  por esos dos hay que usar `outcome`. */
+export type PipelineRunOutcome =
+  | "merged" | "ready_review" | "no_fix_needed"
+  | "needs_human" | "running" | "blocked" | "cancelled";
+
+/** Fase más cara del ticket. `null` si no hay ninguna corrida registrada. */
+export interface PipelineRunTopPhase {
+  phase: string;
+  stage: string;
+  cost_usd: number;
+}
+
+/** Cuántos jobs de cada etapa tocaron el ticket. Un bug con requeue tiene
+ *  `fix > 1`; un feature pasa por triage → design → feature. */
+export interface PipelineRunJobCounts {
+  triage: number;
+  design: number;
+  fix: number;
+  feature: number;
+}
+
+/** Un ítem del listado = UN ticket ejecutado por el pipeline.
+ *
+ *  **Tres tiempos, no colapsables en "duración"**:
+ *  - `agent_time_s` = Σ `duration_s` de las fases → cómputo real.
+ *  - `wall_time_s`  = último fin − primer inicio → reloj de pared.
+ *  - `idle_time_s`  = wall − agent → cola + espera humana + recreate del sbx.
+ *
+ *  Hay features con 35.000s de cómputo y 242.000s de reloj: la diferencia es
+ *  un humano contestando. */
+export interface PipelineRunListItem {
+  /** Id del **ticket** (Plan), no de un job. Es la clave del detalle. */
+  plan_id: number;
+  kind: PipelineRunKind;
+  title: string;
+  service_slug: string | null;
+  /** String plano (`"service:integraciones"`), NO un objeto anidado. */
+  scope: string;
+  priority: PlanPriority | null;
+  plan_status: PlanStatus | null;
+  outcome: PipelineRunOutcome;
+  sprint_id: number | null;
+
+  /** `null` (≠ 0) si el ticket tiene job pero ninguna corrida registrada. */
+  cost_usd: number | null;
+  turns: number | null;
+  exec_count: number | null;
+  rounds: number | null;
+
+  /** Commits distintos sobre los que corrió un agente. `null` en todo el
+   *  histórico anterior a la migración 0076 (2026-07-30): sin `base_sha` no
+   *  se puede afirmar nada. **`null` y `0` significan cosas distintas y no
+   *  se colapsan en la UI.** */
+  generations: number | null;
+  /** `> 1` = el bug de concurrencia #2381 (dos procesos sobre el mismo job).
+   *  `null` en el histórico — ver `generations`. */
+  workers: number | null;
+  /** `generations > rounds + 1` → el pipeline tiró trabajo. `null` en el
+   *  histórico — ver `generations`. */
+  work_discarded: boolean | null;
+
+  agent_time_s: number | null;
+  wall_time_s: number | null;
+  idle_time_s: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  models: string[];
+  questions_total: number;
+  questions_open: number;
+  jobs: PipelineRunJobCounts;
+
+  started_at: string | null;
+  /** `null` mientras algún job siga vivo. Por eso el default de `order_by`
+   *  es `-last_activity_at`: un run activo tiene que aparecer arriba. */
+  finished_at: string | null;
+  /** SIEMPRE poblado. */
+  last_activity_at: string;
+  top_phase: PipelineRunTopPhase | null;
+}
+
+/** Agregado del conjunto filtrado **COMPLETO**, no de la página.
+ *
+ *  ⚠ Sumar `items[].cost_usd` da otro número — y no es un bug del backend.
+ *  ⚠ Está sujeto a la ACL del caller: dos devs con el mismo filtro ven
+ *    totales distintos. El payload no trae con qué distinguir el alcance
+ *    (FR pedida al BE: `totals.scope`). */
+export interface PipelineRunsTotals {
+  runs: number;
+  cost_usd: number;
+  avg_cost_usd: number;
+  turns: number;
+  exec_count: number;
+  agent_time_s: number;
+  wall_time_s: number;
+  idle_time_s: number;
+  by_kind: Record<string, { runs: number; cost_usd: number }>;
+  by_outcome: Record<string, { runs: number; cost_usd: number }>;
+}
+
+export interface PipelineRunsListResponse {
+  items: PipelineRunListItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+  has_more: boolean;
+  totals: PipelineRunsTotals;
+}
+
+/** Whitelist ESTRICTA de `order_by`. Fuera de ella el backend devuelve
+ *  **400 `invalid_order_by`**, no un default silencioso. Prefijo `-` = desc;
+ *  los NULLs van al final en las dos direcciones. */
+export const PIPELINE_RUN_ORDER_BY_FIELDS = [
+  "last_activity_at", "started_at", "finished_at", "cost_usd", "turns",
+  "wall_time_s", "agent_time_s", "idle_time_s", "rounds", "exec_count",
+  "questions_total", "generations",
+] as const;
+
+export type PipelineRunOrderByField =
+  (typeof PIPELINE_RUN_ORDER_BY_FIELDS)[number];
+
+/** `order_by` completo, con el `-` opcional de desc. */
+export type PipelineRunOrderBy =
+  | PipelineRunOrderByField
+  | `-${PipelineRunOrderByField}`;
+
+// ---- `/pipeline/runs/summary` ---------------------------------------
+
+export type PipelineCostBucket = "day" | "week" | "month";
+
+/** Entrada de `by_service`. ⚠ **Forma distinta** de la de
+ *  `by_stage`/`by_phase`/`by_model`: acá es `runs`/`turns` y hay
+ *  `idle_time_s`; allá es `count`/`num_turns` y hay `duration_s`. Salen de
+ *  queries distintas y no son intercambiables. */
+export interface PipelineCostServiceEntry {
+  runs: number;
+  cost_usd: number;
+  turns: number;
+  agent_time_s: number;
+  idle_time_s: number;
+}
+
+/** Entrada de `by_stage` / `by_phase` / `by_model` (summary y detalle) y de
+ *  `by_round` (detalle). Ver la advertencia de `PipelineCostServiceEntry`. */
+export interface PipelineCostPhaseEntry {
+  cost_usd: number;
+  num_turns: number;
+  duration_s: number;
+  count: number;
+}
+
+/** Punto de la serie temporal. ⚠ `turns`, no `num_turns`; y no trae
+ *  `idle_time_s`.
+ *
+ *  ⚠ Agrupa por **cuándo ARRANCÓ el ticket, no por cuándo se gastó**, en TZ
+ *  Argentina (no UTC). Medido: US$993 (por inicio) vs US$1.275 (por gasto
+ *  real) sobre la misma ventana de 4 días. La UI lo aclara con una footnote
+ *  siempre visible. */
+export interface PipelineCostPeriodPoint {
+  /** `YYYY-MM-DD` en TZ Argentina. */
+  period: string;
+  runs: number;
+  cost_usd: number;
+  turns: number;
+  agent_time_s: number;
+}
+
+/** Costo fantasma del doble-registro (#2367) **en el summary**.
+ *  ⚠ La clave de conteo es `rows`; en el detalle el mismo concepto viene
+ *  como `count` (`PipelineRunDuplicates`). No es un typo de acá. */
+export interface PipelineCostDuplicates {
+  rows: number;
+  cost_usd: number;
+}
+
+export interface PipelineCostSummaryResponse {
+  totals: PipelineRunsTotals;
+  /** Eco del `bucket` pedido. */
+  bucket: PipelineCostBucket;
+  /** Eco del `dedupe` efectivo (default server-side `true`). */
+  dedupe: boolean;
+  by_service: Record<string, PipelineCostServiceEntry>;
+  by_phase: Record<string, PipelineCostPhaseEntry>;
+  by_stage: Record<string, PipelineCostPhaseEntry>;
+  by_model: Record<string, PipelineCostPhaseEntry>;
+  by_period: PipelineCostPeriodPoint[];
+  /** Los 5 tickets más caros del conjunto filtrado, ítems completos. */
+  top_runs: PipelineRunListItem[];
+  duplicates: PipelineCostDuplicates;
+}
+
+// ---- `/pipeline/runs/{plan_id}` -------------------------------------
+
+/** Una corrida de agente. `input_md`/`result_md` se omiten a propósito
+ *  server-side: son hasta 60KB por fila y un ticket tiene hasta 124 fases. */
+export interface PipelineRunPhase {
+  id: number;
+  phase: string;
+  stage: string | null;
+  round: number | null;
+  model: string | null;
+  outcome: string | null;
+  started_at: string | null;
+  /** ⚠ `ended_at`, NO `finished_at` — ese nombre sólo existe en `run` y en
+   *  `jobs[]`. Escribirlo mal degrada en silencio a `undefined`. */
+  ended_at: string | null;
+  /** `false` = el inicio se derivó de `created_at - duration_s` (el
+   *  `started_at` real llegó con la migración 0075 y el histórico no se
+   *  backfilleó). No invalida el costo ni la duración: sólo la posición en
+   *  el eje temporal. */
+  exact_start: boolean;
+  duration_s: number | null;
+  /** `null` + `overlaps_previous: true` **NO es dato faltante**: es un
+   *  inicio derivado que pisa el fin de la fase anterior. El server ya
+   *  convierte los gaps negativos en `null` — si el FE resta timestamps por
+   *  su cuenta, los va a ver. */
+  gap_before_s: number | null;
+  overlaps_previous: boolean;
+  /** ⚠ `num_turns`, NO `turns` (ese nombre es el del listado). */
+  num_turns: number | null;
+  cost_usd: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
+  cache_creation_tokens: number | null;
+  has_transcript: boolean;
+  /** Proceso que la corrió. `null` en el histórico (pre-migración 0076).
+   *  Dos fases del mismo `(phase, round)` con workers **distintos** =
+   *  concurrencia (#2381); con el **mismo** worker y métricas idénticas =
+   *  doble-record (#2367). Antes eran indistinguibles. */
+  worker: string | null;
+  /** Commit sobre el que corrió. `null` en el histórico. Longitud: 12 chars
+   *  (short) en las respuestas observadas — comparar con `shaMatches`, nunca
+   *  con `===` (peculiaridad #13 del CLAUDE.md). */
+  base_sha: string | null;
+  job: { fix: number | null; feature: number | null; triage: number | null; design: number | null };
+  /** Id de la fase que sobrevivió al dedupe. `!= null` ⇒ esta fila **no**
+   *  suma: `run` y `by_*` la excluyen, `phases[]` la incluye. */
+  duplicate_of: number | null;
+}
+
+/** Entrada de `by_round[]` — array, no mapa (el `round` va adentro). */
+export interface PipelineRunRoundEntry extends PipelineCostPhaseEntry {
+  round: number;
+}
+
+/** Pregunta del pipeline a un humano. ⚠ NO es `PipelineQuestion` (el tipo de
+ *  los jobs, línea ~789): campos incompatibles. Acá `answered_by` es el email
+ *  directo, NO `answered_by_email` ni `answered_by_dev_id`. */
+export interface PipelineRunQuestion {
+  id: number;
+  job_kind: string;
+  job_id: number;
+  round: number | null;
+  kind: string;
+  status: string;
+  synthetic: boolean;
+  asked_at: string;
+  answered_at: string | null;
+  answered_by: string | null;
+  /** Espera en segundos. `null` mientras la pregunta siga abierta. */
+  wait_s: number | null;
+}
+
+export interface PipelineRunJobRef {
+  kind: string;
+  id: number;
+  status: string;
+  attempts: number;
+  rounds: number | null;
+  requested_at: string | null;
+  picked_at: string | null;
+  finished_at: string | null;
+  /** Espera en COLA. Distinta de la espera humana (`questions[].wait_s`);
+   *  entre las dos explican el `idle_time_s` del listado. */
+  queue_wait_s: number | null;
+  last_error: string | null;
+}
+
+export interface PipelineRunEvent {
+  kind: string;
+  actor: string | null;
+  ts: string;
+  payload: Record<string, unknown> | null;
+}
+
+/** Costo fantasma **en el detalle**. ⚠ La clave de conteo es `count`; en el
+ *  summary el mismo concepto viene como `rows`. */
+export interface PipelineRunDuplicates {
+  count: number;
+  cost_usd: number;
+}
+
+/** Confiabilidad del eje temporal. **Mirarlo ANTES de dibujar un waterfall
+ *  exacto**: `exact_ratio: 0.0` es el valor de todo el panel histórico. */
+export interface PipelineRunTimelineQuality {
+  phases: number;
+  exact_starts: number;
+  derived_starts: number;
+  overlaps: number;
+  /** 0..1. `< 1` ⇒ hay inicios derivados. */
+  exact_ratio: number;
+  note: string | null;
+}
+
+export interface PipelineRunDetailResponse {
+  run: PipelineRunListItem;
+  /** ⚠ Incluye las filas duplicadas (marcadas con `duplicate_of`); `run` y
+   *  `by_*` NO. Sumar esto sin filtrar da más que `run.cost_usd`. */
+  phases: PipelineRunPhase[];
+  by_phase: Record<string, PipelineCostPhaseEntry>;
+  by_stage: Record<string, PipelineCostPhaseEntry>;
+  by_model: Record<string, PipelineCostPhaseEntry>;
+  by_round: PipelineRunRoundEntry[];
+  questions: PipelineRunQuestion[];
+  jobs: PipelineRunJobRef[];
+  events: PipelineRunEvent[];
+  duplicates: PipelineRunDuplicates;
+  timeline_quality: PipelineRunTimelineQuality;
+}
+
+// ---- Operativa BE (sprint 128, plan #2528) ------------------------------
+// Los shapes de esta sección son los que devolvieron los EndpointDocs de
+// Giuliano el 2026-08-02 (`get_endpoint_doc service_slug=mcp`). El plan
+// original tenía algunas variantes que quedaron desactualizadas — la
+// realidad de los docs manda.
+
+/** Estado de un comando/exec/migrate/restart de operativa BE. */
+export type ProdCommandStatus =
+  | "requested"
+  | "running"
+  | "success"
+  | "failed"
+  | "request_failed";
+
+/** Política de migración del proyecto según el hook:
+ *   - `off` — auto_migrate desactivado.
+ *   - `allowlist` — sólo apps enumeradas en MIGRATE_APPS.
+ *   - `generic` — apps de la app label (default para authentication).
+ *   - `full` — catálogo completo (raro; evita usar).
+ *  La UI la muestra para explicar decisiones automáticas. */
+export type MigrateMode = "off" | "allowlist" | "generic" | "full";
+
+/** Bloque `remote.last_migration` de `BeProdStatusItem.remote`. Reporta la
+ *  última `apply` que ejecutó el hook para ese proyecto.
+ *
+ *  ⚠ `for_current_version: false` = ese apply corresponde a OTRA versión
+ *  (ver `.version`) — la imagen desplegada NUNCA aplicó migraciones. La
+ *  UI lo pinta como warning "versión anterior". `null` (fuera de esta
+ *  interface, en el padre) = el hook nunca migró ese proyecto. */
+export interface LastMigrationInfo {
+  version: string;
+  for_current_version: boolean;
+  at: string;
+  ok: boolean;
+  applied_apps: string[];
+  pending_after: Record<string, string[]>;
+  error: string | null;
+}
+
+/** `remote.last_deploy` — resumen enriquecido de la última orden
+ *  asíncrona que aplicó el hook de `.1` (fuente de verdad remota). Trae
+ *  metadatos operativos que la fila local `BeDeployRequest` no tiene:
+ *  timestamps de start/finish, `source_ip` del caller original,
+ *  `error_message` cuando `status='failed'`.
+ *
+ *  ⚠ `requested_by` es un STRING (email), no el objeto expandido que trae
+ *  la fila local (`BeDeployRequest.requested_by: BeDeployRequestedBy`).
+ *  El hook no persiste el `dev_id`, sólo el email. */
+export interface BeProdLastDeploy {
+  id: number;
+  project: string;
+  dir: string;
+  version: string;
+  recreate: RecreateKind;
+  status: BeDeployStatus;
+  requested_by: string;
+  source_ip: string;
+  started_at: string;
+  finished_at: string | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+/** Historial local de órdenes por proyecto (`promotions.last/history`).
+ *  Cada fila es un `BeDeployRequest` completo — el mismo shape que
+ *  devuelve `GET /services/deploys`. La API expone también `service_slug`
+ *  al top-level del bloque promotions. */
+export interface BeProdPromotions {
+  /** Copia del service_slug del padre. Redundante pero está en el wire. */
+  service_slug?: string;
+  last: BeDeployRequest | null;
+  history: BeDeployRequest[];
+}
+
+/** Sub-bloque `.remote` de `BeProdStatusItem`. `null` en el padre cuando
+ *  `remote_reachable: false` (host caído). Los campos operativos
+ *  (`auto_migrate`, `migrate_mode`, `last_migration`, `last_deploy`) viven
+ *  ACÁ y no al top-level del item.
+ *
+ *  ⚠ No confundir con `ProdRemote` (línea ~2348) — ése cubre
+ *  `/registry/prod-status` (FE, mounts de sandbox/prod). Este cubre el BE. */
+export interface BeProdStatusRemote {
+  project: string;
+  dir: string;
+  /** Tag timestamp (`2026-08-02t1223`), NO SHA. Comparar por igualdad
+   *  literal — no aplica `shaMatch`. */
+  current_version: string | null;
+  auto_migrate: boolean;
+  migrate_mode: MigrateMode;
+  last_migration: LastMigrationInfo | null;
+  last_deploy: BeProdLastDeploy | null;
+}
+
+export interface BeProdStatusItem {
+  service_slug: string;
+  remote: BeProdStatusRemote | null;
+  promotions: BeProdPromotions | null;
+}
+
+export interface UnmappedRemoteProject {
+  project_name: string;
+  running: boolean;
+}
+
+/** Response de `GET /api/management/services/prod-status`. */
+export interface BeProdStatusResponse {
+  items: BeProdStatusItem[];
+  remote_reachable: boolean;
+  remote_error: string | null;
+  /** Sólo admin: projects que .1 conoce pero ningún Service mapea por
+   *  `registry_project_prefix` — gap de catálogo, no error. */
+  unmapped_remote_projects?: UnmappedRemoteProject[];
+}
+
+/** Snapshot en vivo de un proyecto en `MigrationsLiveResponse.projects[]`.
+ *  Trae lo que se aplicaría si se dispara `POST /migrate`. */
+export interface MigrationsLiveProject {
+  service_slug: string;
+  project: string;
+  version: string | null;
+  /** `false` = la sonda no pudo dar veredicto (`error` explica). NO
+   *  significa "hay drift". */
+  ok: boolean;
+  error: string | null;
+  checked_at: number;
+  settings_module: string;
+  mode: MigrateMode;
+  applied_now: string[];
+  /** `{ app: [conflict_files] }`. Con contenido → deploy/migrate aborta. */
+  conflicts: Record<string, string[]>;
+  /** Nombres de apps con drift (lo que un migrate va a aplicar). */
+  dirty_apps: string[];
+  /** `{ app: [nombres de migraciones pendientes] }`. */
+  pending: Record<string, string[]>;
+  /** `admin`/`sessions`/`auth`/`abstract` — colapsado por default. */
+  out_of_scope_pending: Record<string, string[]>;
+  /** Typos en `MIGRATE_APPS`. */
+  unknown_apps: string[];
+  apps_total: number;
+  /** `true` = respuesta desde cache del hook (60s). */
+  cached: boolean;
+  auto_migrate: boolean;
+  migrate_mode: MigrateMode;
+}
+
+/** Response de `GET /api/management/services/{slug}/migrations`.
+ *  El endpoint devuelve una LISTA (un solo proyecto hoy — pero shape
+ *  plural). */
+export interface MigrationsLiveResponse {
+  projects: MigrationsLiveProject[];
+}
+
+/** Snapshot histórico de migraciones. Trae `phase: detect | apply` — el
+ *  par comparte `deploy_id` (cruzar por ese id para \"qué migró el deploy N\").
+ *  `deploy_id: null` = lectura suelta de `/migrations` que cambió el
+ *  estado, no un deploy. */
+export interface MigrationSnapshot {
+  id: number;
+  project: string;
+  deploy_id: number | null;
+  phase: "detect" | "apply";
+  version: string | null;
+  mode: MigrateMode;
+  ok: boolean;
+  conflicts: Record<string, string[]>;
+  dirty_apps: string[];
+  pending: Record<string, string[]>;
+  /** Nombres de migraciones aplicadas en un `apply` — no viene en `detect`. */
+  applied_now: string[];
+  error: string | null;
+  created_at: string;
+}
+
+/** Response de `GET /api/management/services/{slug}/migrations/history`.
+ *  Key es `snapshots` (no `items`). Sin `count` top-level — se derivan de
+ *  la longitud + estado del paginador. */
+export interface MigrationsHistoryResponse {
+  snapshots: MigrationSnapshot[];
+}
+
+/** Body de `POST /migrate`. `version` opcional (default: la de
+ *  `.deploy-history` del hook). */
+export interface PostMigrateBody {
+  version?: string;
+}
+
+/** Body de `POST /restart`. `services` vacío u omitido = todo el compose. */
+export interface PostRestartBody {
+  services?: string[];
+}
+
+/** Body de `POST /exec`. `command` sin el prefijo `python manage.py`. */
+export interface PostExecBody {
+  command: string;
+  args?: string[];
+  service?: string;
+}
+
+/** Response de `POST /migrate` y `POST /restart` — extiende `BeDeployRequest`
+ *  con el bloque `remote` de aceptación del hook. Mismo shape que
+ *  `PostBeDeployResponse`. Los tres endpoints devuelven 202 async. */
+export interface PostBeOperationResponse extends BeDeployRequest {
+  remote: BeDeployRemote;
+}
+
+/** Row local de `command_request`. Análogo de `BeDeployRequest` para
+ *  `/exec`. Los shapes se parecen a propósito (la UI del historial es la
+ *  misma) pero `command`/`args` reemplazan a `version`/`recreate`. */
+export interface CommandRequest {
+  id: number;
+  service_slug: string;
+  project: string;
+  command: string;
+  args: string[];
+  status: ProdCommandStatus;
+  detail?: string | null;
+  remote_deploy_id: number | null;
+  requested_by: BeDeployRequestedBy;
+  created_at: string;
+}
+
+/** Response de `POST /exec`. */
+export interface PostExecResponse extends CommandRequest {
+  remote: BeDeployRemote;
+}
+
+export interface CommandsListItem {
+  service_slug: string;
+  last: CommandRequest | null;
+  history: CommandRequest[];
+}
+
+/** Response de `GET /api/management/services/commands`. */
+export interface CommandsResponse {
+  items: CommandsListItem[];
+  count: number;
 }

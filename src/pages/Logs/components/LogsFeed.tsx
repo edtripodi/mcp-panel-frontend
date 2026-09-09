@@ -564,13 +564,39 @@ function FeedRow({
           {line.lineno ?? "—"}
         </span>
       )}
-      <span
-        className={`flex-1 min-w-0 ${meta.text} ${
-          wrap ? "whitespace-pre-wrap break-words" : "truncate"
-        }`}
-      >
+      {wrap ? (
+        <LineBody line={line} msgClassName={meta.text} />
+      ) : (
+        <span className={`flex-1 min-w-0 ${meta.text} truncate`}>
+          {line.msg}
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface LineBodyProps {
+  line: LogLineVM;
+  msgClassName: string;
+}
+
+/** Cuerpo de la fila con `wrap` activo: mensaje arriba, `exc_info` debajo si
+ *  vino en el registro. El resto de los campos del log ya están en las columnas
+ *  o son los criterios por los que el usuario filtró — mostrarlos acá sería
+ *  ruido. El `<pre>` ocupa el mismo carril que el `msg` (columna `flex-1`), así
+ *  queda visualmente atado a esta línea y no al inicio de la fila. */
+function LineBody({ line, msgClassName }: LineBodyProps) {
+  const excInfo = line.exc_info ? String(line.exc_info) : null;
+  return (
+    <div className="flex-1 min-w-0 flex flex-col gap-1">
+      <span className={`${msgClassName} whitespace-pre-wrap break-words`}>
         {line.msg}
       </span>
+      {excInfo && (
+        <pre className="text-[10px] leading-snug text-danger bg-danger-50/60 border-l-2 border-danger-300 rounded-sm px-2 py-1 whitespace-pre-wrap break-words overflow-x-auto max-h-96 overflow-y-auto">
+          {excInfo}
+        </pre>
+      )}
     </div>
   );
 }

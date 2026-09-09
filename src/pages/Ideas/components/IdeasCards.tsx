@@ -13,6 +13,7 @@ import { formatDateTime } from "../../Plans/utils/formatDateTime";
 import type { IdeaFilters } from "../types/filters";
 import { STATUS_COLOR, STATUS_LABEL } from "../utils/ideaChipColors";
 import { filtersToServerParams } from "../utils/serializeFilters";
+import { sortByCreatedAtDesc } from "../utils/sortIdeas";
 
 const PAGE_SIZE = 25;
 /** Polling para que ideas creadas desde el chat IA aparezcan sin refresh
@@ -51,7 +52,10 @@ export function IdeasCards({ filters, onSelectIdea }: IdeasCardsProps) {
     refetchIntervalInBackground: false,
   });
 
-  const items = useMemo(() => (data?.items ?? []).filter(Boolean), [data]);
+  const items = useMemo(
+    () => sortByCreatedAtDesc((data?.items ?? []).filter(Boolean)),
+    [data],
+  );
   const totalPages = data?.total_pages ?? 1;
   const total = data?.total ?? items.length;
 

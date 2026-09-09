@@ -77,6 +77,16 @@ export interface PipelineJobsSectionProps {
   /** Sección para persistir el ViewMode (table|cards) en localStorage. Debe
    *  ser único por consumer. */
   viewModeSection: string;
+  /** Query param del ViewMode. Default `"ui"`, que es el que usan las páginas
+   *  de listado.
+   *
+   *  Hay que overridearlo cuando el consumer convive en la MISMA página con
+   *  otro `ViewModeSwitch` — desde que el pipeline es una tab de
+   *  `/feature-requests`, la tab Listado también escribe `ui`, y compartir la
+   *  clave acopla dos preferencias independientes: poner el listado en cards
+   *  dejaba el pipeline en cards al cambiar de tab. No crashea (los dos
+   *  aceptan el mismo enum), que es justamente por qué pasa desapercibido. */
+  viewModeParam?: string;
   /** Jump-to-job por `plan_id`: cuando cambia a un id válido, escaneamos las
    *  3 stages buscando un job con ese `plan_id` y abrimos el modal al match.
    *  Preferimos la stage más avanzada (feature > design > triage) — ahí vive
@@ -107,7 +117,7 @@ export interface PipelineJobsSectionProps {
  *  - `PipelineJobDetailModal` para el detalle del job (row click).
  *  - `PipelineModal` para las acciones (approve / merge / requeue), apilado. */
 export function PipelineJobsSection({
-  planKindFilter, tableIdPrefix, viewModeSection,
+  planKindFilter, tableIdPrefix, viewModeSection, viewModeParam = "ui",
   focusPlanId = null, filtersSlot, variant = "management",
   onOpenPlan,
 }: PipelineJobsSectionProps) {
@@ -122,7 +132,10 @@ export function PipelineJobsSection({
     const n = Number(raw);
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [sp]);
-  const viewMode = useMemo(() => parseViewMode(sp.get("ui")), [sp]);
+  const viewMode = useMemo(
+    () => parseViewMode(sp.get(viewModeParam)),
+    [sp, viewModeParam],
+  );
 
   // Filtros server-side (matriz completa del FR #1963). Se hidratan desde
   // los query params `job_*`. `plan_kind` viene por prop (no URL) — es la
@@ -135,11 +148,11 @@ export function PipelineJobsSection({
   // Seed inicial del ViewMode desde localStorage (mismo patrón que las páginas
   // de listado). Solo en mount y solo si la URL no trae `ui`.
   useEffect(() => {
-    if (sp.has("ui")) return;
+    if (sp.has(viewModeParam)) return;
     const stored = readStoredViewMode(viewModeSection);
     if (stored && stored !== "table") {
       const params = new URLSearchParams(sp);
-      params.set("ui", stored);
+      params.set(viewModeParam, stored);
       setSp(params, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -196,11 +209,11 @@ export function PipelineJobsSection({
     writeStoredViewMode(viewModeSection, next);
     setSp((prev) => {
       const params = new URLSearchParams(prev);
-      if (next === "table") params.delete("ui");
-      else params.set("ui", next);
+      if (next === "table") params.delete(viewModeParam);
+      else params.set(viewModeParam, next);
       return params;
     }, { replace: true });
-  }, [setSp, viewModeSection]);
+  }, [setSp, viewModeSection, viewModeParam]);
 
   const handleChangeStage = useCallback((next: PipelineStageOrAll) => {
     // Al cambiar de stage: reset de status (enum distinto por stage, y no

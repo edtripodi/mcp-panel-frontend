@@ -3,8 +3,8 @@ import {
   Tooltip, XAxis, YAxis,
 } from "recharts";
 import type { LlmUsageGlobal } from "../../../../api/types";
-import { formatUsd } from "../../utils/formatDuration";
-import { chartColors, spendPctColor } from "../../utils/chartColors";
+import { formatUsd } from "../../../../lib/formatDuration";
+import { chartColors, spendPctColor } from "../../../../lib/chartColors";
 
 type LlmUsageRow = LlmUsageGlobal["by_dev"][number];
 

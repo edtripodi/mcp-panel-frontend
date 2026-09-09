@@ -12,7 +12,7 @@ import { Switch } from "@heroui/switch";
 import { AlertTriangle, Rocket, Server, Upload } from "lucide-react";
 import { useState } from "react";
 import { useWorkspace } from "../../../../../contexts/WorkspaceContext";
-import { CodeBlockWithCopy } from "./CodeBlockWithCopy";
+import { CodeBlockWithCopy } from "../../../../../components/CodeBlockWithCopy";
 import { RegistryTokensSection } from "./RegistryTokensSection";
 
 const REGISTRY_HOST = "registry.local";

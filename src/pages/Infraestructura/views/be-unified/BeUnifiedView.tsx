@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { mcp } from "../../../../api/managementClient";
 import {
   normalizeMountWorktrees,
+  type BeProdStatusItem,
   type FeatureJob,
   type FeatureJobsListResponse,
   type LocalDev,
@@ -21,7 +22,11 @@ import type { ServiceRow } from "../../../Sandbox/components/ServiceRow";
 import { SandboxAuditView } from "../../../Sandbox/views/SandboxAuditView";
 import type { SandboxModalView } from "../../../Sandbox/types/modalView";
 import { InfraHeaderFiltersSlot } from "../../components/InfraFiltersSlot";
+import { logsDrawerKey } from "../../components/InfraLogsDrawerBody";
 import { useInfraFilters } from "../../hooks/useInfraFilters";
+import { useProdStatus } from "./hooks/useProdStatus";
+import { BackendOpsModal } from "./ops/BackendOpsModal";
+import type { BackendOpsModalState } from "./ops/types/backendOpsUi";
 import { SbxBeBuildsHint } from "../sbx/SbxBeBuildsHint";
 import { SbxBeFilters } from "../sbx/SbxBeFilters";
 import { SbxBeMinicardList } from "../sbx/SbxBeMinicardList";
@@ -72,6 +77,9 @@ export function BeUnifiedView() {
   const [modalView, setModalView] = useState<SandboxModalView>(null);
   const closeModal = useCallback(() => setModalView(null), []);
   const [busyMountSlug, setBusyMountSlug] = useState<string | null>(null);
+  const [opsModalView, setOpsModalView] = useState<BackendOpsModalState | null>(
+    null,
+  );
 
   const svcStack = sp.get("svc_stack") ?? "";
 
@@ -92,7 +100,9 @@ export function BeUnifiedView() {
 
   const handleSelectSlug = useCallback(
     (slug: string) => {
-      patchFilters({ slug, tab: null, drawer: null });
+      // `c` se limpia al cambiar de backend: el short SHA expandido pertenece
+      // al slug anterior y no tiene fila donde caer en el nuevo.
+      patchFilters({ slug, tab: null, drawer: null, c: null });
     },
     [patchFilters],
   );
@@ -155,14 +165,21 @@ export function BeUnifiedView() {
 
   const handleListOpenLogs = useCallback(
     (slug: string) => {
-      patchFilters({ slug, tab: null, drawer: `logs:${slug}` });
+      patchFilters({ slug, tab: null, drawer: logsDrawerKey("sandbox", slug) });
     },
     [patchFilters],
   );
 
   const handleCloseDetail = useCallback(() => {
-    patchFilters({ slug: null, tab: null, drawer: null });
+    patchFilters({ slug: null, tab: null, drawer: null, c: null });
   }, [patchFilters]);
+
+  const handleToggleCommit = useCallback(
+    (key: string | null) => {
+      patchFilters({ c: key });
+    },
+    [patchFilters],
+  );
 
   const handleReset = useCallback(() => {
     patchFilters({ q: "", leased: false });
@@ -251,6 +268,19 @@ export function BeUnifiedView() {
     }
     return map;
   }, [mountsQuery.data]);
+
+  // `useProdStatus` se llama UNA vez a nivel de la vista: los dos entry points
+  // (banner Prod + chip por minicard) leen del mismo Map indexado por slug.
+  // Endpoint barato, `refetchInterval: 30_000` en el hook → status siempre
+  // fresco sin fan-out por row.
+  const prodStatusQuery = useProdStatus();
+  const prodStatusBySlug = useMemo(() => {
+    const map = new Map<string, BeProdStatusItem>();
+    for (const it of prodStatusQuery.data?.items ?? []) {
+      if (it?.service_slug) map.set(it.service_slug, it);
+    }
+    return map;
+  }, [prodStatusQuery.data]);
 
   const activeFeatureJobsQuery = useQuery({
     queryKey: ["getListarFeatureJobsForSandbox", "active"],
@@ -354,9 +384,12 @@ export function BeUnifiedView() {
       {/* `grid-rows-*` con `minmax(0,…)`: sin esto las filas se dimensionan por
           contenido y el detail panel puede crecer más alto que el contenedor
           (las filas de un grid no encogen ante déficit). Stack (<xl): lista
-          auto + panel flexible. Split (xl): una sola fila acotada. */}
-      <div className="grid grid-cols-1 xl:grid-cols-5 grid-rows-[auto_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)] gap-4 flex-1 min-h-0 overflow-hidden">
-        <div className="xl:col-span-1 flex flex-col min-h-0 max-h-[40vh] xl:max-h-none overflow-hidden border border-divider rounded-lg bg-content1">
+          auto + panel flexible. Split (xl): una sola fila acotada.
+          Proporción 1.25fr : 9fr (#2359 rediseño v3) — replica el spec del
+          user, donde backends = 1.25fr y las 3 cols internas del panel
+          suman 3+4+2 = 9fr en la fila. */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(200px,1.25fr)_minmax(0,9fr)] grid-rows-[auto_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)] gap-4 flex-1 min-h-0 overflow-hidden">
+        <div className="flex flex-col min-h-0 max-h-[40vh] xl:max-h-none overflow-hidden border border-divider rounded-lg bg-content1">
           <div className="p-3 border-b border-divider flex-shrink-0 flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold text-default-700 uppercase tracking-wide">
               Backends ({rows.length})
@@ -377,16 +410,24 @@ export function BeUnifiedView() {
                 selectedSlug={filters.slug}
                 devsById={devsById}
                 busySlug={busyMountSlug}
+                prodStatusBySlug={prodStatusBySlug}
                 onSelect={handleSelectSlug}
                 onRequestMount={handleListRequestMount}
                 onCreateWorktree={handleListCreateWorktree}
                 onOpenLogs={handleListOpenLogs}
+                onOpenOpsMenu={(item) =>
+                  setOpsModalView({ kind: "menu", item })
+                }
               />
             )}
           </div>
         </div>
 
-        <div className="xl:col-span-4 relative flex flex-col min-h-0 overflow-hidden border border-divider rounded-lg bg-content1">
+        {/* `overflow-x-hidden` y no `auto`: la matriz ya no tiene ancho mínimo
+            (ver `matrixCols.ts`), así que nada debería desbordar — y si algo
+            desborda, queremos que trunque, no que aparezca una barra
+            horizontal. */}
+        <div className="relative flex flex-col min-h-0 overflow-hidden border border-divider rounded-lg bg-content1">
           {filters.slug ? (
             <BeUnifiedDetailPanel
               selectedSlug={filters.slug}
@@ -395,21 +436,13 @@ export function BeUnifiedView() {
               appliedGit={selectedBulkRow?.applied_git ?? null}
               canonicalHeadSha={selectedBulkRow?.canonical_head_sha ?? null}
               drawerKey={filters.drawer}
+              expandedCommitKey={filters.c}
+              prodStatusItem={prodStatusBySlug.get(filters.slug) ?? null}
+              onToggleCommit={handleToggleCommit}
               onCloseDetail={handleCloseDetail}
-              onRequestMount={(mount) =>
-                setModalView({ kind: "request_mount", service: mount })
-              }
-              onCreateWorktree={(mount) =>
-                setModalView({
-                  kind: "create_worktree",
-                  serviceSlug: mount.service_slug,
-                  existingLabels: normalizeMountWorktrees(mount).map(
-                    (wt) => wt.label,
-                  ),
-                })
-              }
               onOpenDrawer={(key) => patchFilters({ drawer: key })}
               onCloseDrawer={() => patchFilters({ drawer: null })}
+              onOpenOpsMenu={(item) => setOpsModalView({ kind: "menu", item })}
             />
           ) : (
             <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
@@ -431,6 +464,18 @@ export function BeUnifiedView() {
           serviceSlug={modalView.serviceSlug}
           existingLabels={modalView.existingLabels}
           onClose={closeModal}
+        />
+      )}
+
+      {/* `BackendOpsModal` — modal padre + sub-modales apilados (HeroUI). Un
+       *  solo state en `BeUnifiedView` alimenta todo el flujo migrate /
+       *  restart / exec sin deep-link (decisión del user). Al cerrar
+       *  cualquiera, el state vuelve a `null`. */}
+      {opsModalView && (
+        <BackendOpsModal
+          state={opsModalView}
+          onSetState={setOpsModalView}
+          onClose={() => setOpsModalView(null)}
         />
       )}
     </div>

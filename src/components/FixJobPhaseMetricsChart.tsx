@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { FixJobPhase } from "../api/types";
 import {
   formatDurationSeconds,
-} from "../pages/Metrics/utils/formatDuration";
+} from "../lib/formatDuration";
 import {
   AppTooltip,
   type ChartTooltipRow,

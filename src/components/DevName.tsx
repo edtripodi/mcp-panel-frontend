@@ -1,10 +1,20 @@
 import { Chip } from "@heroui/chip";
 import { AUTO_FIXER_DEV_ID } from "../api/constants";
-import type { LocalDev, PlanActor } from "../api/types";
+import type { LocalDev } from "../api/types";
+
+/** Actor embebido, en su forma más laxa. `PlanActor` (que trae `is_self`
+ *  siempre) y los actores de infraestructura (`BuildRequestedBy`,
+ *  `BeDeployRequestedBy`, que no lo traen) encajan acá sin conversión. */
+export interface DevNameActor {
+  id: number;
+  name?: string | null;
+  email?: string | null;
+  is_self?: boolean;
+}
 
 export interface DevNameProps {
   /** Objeto expandido del BE cuando viene disponible (preferido). */
-  actor?: PlanActor | null;
+  actor?: DevNameActor | null;
   /** Id del dev cuando el BE solo expone el id (fallback). */
   devId?: number | null;
   /** Mapa id → LocalDev cacheado (el caller carga

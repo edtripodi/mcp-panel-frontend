@@ -8,15 +8,20 @@
 import type {
   BeDeployRequest,
   BuildRequest,
+  CommandRequest,
+  FeMountRequestRow,
+  MigrationSnapshot,
   MountCommit,
   MountEvent,
   MountState,
   MountWorktreeItem,
   Promotion,
   RegistryImage,
+  RegistryMountsItem,
   RegistryReposItem,
   RegistryToken,
   RemoteMount,
+  ServiceBranch,
 } from "../../api/types";
 import {
   CURRENT_DEV_ID,
@@ -291,6 +296,50 @@ export const registryRepos: RegistryReposItem[] = frontendProjects.map((fp) => (
   ],
 }));
 
+// ---- Mounts de sandbox FE (GET /registry/mounts) -------------------------
+//
+// `current_mounted` es la SOURCE OF TRUTH de qué tag corre AHORA en el
+// contenedor del FP en sandbox — a diferencia del heurístico de "último
+// pushed_at" del registry, sigue siendo correcto después de un rollback
+// manual (mount de un tag viejo).
+
+const feMountSeq = makeSeq(39000);
+
+export const registryMounts: RegistryMountsItem[] = frontendProjects.map((fp) => {
+  const webRepo = registryRepos.find((r) => r.fp_slug === fp.slug)!.repos[0];
+  const rowsCount = int(1, 4);
+  const rows: FeMountRequestRow[] = Array.from({ length: rowsCount }, (_, i) => {
+    const image = webRepo.images[Math.min(i, webRepo.images.length - 1)];
+    const d = new Date(Date.now() - i * int(1, 5) * DAY);
+    const requesterId = pick(humanDevIds);
+    const requester = devById(requesterId)!;
+    return {
+      id: feMountSeq(),
+      fp_slug: fp.slug,
+      repo: webRepo.repo,
+      tag: image.tag,
+      digest: image.digest,
+      status: i === 0 ? "mounted" : pick(["mounted", "ignored_same_digest", "failed"]),
+      trigger: chance(0.7) ? "push" : "manual",
+      detail: null,
+      result: null,
+      requested_by: { id: requester.id, name: requester.name, email: requester.email },
+      created_at: d.toISOString(),
+      picked_at: new Date(d.getTime() + int(2, 20) * 1000).toISOString(),
+      finished_at: new Date(d.getTime() + int(30, 120) * 1000).toISOString(),
+    };
+  });
+  return {
+    fp_slug: fp.slug,
+    current_mounted: rows[0] ?? null,
+    history: rows,
+  };
+});
+
+export function registryMountsOf(fpSlug: string): RegistryMountsItem | undefined {
+  return registryMounts.find((m) => m.fp_slug === fpSlug);
+}
+
 // ---- Promociones a producción -------------------------------------------
 
 export const promotions = new Map<string, Promotion[]>();
@@ -374,6 +423,11 @@ function makeBuild(slug: string, i: number): BuildRequest {
   const d = new Date(Date.now() - i * int(1, 8) * DAY);
   const version = `${d.toISOString().slice(0, 10)}t${String(d.getUTCHours()).padStart(2, "0")}${String(d.getUTCMinutes()).padStart(2, "0")}`;
   const done = status === "success" || status === "partial_failure" || status === "failed";
+  const running = status === "running";
+  const requesterId = pick(humanDevIds);
+  const requester = devById(requesterId)!;
+  const pickedAt = new Date(d.getTime() + int(1, 30) * 1000);
+  const finishedAt = new Date(pickedAt.getTime() + int(20, 180) * 1000);
   return {
     id: buildSeq(),
     service_slug: slug,
@@ -393,8 +447,10 @@ function makeBuild(slug: string, i: number): BuildRequest {
           })),
         }
       : null,
-    requested_by_dev_id: pick(humanDevIds),
+    requested_by: chance(0.85) ? { id: requester.id, name: requester.name, email: requester.email } : null,
     created_at: d.toISOString(),
+    picked_at: done || running ? pickedAt.toISOString() : null,
+    finished_at: done ? finishedAt.toISOString() : null,
   };
 }
 
@@ -465,5 +521,209 @@ export const registryTokens: RegistryToken[] = [
     last_used_at: isoAgo(210 * DAY),
   },
 ];
+
+// ---- FE mounts en sandbox (fe_mount_request) -----------------------------
+//
+// Historial de "qué imagen corre AHORA en el contenedor del FP en sandbox".
+// `current_mounted` es la fuente de verdad (no el heurístico de "última
+// pusheada") — lo alimentan tanto la semilla acá abajo como el propio
+// `POST /api/management/registry/mount`.
+
+export const sandboxMounts = new Map<string, FeMountRequestRow[]>();
+
+for (const fp of frontendProjects) {
+  const repo = registryRepos.find((r) => r.fp_slug === fp.slug);
+  const webRepo = repo?.repos.find((r) => r.repo === `${fp.slug}_web`);
+  const trackedImages = (webRepo?.images ?? []).filter((im) => im.tracked);
+  const history: FeMountRequestRow[] = trackedImages.slice(0, int(1, 3)).map((im, i) => {
+    const d = new Date(im.pushed_at ?? isoAgo(i * DAY));
+    return {
+      id: remoteMountSeq(),
+      fp_slug: fp.slug,
+      repo: `${fp.slug}_web`,
+      tag: im.tag,
+      digest: im.digest,
+      status: i === 0 ? "mounted" : "mounted",
+      trigger: chance(0.7) ? "push" : "manual",
+      detail: null,
+      result: null,
+      requested_by: im.pushed_by
+        ? { id: im.pushed_by.id, name: im.pushed_by.name, email: im.pushed_by.email }
+        : { id: CURRENT_DEV_ID, name: devById(CURRENT_DEV_ID)!.name, email: devById(CURRENT_DEV_ID)!.email },
+      created_at: d.toISOString(),
+      picked_at: d.toISOString(),
+      finished_at: d.toISOString(),
+    };
+  });
+  sandboxMounts.set(fp.slug, history);
+}
+
+export function sandboxMountsOf(fpSlug: string): FeMountRequestRow[] {
+  return sandboxMounts.get(fpSlug) ?? [];
+}
+
+// ---- Operativa BE (sprint 128, plan #2528) -------------------------------
+//
+// prod-status / migrations (live + history) / exec, todo scoped por
+// `service_slug`. `beProdRemote` es el estado "vivo" simulado del hook de
+// `.1`; `migrationSnapshots` y `commandsBySlug` son historiales locales que
+// las mutations van empujando.
+
+export const commandSeq = makeSeq(37000);
+export const migrationSnapshotSeq = makeSeq(38000);
+
+const MIGRATE_MODES = ["off", "allowlist", "generic", "full"] as const;
+
+export const beProdRemote = new Map<string, {
+  project: string;
+  dir: string;
+  current_version: string | null;
+  auto_migrate: boolean;
+  migrate_mode: typeof MIGRATE_MODES[number];
+  dirty_apps: string[];
+  pending: Record<string, string[]>;
+}>();
+
+for (const slug of serviceSlugs) {
+  const service = services.find((s) => s.slug === slug)!;
+  const lastDeploy = deploysOf(slug).find((d) => d.status === "success");
+  const dirty = chance(0.3) ? ["orders", "billing"].slice(0, int(1, 2)) : [];
+  beProdRemote.set(slug, {
+    project: service.name,
+    dir: `/srv/${slug}`,
+    current_version: lastDeploy?.version ?? null,
+    auto_migrate: chance(0.6),
+    migrate_mode: pick(MIGRATE_MODES),
+    dirty_apps: dirty,
+    pending: Object.fromEntries(
+      dirty.map((app) => [app, [`00${int(1, 9)}_auto_${app}`]]),
+    ),
+  });
+}
+
+export const migrationSnapshots = new Map<string, MigrationSnapshot[]>();
+
+for (const slug of serviceSlugs) {
+  const remote = beProdRemote.get(slug)!;
+  const rows: MigrationSnapshot[] = Array.from({ length: int(2, 5) }, (_, i) => {
+    const d = new Date(Date.now() - i * int(1, 6) * DAY);
+    const phase: "detect" | "apply" = chance(0.5) ? "apply" : "detect";
+    const dirty = i === 0 ? remote.dirty_apps : (chance(0.3) ? ["orders"] : []);
+    return {
+      id: migrationSnapshotSeq(),
+      project: remote.project,
+      deploy_id: chance(0.5) ? int(1, 999) : null,
+      phase,
+      version: remote.current_version,
+      mode: remote.migrate_mode,
+      ok: dirty.length === 0,
+      conflicts: {},
+      dirty_apps: dirty,
+      pending: Object.fromEntries(dirty.map((app) => [app, [`00${int(1, 9)}_auto_${app}`]])),
+      applied_now: phase === "apply" ? dirty : [],
+      error: null,
+      created_at: d.toISOString(),
+    };
+  });
+  migrationSnapshots.set(slug, rows);
+}
+
+export function migrationsHistoryOf(slug: string): MigrationSnapshot[] {
+  return migrationSnapshots.get(slug) ?? [];
+}
+
+export const commandsBySlug = new Map<string, CommandRequest[]>();
+
+const COMMAND_PRESETS = ["clearsessions", "sync_catalog", "check", "collectstatic"];
+
+for (const slug of serviceSlugs) {
+  if (!chance(0.5)) {
+    commandsBySlug.set(slug, []);
+    continue;
+  }
+  const service = services.find((s) => s.slug === slug)!;
+  const rows: CommandRequest[] = Array.from({ length: int(1, 3) }, (_, i) => {
+    const d = new Date(Date.now() - i * int(1, 10) * DAY);
+    const requesterId = pick(humanDevIds);
+    const requester = devById(requesterId)!;
+    const status = i === 0 ? pick(["success", "success", "failed"] as const) : "success";
+    return {
+      id: commandSeq(),
+      service_slug: slug,
+      project: service.name,
+      command: pick(COMMAND_PRESETS),
+      args: [],
+      status,
+      detail: status === "failed" ? "exit code 1" : null,
+      remote_deploy_id: int(100, 999),
+      requested_by: { id: requester.id, name: requester.name, email: requester.email },
+      created_at: d.toISOString(),
+    };
+  });
+  commandsBySlug.set(slug, rows);
+}
+
+export function commandsOf(slug: string): CommandRequest[] {
+  return commandsBySlug.get(slug) ?? [];
+}
+
+// ---- Branches del repo (contrato v2 mount-server, directive #2436) ------
+//
+// Derivadas de los worktrees + commits ya generados: cada worktree existente
+// aporta una branch local "checked out"; sumamos un par de branches remotas
+// sueltas (sin worktree) para que el selector tenga variedad.
+
+const EXTRA_REMOTE_BRANCHES = ["hotfix-timeouts", "chore-deps-bump"];
+
+export function branchesOf(slug: string): ServiceBranch[] {
+  const worktrees = worktreesOf(slug);
+  const fromWorktrees: ServiceBranch[] = worktrees
+    .filter((w) => w.branch)
+    .map((w) => {
+      const commits = commitsOf(slug, w.label);
+      const head = commits[0];
+      return {
+        name: w.branch!,
+        kind: "local",
+        commits: commits.length,
+        head: {
+          short: head?.short ?? fakeSha().slice(0, 7),
+          subject: head?.subject ?? "sin commits",
+          author_name: head?.author_name ?? "—",
+          at: head?.at ?? isoAgo(DAY),
+          in_remote: chance(0.85),
+        },
+        upstream: `origin/${w.branch}`,
+        ahead: int(0, 3),
+        behind: int(0, 2),
+        upstream_gone: false,
+        is_current: w.label === (mounts.get(slug)?.applied_label ?? "canonical"),
+        checked_out_in: w.label,
+        checked_out_path: `/srv/worktrees/${slug}/${w.label}`,
+      } satisfies ServiceBranch;
+    });
+
+  const extra: ServiceBranch[] = EXTRA_REMOTE_BRANCHES.map((name) => ({
+    name,
+    kind: "remote",
+    commits: int(3, 40),
+    head: {
+      short: fakeSha().slice(0, 7),
+      subject: pick(COMMIT_SUBJECTS),
+      author_name: devById(pick(humanDevIds))!.name,
+      at: isoAgo(int(2, 30) * DAY),
+      in_remote: true,
+    },
+    upstream: null,
+    ahead: null,
+    behind: null,
+    upstream_gone: false,
+    is_current: false,
+    checked_out_in: null,
+    checked_out_path: null,
+  }));
+
+  return [...fromWorktrees, ...extra];
+}
 
 export { fpSlugs, rng };

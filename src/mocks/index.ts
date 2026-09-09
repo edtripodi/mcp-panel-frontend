@@ -43,9 +43,12 @@ import "./handlers/plans";
 import "./handlers/people";
 import "./handlers/work";
 import "./handlers/pipeline";
+import "./handlers/pipelineCost";
 import "./handlers/metrics";
 import "./handlers/sandbox";
 import "./handlers/registry";
+import "./handlers/beOps";
+import "./handlers/hostTokens";
 import "./handlers/logs";
 import "./handlers/chat";
 

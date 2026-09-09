@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { mcp } from "../../../../api/managementClient";
 import type { DevMetrics } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
-import { StatCard } from "../../../Metrics/components/StatCard";
+import { StatCard } from "../../../../components/StatCard";
 
 export interface WorkloadCardProps {
   devId: number;

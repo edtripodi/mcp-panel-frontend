@@ -1,12 +1,13 @@
 import { Button } from "@heroui/button";
-import { GitBranchPlus, Hand, ScrollText } from "lucide-react";
+import { GitBranchPlus, Hand, ScrollText, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
-import type { LocalDev } from "../../../../api/types";
+import type { BeProdStatusItem, LocalDev } from "../../../../api/types";
 import { AppTooltip } from "../../../../components/ChartTooltipCard";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
 import { CompactServiceCard } from "../../../Sandbox/components/CompactServiceCard";
 import type { ServiceRow } from "../../../Sandbox/components/ServiceRow";
 import { canManageWorktree, canMount } from "../../../Sandbox/utils/mountCaps";
+import { computeTint } from "../be-unified/utils/prodStatusTint";
 
 interface Props {
   rows: ServiceRow[];
@@ -15,10 +16,15 @@ interface Props {
   /** Slug cuyo `MountState` se está resolviendo on-demand para abrir un modal
    *  (reclamar / worktree). Pone en loading sus dos botones de mount. */
   busySlug: string | null;
+  /** Status prod indexado por slug. Alimenta el chip icon-only "Operativa" de
+   *  cada minicard (color = `computeTint`, danger > warning > success >
+   *  default). Puede llegar vacío mientras el hook resuelve. */
+  prodStatusBySlug: Map<string, BeProdStatusItem>;
   onSelect: (slug: string) => void;
   onRequestMount: (slug: string) => void;
   onCreateWorktree: (slug: string) => void;
   onOpenLogs: (slug: string) => void;
+  onOpenOpsMenu: (item: BeProdStatusItem) => void;
 }
 
 /** Col 1 (1/3) del layout Sbx/BE. Reusa `CompactServiceCard` y le agrega un
@@ -30,10 +36,12 @@ export function SbxBeMinicardList({
   selectedSlug,
   devsById,
   busySlug,
+  prodStatusBySlug,
   onSelect,
   onRequestMount,
   onCreateWorktree,
   onOpenLogs,
+  onOpenOpsMenu,
 }: Props) {
   const { has } = useWorkspace();
 
@@ -56,6 +64,12 @@ export function SbxBeMinicardList({
         const mountAllowed = canMount(has, slug);
         const worktreeAllowed = canManageWorktree(has, slug);
         const isBusy = busySlug === slug;
+        const opsItem = prodStatusBySlug.get(slug) ?? null;
+        const opsTint = opsItem ? computeTint(opsItem) : null;
+        // Tint del `computeTint` → color del botón. `null` cae a default para
+        // que la card sin status (o sin drift) no llame la atención.
+        const opsColor: "default" | "danger" | "warning" | "success" =
+          opsTint ?? "default";
         return (
           <li key={slug}>
             <CompactServiceCard
@@ -65,6 +79,18 @@ export function SbxBeMinicardList({
               onClick={() => onSelect(slug)}
               actions={
                 <>
+                  <IconAction
+                    label="Operativa"
+                    hint={
+                      opsItem
+                        ? undefined
+                        : "Cargando estado prod…"
+                    }
+                    icon={<Terminal size={13} />}
+                    color={opsColor}
+                    isDisabled={!opsItem}
+                    onPress={() => opsItem && onOpenOpsMenu(opsItem)}
+                  />
                   <IconAction
                     label="Reclamar sandbox"
                     hint={
@@ -115,20 +141,26 @@ interface IconActionProps {
   onPress: () => void;
   isDisabled?: boolean;
   isLoading?: boolean;
+  /** Color del botón. Default omite el prop → variant `light` neutro. Los
+   *  demás valores usan variant `flat` para que el color se lea (el `light`
+   *  de HeroUI es casi transparente y no tinta el fondo). */
+  color?: "default" | "danger" | "warning" | "success";
 }
 
 /** Icon-button + AppTooltip. El `<span>` intermedio es imprescindible: HeroUI
  *  con `isDisabled` aplica `pointer-events: none` y corta el hover del tooltip
  *  (mismo patrón que `SandboxActionStrip`). */
 function IconAction({
-  label, hint, icon, onPress, isDisabled, isLoading,
+  label, hint, icon, onPress, isDisabled, isLoading, color,
 }: IconActionProps) {
+  const colored = color && color !== "default";
   const button = (
     <span className="inline-flex">
       <Button
         size="sm"
         isIconOnly
-        variant="light"
+        variant={colored ? "flat" : "light"}
+        color={color}
         aria-label={label}
         isDisabled={isDisabled}
         isLoading={isLoading}

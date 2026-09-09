@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getListarFuentesLogs } from "../../../api/logsClient";
-import type { LogSourceTreeSlug } from "../../../api/types";
+import type { LogEnv, LogSourceTreeSlug } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import {
   LogsWorkspace,
@@ -17,37 +17,83 @@ import {
 import type { TerminalIdentity } from "../../Logs/types/terminal";
 import { logsStateToUrl } from "../../Logs/utils/paneState";
 
-/** Key del drawer: `logs:<slug>` o `logs:<slug>:<component>`. */
+export interface ParsedLogsDrawerKey {
+  env: LogEnv;
+  slug: string;
+  component: string | null;
+}
+
+const LOG_ENVS: readonly string[] = ["sandbox", "prod"];
+
+/** Key del drawer: `logs:<env>:<slug>` o `logs:<env>:<slug>:<component>`.
+ *
+ *  **Fallback legacy** (#2387): las keys de 2 segmentos (`logs:<slug>`,
+ *  `logs:<slug>:<comp>`) siguen resolviendo a `env="sandbox"` — así los
+ *  bookmarks y los links viejos no se rompen. La desambiguación entre
+ *  `logs:a:b` legacy (slug + componente) y nuevo (env + slug) se hace
+ *  mirando si el primer segmento es un `LogEnv` conocido; ningún service ni
+ *  frontend_project del catálogo se llama `sandbox` ni `prod`. */
 export function parseLogsDrawerKey(
   drawerKey: string,
-): { slug: string; component: string | null } | null {
+): ParsedLogsDrawerKey | null {
   if (!drawerKey.startsWith("logs:")) return null;
-  const rest = drawerKey.slice("logs:".length);
-  if (!rest) return null;
-  const sep = rest.indexOf(":");
-  if (sep < 0) return { slug: rest, component: null };
-  return { slug: rest.slice(0, sep), component: rest.slice(sep + 1) || null };
+  const parts = drawerKey.slice("logs:".length).split(":").filter(Boolean);
+  if (parts.length === 0) return null;
+  if (LOG_ENVS.includes(parts[0])) {
+    if (parts.length < 2) return null;
+    return {
+      env: parts[0] as LogEnv,
+      slug: parts[1],
+      component: parts.slice(2).join(":") || null,
+    };
+  }
+  return {
+    env: "sandbox",
+    slug: parts[0],
+    component: parts.slice(1).join(":") || null,
+  };
+}
+
+/** Serializa la key canónica. Usar siempre esto en vez de interpolar a mano
+ *  — el formato cambió una vez y los callers quedaron desincronizados. */
+export function logsDrawerKey(
+  env: LogEnv,
+  slug: string,
+  component?: string | null,
+): string {
+  return component
+    ? `logs:${env}:${slug}:${component}`
+    : `logs:${env}:${slug}`;
 }
 
 export interface InfraLogsDrawerBodyProps {
   slug: string;
+  /** Entorno que mira el drawer. `sandbox` responde "qué está logueando lo
+   *  que corre en el sandbox"; `prod` lo mismo para producción (el banner de
+   *  Producción de la matriz BE tiene su propio botón).
+   *
+   *  Siembra el estado inicial; después manda la `LogsFilterBar` del pane. Si
+   *  el caller puede cambiar de `env` con el drawer **abierto**, montarlo con
+   *  `key={env}` para forzar el remount (no hay `useEffect` de sync). */
+  env: LogEnv;
   /** Componente puntual cuando el key lo trae; `null` = todo el proyecto. */
   component: string | null;
   onChangeComponent: (component: string | null) => void;
 }
 
-/** Cuerpo del drawer `logs:` de `/infraestructura`. Mira **sandbox**: la
- *  pregunta que responde es "qué está logueando lo que corre ahora".
+/** Cuerpo del drawer `logs:` de `/infraestructura`. Responde "qué está
+ *  logueando lo que corre ahora" en el `env` que le pasen — el eje entorno
+ *  lo fija la key del drawer, no el componente.
  *
  *  No rendea chrome propio — el `InfraDetailDrawer` ya trae header y X. */
 export function InfraLogsDrawerBody({
-  slug, component, onChangeComponent,
+  slug, env, component, onChangeComponent,
 }: InfraLogsDrawerBodyProps) {
   const navigate = useNavigate();
 
   const [filters, setFilters] = useState<LogsFiltersState>({
     ...EMPTY_LOGS_FILTERS,
-    env: "sandbox",
+    env,
     // El drawer mira "qué está logueando esto ahora": ventana corta y vivo.
     preset: "15m",
   });
@@ -56,10 +102,16 @@ export function InfraLogsDrawerBody({
     live: true,
   });
 
-  // Misma key que la página `/logs` — TanStack dedupea el catálogo.
+  // El env efectivo sale de los filtros vivos, no del prop: la `LogsFilterBar`
+  // del pane embebido deja cambiar de entorno, y el catálogo de fuentes tiene
+  // que seguir a lo que se está mirando (antes se fetcheaba siempre sandbox y
+  // quedaba desalineado al cambiar). El prop sólo siembra el inicial.
+  const activeEnv: LogEnv = filters.env === "prod" ? "prod" : "sandbox";
+
+  // Misma key que la página `/logs` — TanStack dedupea el catálogo por env.
   const sourcesQuery = useQuery({
-    queryKey: ["getListarFuentesLogs", "sandbox"],
-    queryFn: () => getListarFuentesLogs({ env: "sandbox" }),
+    queryKey: ["getListarFuentesLogs", activeEnv],
+    queryFn: () => getListarFuentesLogs({ env: activeEnv }),
     staleTime: 60_000,
   });
 
@@ -67,14 +119,14 @@ export function InfraLogsDrawerBody({
    *  catálogo lo deriva cruzando contra service/frontend_project y no es
    *  asunto del drawer adivinarlo. */
   const node = useMemo<LogSourceTreeSlug | null>(() => {
-    const byKind = sourcesQuery.data?.tree?.sandbox;
+    const byKind = sourcesQuery.data?.tree?.[activeEnv];
     if (!byKind) return null;
     for (const kind of Object.keys(byKind)) {
       const found = byKind[kind]?.[slug];
       if (found) return found;
     }
     return null;
-  }, [sourcesQuery.data, slug]);
+  }, [sourcesQuery.data, slug, activeEnv]);
 
   const selection = useMemo<string[]>(() => {
     if (!node) return [];
@@ -131,8 +183,9 @@ export function InfraLogsDrawerBody({
       <div className="p-4 space-y-2">
         <p className="text-sm text-default-500">
           Todavía no llegó ningún log de <code className="font-mono">{slug}</code>{" "}
-          en sandbox. El catálogo se llena solo desde la ingesta: un proyecto
-          recién deployado aparece cuando alguien le pegue.
+          en {activeEnv === "prod" ? "producción" : "sandbox"}. El catálogo se
+          llena solo desde la ingesta: un proyecto recién deployado aparece
+          cuando alguien le pegue.
         </p>
         <button
           type="button"

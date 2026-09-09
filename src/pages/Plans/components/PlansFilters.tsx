@@ -14,7 +14,6 @@ import { Download, Filter } from "lucide-react";
 import { type SearchMode } from "../../../components/SearchModeSelector";
 import { SelectAssignee } from "../../../components/SelectAssignee";
 import { SelectPrioridad } from "../../../components/SelectPrioridad";
-import { SelectScope } from "../../../components/SelectScope";
 import { SelectSprint } from "./SelectSprint";
 import { SelectState } from "../../../components/SelectState";
 import { SelectTipoPlan } from "../../../components/SelectTipoPlan";
@@ -24,7 +23,7 @@ import {
 } from "../../../api/labels";
 import type {
   FrontendProjectLite, PlanKind, PlanPendingKind,
-  PlanScopeSummaryResponse, ServiceLite, Team,
+  PlanScopeSummaryResponse, ScopeType, ServiceLite, Team,
 } from "../../../api/types";
 import { PLAN_PENDING_KIND_VALUES } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
@@ -803,7 +802,7 @@ function AdvancedFiltersPanel({
         onChange={(slug) => onPatch({ team_role_slug: slug })}
       />
 
-      <SelectScope
+      <SelectScopeFilter
         scopeType={filters.scope_type}
         scopeId={filters.scope_id}
         onChange={(next) => onPatch(next)}
@@ -1027,5 +1026,165 @@ function TeamRoleFilter({
         ))}
       </>
     </Select>
+  );
+}
+
+// ---- Filtro unificado por scope (catálogo real, no tipos) ------------
+//
+// Reemplaza al `SelectScope` de forms en el popover avanzado. Muestra un
+// Autocomplete con secciones: Global · Servicios (backend) · Frontend
+// projects. Seleccionar un item setea `scope_type` + `scope_id` en un
+// solo paso (contra el 2-step del SelectScope de forms, que primero pide
+// tipo y después catálogo). Cross-stack va en un Input aparte porque
+// `scope_id` es texto libre y no vive en catálogo.
+
+function SelectScopeFilter({
+  scopeType, scopeId, onChange,
+}: {
+  scopeType: ScopeType | "";
+  scopeId: string;
+  onChange: (next: { scope_type: ScopeType | ""; scope_id: string }) => void;
+}) {
+  const servicesQ = useQuery({
+    queryKey: ["getListarServicesPicker"],
+    queryFn: async () => (
+      await mcp.get<ServiceLite[]>("/api/management/services")
+    ).data,
+    staleTime: 60_000,
+  });
+  const projectsQ = useQuery({
+    queryKey: ["getListarFrontendProjectsPicker"],
+    queryFn: async () => (
+      await mcp.get<FrontendProjectLite[]>("/api/management/frontend_projects")
+    ).data,
+    staleTime: 60_000,
+  });
+
+  const services = useMemo(
+    () => (servicesQ.data ?? [])
+      .filter(Boolean)
+      .slice()
+      .sort((a, b) => a.slug.localeCompare(b.slug)),
+    [servicesQ.data],
+  );
+  const projects = useMemo(
+    () => (projectsQ.data ?? [])
+      .filter(Boolean)
+      .slice()
+      .sort((a, b) => a.slug.localeCompare(b.slug)),
+    [projectsQ.data],
+  );
+
+  const isLoading = servicesQ.isLoading || projectsQ.isLoading;
+  const error = servicesQ.error ?? projectsQ.error;
+
+  // Serialización del selectedKey: <type>:<slug>. `cross` NO se representa
+  // acá (va en el Input hermano).
+  const autocompleteKey =
+    scopeType === "global" ? "global:*"
+    : scopeType === "service" ? `service:${scopeId}`
+    : scopeType === "frontend_project" ? `frontend_project:${scopeId}`
+    : null;
+
+  const handleAutocompleteChange = (raw: string | null) => {
+    if (!raw) {
+      onChange({ scope_type: "", scope_id: "" });
+      return;
+    }
+    const idx = raw.indexOf(":");
+    const type = raw.slice(0, idx);
+    const id = raw.slice(idx + 1);
+    if (type === "global") onChange({ scope_type: "global", scope_id: "*" });
+    else if (type === "service") onChange({ scope_type: "service", scope_id: id });
+    else if (type === "frontend_project") {
+      onChange({ scope_type: "frontend_project", scope_id: id });
+    }
+  };
+
+  return (
+    <div className="space-y-2 w-full">
+      <Autocomplete
+        size="sm"
+        variant="bordered"
+        label="Scope"
+        aria-label="Filtrar por scope del catálogo"
+        placeholder="Elegir scope…"
+        isLoading={isLoading}
+        isVirtualized={false}
+        selectedKey={autocompleteKey}
+        onSelectionChange={(k) =>
+          handleAutocompleteChange(k ? String(k) : null)}
+      >
+        <AutocompleteSection title="Ámbito general">
+          <AutocompleteItem
+            key="global:*"
+            textValue="Global — aplica a cualquier scope"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm truncate">Global</span>
+                <span className="text-xs text-default-500 truncate">
+                  Plans que aplican a cualquier scope
+                </span>
+              </div>
+              <Chip size="sm" variant="flat" color="warning">Global</Chip>
+            </div>
+          </AutocompleteItem>
+        </AutocompleteSection>
+        <AutocompleteSection title="Servicios (backend)">
+          {services.map((s) => (
+            <AutocompleteItem
+              key={`service:${s.slug}`}
+              textValue={`${s.name} (${s.slug})`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-sm truncate">{s.name}</span>
+                  <span className="text-xs text-default-500 truncate">
+                    {s.slug}
+                  </span>
+                </div>
+                <Chip size="sm" variant="flat" color="primary">Service</Chip>
+              </div>
+            </AutocompleteItem>
+          ))}
+        </AutocompleteSection>
+        <AutocompleteSection title="Frontend projects">
+          {projects.map((p) => (
+            <AutocompleteItem
+              key={`frontend_project:${p.slug}`}
+              textValue={`${p.name} (${p.slug})`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-sm truncate">{p.name}</span>
+                  <span className="text-xs text-default-500 truncate">
+                    {p.slug}
+                  </span>
+                </div>
+                <Chip size="sm" variant="flat" color="secondary">FE</Chip>
+              </div>
+            </AutocompleteItem>
+          ))}
+        </AutocompleteSection>
+      </Autocomplete>
+      {error && <ApiErrorMessage error={error} variant="inline" />}
+
+      <Input
+        size="sm"
+        variant="bordered"
+        label="Scope cross-stack"
+        placeholder="ej. rendiciones-payments"
+        value={scopeType === "cross" ? scopeId : ""}
+        onValueChange={(v) => {
+          if (v) onChange({ scope_type: "cross", scope_id: v });
+          else if (scopeType === "cross") {
+            onChange({ scope_type: "", scope_id: "" });
+          }
+        }}
+        description="Etiqueta libre para plans cross-stack. Ignorá si no aplica."
+        aria-label="Filtrar por scope cross-stack"
+      />
+    </div>
   );
 }

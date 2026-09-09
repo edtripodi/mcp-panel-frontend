@@ -1,9 +1,10 @@
+import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
 import { Spinner } from "@heroui/spinner";
 import {
   Table, TableBody, TableCell, TableColumn, TableHeader, TableRow,
 } from "@heroui/table";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   designJobStatusColor, designJobStatusLabel,
@@ -44,7 +45,8 @@ type ColumnKey =
   | "extra"
   | "rounds"
   | "requested_at"
-  | "finished_at";
+  | "finished_at"
+  | "actions";
 
 const BASE_COLUMNS: ReadonlyArray<TableColumnSpec<ColumnKey>> = [
   { key: "id", label: "#", alwaysVisible: true },
@@ -55,6 +57,9 @@ const BASE_COLUMNS: ReadonlyArray<TableColumnSpec<ColumnKey>> = [
   { key: "rounds", label: "Rondas", defaultVisible: false },
   { key: "requested_at", label: "Encolado", defaultVisible: false },
   { key: "finished_at", label: "Cerrado", defaultVisible: false },
+  // Siempre visible: es el afordance explícito del detalle. El row click
+  // sigue funcionando, pero no se descubre solo.
+  { key: "actions", label: "", alwaysVisible: true },
 ];
 
 const COLUMN_WIDTHS: Record<ColumnKey, number> = {
@@ -66,6 +71,7 @@ const COLUMN_WIDTHS: Record<ColumnKey, number> = {
   rounds: 90,
   requested_at: 150,
   finished_at: 150,
+  actions: 130,
 };
 
 const HIDE_ON_SM = "hidden md:table-cell";
@@ -234,7 +240,7 @@ export function PipelineJobsTable({
                   <TableCell
                     className={responsiveClass(columnKey as ColumnKey)}
                   >
-                    {renderCell(entry, columnKey as ColumnKey)}
+                    {renderCell(entry, columnKey as ColumnKey, onSelectJob)}
                   </TableCell>
                 )}
               </TableRow>
@@ -246,7 +252,11 @@ export function PipelineJobsTable({
   );
 }
 
-function renderCell(entry: PipelineJob, columnKey: ColumnKey): React.ReactNode {
+function renderCell(
+  entry: PipelineJob,
+  columnKey: ColumnKey,
+  onSelectJob: (job: PipelineJob) => void,
+): React.ReactNode {
   const { kind, job } = entry;
   switch (columnKey) {
     case "id":
@@ -354,6 +364,22 @@ function renderCell(entry: PipelineJob, columnKey: ColumnKey): React.ReactNode {
         </span>
       ) : (
         <span className="text-default-400 text-xs">En curso</span>
+      );
+    case "actions":
+      return (
+        <Button
+          size="sm"
+          variant="light"
+          color="primary"
+          startContent={<Maximize2 size={14} />}
+          // `stopPropagation`: la fila entera ya dispara `onRowAction`. Sin
+          // esto el click cuenta dos veces (botón + fila) y el modal se abre
+          // y se vuelve a montar en el mismo gesto.
+          onPress={() => onSelectJob(entry)}
+          onClick={(e) => e.stopPropagation()}
+        >
+          Ver detalle
+        </Button>
       );
   }
 }

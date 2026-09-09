@@ -1,18 +1,17 @@
 import { Button } from "@heroui/button";
 import { Card, CardBody } from "@heroui/card";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { postNuevaConversacion } from "../../api/chatClient";
+import { chatWs } from "../../api/chatWsClient";
+import { getAccessToken } from "../../auth/token";
 import { ConversationsList } from "./ConversationsList";
 import { ConversationThread } from "./ConversationThread";
 
 interface PageState {
   includeObfuscated: boolean;
-  /** Draft mode: el user tocó "Nueva conversación" pero todavía no envió
-   *  el primer mensaje. En este estado `cid == null` pero el thread se
-   *  renderea con el input listo. Sale del draft cuando `ConversationThread`
-   *  reporta el nuevo cid via `onConversationCreated`. */
-  draft: boolean;
 }
 
 export function ChatPage() {
@@ -29,36 +28,56 @@ export function ChatPage() {
 
   const [state, setState] = useState<PageState>({
     includeObfuscated: true,
-    draft: false,
   });
   const setKey = <K extends keyof PageState>(k: K, v: PageState[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
+
+  const qc = useQueryClient();
+
+  // Mutation compartida por los dos caminos "arrancar conversación nueva":
+  //   1. Botón "Archivar y empezar fresco" del ThreadHeader.
+  //   2. Botón "Archivar y empezar" del listado (antes "Nueva conversación",
+  //      que solo entraba en draft mode y perdía el primer send contra el
+  //      conv id viejo que el WS sostenía por su TTL de 60s).
+  // Después del OK, forzamos re-handshake del WS (`reopen` — no `connect`,
+  // que es idempotente) para que el próximo `ready` traiga el
+  // conversation_id nuevo. La sesión WS server-side cachea el id por hasta
+  // 60s (TTL de detach), así que la UI puede quedar "sincronizando" un rato
+  // — el modal advierte al usuario.
+  const newConvMutation = useMutation({
+    mutationFn: postNuevaConversacion,
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
+      qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
+      chatWs.reopen(getAccessToken).catch(() => {
+        /* el chip mostrará el estado */
+      });
+      const next = new URLSearchParams(sp);
+      next.set("cid", String(created.id));
+      setSp(next, { replace: true });
+    },
+  });
 
   const handleSelect = useCallback(
     (cid: number) => {
       const next = new URLSearchParams(sp);
       next.set("cid", String(cid));
       setSp(next, { replace: true });
-      setState((prev) => ({ ...prev, draft: false }));
     },
     [sp, setSp],
   );
-
-  const handleStartNew = useCallback(() => {
-    const next = new URLSearchParams(sp);
-    next.delete("cid");
-    setSp(next, { replace: true });
-    setState((prev) => ({ ...prev, draft: true }));
-  }, [sp, setSp]);
 
   const handleClearCid = useCallback(() => {
     const next = new URLSearchParams(sp);
     next.delete("cid");
     setSp(next, { replace: true });
-    setState((prev) => ({ ...prev, draft: false }));
   }, [sp, setSp]);
 
-  const showThread = activeCid != null || state.draft;
+  const startNewConversation = useCallback(() => {
+    newConvMutation.mutate();
+  }, [newConvMutation]);
+
+  const showThread = activeCid != null;
 
   return (
     <div className="flex flex-col h-full w-full p-4 md:p-6 gap-4">
@@ -83,7 +102,11 @@ export function ChatPage() {
               <ConversationsList
                 activeCid={null}
                 onSelect={handleSelect}
-                onStartNew={handleStartNew}
+                onStartNew={startNewConversation}
+                isStartingNew={newConvMutation.isPending}
+                startNewError={
+                  newConvMutation.isError ? newConvMutation.error : undefined
+                }
                 includeObfuscated={state.includeObfuscated}
                 onChangeIncludeObfuscated={(v) =>
                   setKey("includeObfuscated", v)}
@@ -105,8 +128,11 @@ export function ChatPage() {
               <CardBody className="h-full overflow-hidden p-0">
                 <ConversationThread
                   cid={activeCid}
-                  isDraft={state.draft}
-                  onConversationCreated={handleSelect}
+                  onArchiveAndFresh={startNewConversation}
+                  isArchivingAndFreshing={newConvMutation.isPending}
+                  archiveAndFreshError={
+                    newConvMutation.isError ? newConvMutation.error : undefined
+                  }
                 />
               </CardBody>
             </Card>
@@ -123,7 +149,11 @@ export function ChatPage() {
             <ConversationsList
               activeCid={activeCid}
               onSelect={handleSelect}
-              onStartNew={handleStartNew}
+              onStartNew={startNewConversation}
+              isStartingNew={newConvMutation.isPending}
+              startNewError={
+                newConvMutation.isError ? newConvMutation.error : undefined
+              }
               includeObfuscated={state.includeObfuscated}
               onChangeIncludeObfuscated={(v) =>
                 setKey("includeObfuscated", v)}
@@ -138,8 +168,11 @@ export function ChatPage() {
           <CardBody className="h-full overflow-hidden p-0">
             <ConversationThread
               cid={activeCid}
-              isDraft={state.draft}
-              onConversationCreated={handleSelect}
+              onArchiveAndFresh={startNewConversation}
+              isArchivingAndFreshing={newConvMutation.isPending}
+              archiveAndFreshError={
+                newConvMutation.isError ? newConvMutation.error : undefined
+              }
             />
           </CardBody>
         </Card>

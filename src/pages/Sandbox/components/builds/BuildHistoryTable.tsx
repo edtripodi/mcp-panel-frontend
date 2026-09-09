@@ -71,9 +71,10 @@ export function BuildHistoryTable(
                   </span>
                 </TableCell>
                 <TableCell>
-                  {b.requested_by_dev_id != null ? (
+                  {b.requested_by ? (
                     <DevName
-                      devId={b.requested_by_dev_id}
+                      actor={b.requested_by}
+                      devId={b.requested_by.id}
                       devsById={devsById}
                     />
                   ) : (

@@ -1,4 +1,4 @@
-import { chartColors } from "../../utils/chartColors";
+import { chartColors } from "../../../../lib/chartColors";
 
 export interface ProgressRingProps {
   /** 0..1. Se clampa. */

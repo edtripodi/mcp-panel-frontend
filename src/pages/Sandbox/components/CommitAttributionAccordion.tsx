@@ -15,7 +15,6 @@ import type {
 } from "../../../api/types";
 import { PlanChip } from "../../Pipeline/components/PlanChip";
 import { formatDateTime } from "../../Plans/utils/formatDateTime";
-import { formatRelative } from "../utils/formatRelative";
 import { isGitHostUnavailable } from "../utils/gitHostError";
 
 const DETAIL_STALE_MS = 60_000;
@@ -231,48 +230,53 @@ function CommitDetailContent({
 }) {
   const { commit, attribution } = data;
   return (
-    <div className="space-y-3 text-xs">
+    <div className="space-y-2 text-xs">
+      {/* Tres renglones y no seis. Los tres consumers (fila de la matriz,
+          acordeón del mount, picker de commits) ya muestran short SHA +
+          subject + autor + "hace X" en el trigger que está justo arriba; lo
+          que este bloque agrega es el SHA completo, el mail, la fecha
+          absoluta y los parents. Repetir el resto estiraba la columna a 290px
+          contra 76px de la de al lado — y la altura de la fila la fija la más
+          alta. */}
       {showCommitMeta && (
-        <div className="space-y-1.5 pb-2 border-b border-divider">
-          <div className="flex items-center gap-2">
-            <code className="text-[11px] font-mono text-default-700 flex-1 break-all">
+        <div className="space-y-1 pb-2 border-b border-divider">
+          <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
+            <code className="text-[11px] font-mono text-default-700 break-all">
               {commit.sha}
             </code>
             <CopyButton value={commit.sha} />
+            {commit.parents.length > 0 && (
+              <span className="inline-flex items-center gap-1 flex-wrap">
+                <GitMerge size={10} className="text-default-400" />
+                <span className="text-[10px] uppercase font-semibold text-default-500 tracking-wide">
+                  Parents
+                </span>
+                {commit.parents.map((p) => (
+                  <code
+                    key={p}
+                    className="text-[10px] font-mono text-default-500 bg-default-100 px-1.5 py-0.5 rounded"
+                    title={p}
+                  >
+                    {p.slice(0, 7)}
+                  </code>
+                ))}
+              </span>
+            )}
           </div>
+          {/* El subject sí se repite: arriba va truncado a una línea y acá es
+              el único lugar donde se lee entero. */}
           <p className="text-sm text-foreground break-words">
             {commit.subject}
           </p>
-          <div className="flex items-center gap-1.5 text-[11px] text-default-500 flex-wrap">
-            <User size={10} />
+          <p className="flex items-center gap-1.5 flex-wrap text-[11px] text-default-500">
+            <User size={10} className="flex-shrink-0" />
             <span>{commit.author_name}</span>
             <span className="text-default-400">
               &lt;{commit.author_email}&gt;
             </span>
-          </div>
-          <p className="text-[11px] text-default-500">
-            {formatDateTime(commit.at)} ·{" "}
-            <span className="text-default-400">
-              {formatRelative(commit.at)}
-            </span>
+            <span className="text-default-400">·</span>
+            <span>{formatDateTime(commit.at)}</span>
           </p>
-          {commit.parents.length > 0 && (
-            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-              <GitMerge size={10} className="text-default-400" />
-              <span className="text-[10px] uppercase font-semibold text-default-500 tracking-wide">
-                Parents
-              </span>
-              {commit.parents.map((p) => (
-                <code
-                  key={p}
-                  className="text-[10px] font-mono text-default-500 bg-default-100 px-1.5 py-0.5 rounded"
-                  title={p}
-                >
-                  {p.slice(0, 7)}
-                </code>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
@@ -312,11 +316,12 @@ function AttributionSection({
   const sourceColor = SOURCE_COLOR[attribution.source];
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[10px] uppercase font-semibold text-default-500 tracking-wide">
-          Origen
-        </span>
+    <div className="space-y-1.5">
+      {/* Origen y Plan comparten renglón: son dos pares label-chip cortos y en
+          líneas separadas dejaban media columna vacía a la derecha de cada uno.
+          `flex-wrap` los baja solo si el título del plan no entra. */}
+      <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
+        <MetaLabel>Origen</MetaLabel>
         <Chip size="sm" color={sourceColor} variant="flat">
           {sourceLabel}
         </Chip>
@@ -330,56 +335,72 @@ function AttributionSection({
             #{attribution.fix_job_id}
           </code>
         )}
+        {attribution.plan && (
+          <>
+            <MetaLabel className="ml-1">Plan</MetaLabel>
+            <PlanChip
+              planId={attribution.plan.id}
+              planKindHint={attribution.plan.kind}
+              onOpen={
+                onOpenPlan
+                  ? (id) => onOpenPlan(id, attribution.plan!.kind)
+                  : undefined
+              }
+            />
+            <span className="text-[11px] text-default-500 truncate min-w-0">
+              {attribution.plan.title}
+            </span>
+          </>
+        )}
       </div>
 
-      {attribution.plan && (
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] uppercase font-semibold text-default-500 tracking-wide">
-            Plan
-          </span>
-          <PlanChip
-            planId={attribution.plan.id}
-            planKindHint={attribution.plan.kind}
-            onOpen={
-              onOpenPlan
-                ? (id) => onOpenPlan(id, attribution.plan!.kind)
-                : undefined
-            }
-          />
-          <span className="text-[11px] text-default-500 truncate min-w-0">
-            {attribution.plan.title}
-          </span>
-        </div>
-      )}
-
+      {/* Quién aprobó / quién cerró iban en una tarjeta con borde propio: 20px
+          de padding y un renglón suelto para la fecha, por dos nombres. Es
+          meta del bloque que ya está encuadrado, no una entidad aparte. */}
       {(attribution.approved_by || attribution.closed_by) && (
-        <div className="rounded-md border border-divider bg-content1 p-2 space-y-1 text-[11px]">
+        <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap text-[11px]">
           {attribution.approved_by && (
-            <div className="flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5">
               <CheckCircle2 size={11} className="text-success-600" />
               <span className="text-default-500">Aprobó merge:</span>
               <span className="text-foreground font-medium">
                 {attribution.approved_by.name}
               </span>
-            </div>
+            </span>
           )}
           {attribution.closed_by && (
-            <div className="flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5">
               <User size={11} className="text-default-500" />
               <span className="text-default-500">Cerró:</span>
               <span className="text-foreground font-medium">
                 {attribution.closed_by.name}
               </span>
-            </div>
+            </span>
           )}
           {attribution.event_at && (
-            <p className="text-[10px] text-default-400 pt-0.5">
+            <span className="text-[10px] text-default-400">
               {formatDateTime(attribution.event_at)}
-            </p>
+            </span>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function MetaLabel({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`text-[10px] uppercase font-semibold text-default-500 tracking-wide ${className}`}
+    >
+      {children}
+    </span>
   );
 }
 

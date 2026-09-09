@@ -10,8 +10,8 @@ import { mcp } from "../../../../api/managementClient";
 import type { DevLlmUsageRow } from "../../../../api/types";
 import { ApiErrorMessage } from "../../../../components/ApiErrorMessage";
 import { useWorkspace } from "../../../../contexts/WorkspaceContext";
-import { StatCard } from "../../../Metrics/components/StatCard";
-import { formatUsd } from "../../../Metrics/utils/formatDuration";
+import { StatCard } from "../../../../components/StatCard";
+import { formatUsd } from "../../../../lib/formatDuration";
 
 export interface LlmUsageCardProps {
   devId: number;

@@ -1,10 +1,9 @@
 import { Skeleton } from "@heroui/skeleton";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   getHistorialChat,
   getListarConversaciones,
-  postNuevaConversacion,
 } from "../../api/chatClient";
 import { chatWs } from "../../api/chatWsClient";
 import { getAccessToken } from "../../auth/token";
@@ -16,20 +15,15 @@ import { ThreadInput } from "./ThreadInput";
 import type { Conversation } from "./types";
 
 export interface ConversationThreadProps {
-  /** Conversación a renderizar. Semántica:
-   *  - `number`: conv existente (activa o archivada).
-   *  - `null` + `isDraft=false`: placeholder "seleccioná una".
-   *  - `null` + `isDraft=true`: **draft mode** — thread vacío con input listo;
-   *    la conv se crea server-side al primer send.
-   *  El caso `null` sin draft mantiene el comportamiento previo. */
+  /** Conversación a renderizar. `null` = placeholder "seleccioná una". */
   cid: number | null;
-  /** Si true, `cid` viene null y renderea thread + input listos para escribir
-   *  (draft mode). El caller sale del draft al recibir `onConversationCreated`. */
-  isDraft?: boolean;
-  /** Callback opcional para notificar al parent que se creó una nueva
-   *  conversación. Dos casos: (a) CTA `limit_reached`; (b) primer send en
-   *  draft mode. El parent debe cambiar el cid activo al nuevo. */
-  onConversationCreated?: (newCid: number) => void;
+  /** Callback compartido para "Archivar y empezar fresco" (mutation vive en
+   *  ChatPage). Si es `undefined` no se rendea el botón. */
+  onArchiveAndFresh?: () => void;
+  /** Loading state del mutation asociado a `onArchiveAndFresh`. */
+  isArchivingAndFreshing?: boolean;
+  /** Error del mutation, mostrado dentro del modal de confirmación. */
+  archiveAndFreshError?: unknown;
 }
 
 const PAGE_SIZE = 100;
@@ -40,70 +34,24 @@ const PAGE_SIZE = 100;
  *  sesión por dev — página y drawer comparten la misma conexión. */
 export function ConversationThread({
   cid,
-  isDraft = false,
-  onConversationCreated,
+  onArchiveAndFresh,
+  isArchivingAndFreshing = false,
+  archiveAndFreshError,
 }: ConversationThreadProps) {
   const qc = useQueryClient();
   const wsState = useSyncExternalStore(chatWs.subscribe, chatWs.getState);
 
-  // El thread abre la conexión cuando lo montan con un cid activo o cuando
-  // entra en draft mode (el input necesita WS ready para poder mandar). No
+  // El thread abre la conexión cuando lo montan con un cid activo. No
   // desconectamos al unmount: el server sostiene la sesión y sobrevive el
   // cambio de ruta / cierre del drawer (contrato: una sesión por dev_id).
   useEffect(() => {
-    if (cid == null && !isDraft) return;
+    if (cid == null) return;
     chatWs.connect(getAccessToken);
-  }, [cid, isDraft]);
+  }, [cid]);
 
   const handleReconnect = () => {
     chatWs.connect(getAccessToken);
   };
-
-  // Mutation compartido por dos caminos donde SÍ queremos crear una conv
-  // nueva eager (obfuscando la activa previa server-side):
-  //   1. CTA `Nueva conversación` del ThreadInput cuando `limit_reached`.
-  //   2. Botón "Archivar y empezar fresco" del ThreadHeader.
-  // Después del OK, forzamos re-handshake del WS (`reopen` — no `connect`,
-  // que es idempotente) para que el próximo `ready` traiga el
-  // conversation_id nuevo. La sesión WS server-side cachea el id por hasta
-  // 60s (TTL de detach), así que la UI puede quedar "sincronizando" un rato
-  // — el modal del header advierte al usuario.
-  const newConvMutation = useMutation({
-    mutationFn: postNuevaConversacion,
-    onSuccess: (created) => {
-      qc.invalidateQueries({ queryKey: ["getListarConversaciones"] });
-      qc.invalidateQueries({ queryKey: ["getHistorialChat"] });
-      chatWs.reopen(getAccessToken).catch(() => {
-        /* el chip mostrará el estado */
-      });
-      onConversationCreated?.(created.id);
-    },
-  });
-
-  // Handler del PRIMER envío en draft mode. El contrato del server es "una
-  // conv activa por dev": el WS `ready` ya nos dice cuál es (`conversationId`).
-  // NO llamamos `postNuevaConversacion` acá — la sesión WS cachea el conv id
-  // por 60s post-detach (ver ViewContainerDoc `mcp::management_http::chat`
-  // §"WS lifecycle & reconnect"), así que un reopen dentro de ese TTL nos
-  // devuelve la conv vieja y el primer send se pierde en la obfuscada. En su
-  // lugar mandamos al `state.conversationId` actual — si estaba vacío
-  // (caso típico), efectivamente ES el chat nuevo. Para "archivar la actual
-  // y empezar fresco" hace falta una acción explícita separada (no
-  // implementada acá — el user pidió solamente "no crear conv vacía al
-  // click").
-  const handleFirstSend = useCallback(async (): Promise<number | null> => {
-    try {
-      await chatWs.waitFor(
-        (s) => s.status === "ready" && s.conversationId != null,
-      );
-      const activeCid = chatWs.getState().conversationId;
-      if (activeCid == null) return null;
-      onConversationCreated?.(activeCid);
-      return activeCid;
-    } catch {
-      return null;
-    }
-  }, [onConversationCreated]);
 
   const historyQuery = useQuery({
     queryKey: ["getHistorialChat", cid, PAGE_SIZE],
@@ -159,7 +107,7 @@ export function ConversationThread({
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [cid, items.length, isStreamingThisConv, wsState.turn.assistantChunks.length]);
 
-  if (cid == null && !isDraft) {
+  if (cid == null) {
     return (
       <div className="flex flex-col h-full">
         <ThreadHeader
@@ -184,32 +132,22 @@ export function ConversationThread({
         tokensTotal={conversation?.tokens_total ?? null}
         wsState={wsState}
         onReconnect={handleReconnect}
-        onArchiveAndFresh={
-          cid != null ? () => newConvMutation.mutate() : undefined
-        }
-        isArchivingAndFreshing={newConvMutation.isPending}
-        archiveAndFreshError={
-          newConvMutation.isError ? newConvMutation.error : undefined
-        }
+        onArchiveAndFresh={onArchiveAndFresh}
+        isArchivingAndFreshing={isArchivingAndFreshing}
+        archiveAndFreshError={archiveAndFreshError}
       />
 
       <div
         ref={scrollRef}
         className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3"
       >
-        {cid == null && isDraft && (
-          <p className="text-sm text-default-500 text-center py-8">
-            Nueva conversación — escribí tu mensaje para arrancar.
-          </p>
-        )}
+        {historyQuery.isLoading && <ThreadSkeleton />}
 
-        {cid != null && historyQuery.isLoading && <ThreadSkeleton />}
-
-        {cid != null && historyQuery.isError && (
+        {historyQuery.isError && (
           <ApiErrorMessage error={historyQuery.error} />
         )}
 
-        {cid != null && historyQuery.isSuccess && !hasItems && (
+        {historyQuery.isSuccess && !hasItems && (
           <p className="text-sm text-default-500 text-center py-8">
             Esta conversación está vacía.
           </p>
@@ -226,9 +164,8 @@ export function ConversationThread({
         wsState={wsState}
         cid={cid}
         conversationStatus={conversation?.status ?? null}
-        onFirstSend={isDraft ? handleFirstSend : undefined}
-        onCreateNewConversation={() => newConvMutation.mutate()}
-        isCreatingNew={newConvMutation.isPending}
+        onCreateNewConversation={onArchiveAndFresh}
+        isCreatingNew={isArchivingAndFreshing}
       />
     </div>
   );

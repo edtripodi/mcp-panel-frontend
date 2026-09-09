@@ -1,5 +1,10 @@
 import { Chip } from "@heroui/chip";
-import { Code2, Server, type LucideIcon } from "lucide-react";
+import {
+  Code2,
+  DollarSign,
+  Server,
+  type LucideIcon,
+} from "lucide-react";
 import type { InfraStack } from "../types/filters";
 
 interface StackTabDef {
@@ -11,6 +16,7 @@ interface StackTabDef {
 const STACK_TABS: StackTabDef[] = [
   { stack: "fe", label: "FE", icon: Code2 },
   { stack: "be", label: "BE", icon: Server },
+  { stack: "pipeline", label: "Costos", icon: DollarSign },
 ];
 
 interface Props {

@@ -14,15 +14,15 @@ import {
   getStoredVisibility, setStoredVisibility, type TableColumnSpec,
   type TableColumnVisibility,
 } from "../../../lib/tableColumns";
-import { formatUsd } from "../utils/formatDuration";
-import { chartColors, spendPctColor } from "../utils/chartColors";
+import { formatUsd } from "../../../lib/formatDuration";
+import { chartColors, spendPctColor } from "../../../lib/chartColors";
 import { LlmSpendBarChart } from "./charts/LlmSpendBarChart";
 import {
   LlmUsageViewTabs, type LlmUsageDisplayMode,
 } from "./charts/LlmUsageViewTabs";
 import { MiniDonut } from "./charts/MiniDonut";
 import { ProgressBar } from "./charts/ProgressBar";
-import { StatCard } from "./StatCard";
+import { StatCard } from "../../../components/StatCard";
 
 const TABLE_CLASS_NAMES = {
   th: "sticky top-0 z-10 text-left bg-default-100 text-default-700 " +

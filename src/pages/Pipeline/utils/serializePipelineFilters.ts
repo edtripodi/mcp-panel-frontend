@@ -335,7 +335,7 @@ export function plansToJobFilters(
  *  awaiting_kind, rangos requested/finished_at) se preservan.
  *
  *  Sirve para el bridge unidireccional `PlansFilters compact` → `job_*` en
- *  `PipelinePage`: cada patch/reset sobre la barra shared se refleja en la
+ *  `FeatureRequestsPipelineTab`: cada patch/reset sobre la barra shared se refleja en la
  *  URL del pipeline. El popover local del pipeline puede seguir tocando los
  *  mismos campos; el último write gana. */
 export function applyPlansToJobFilters(

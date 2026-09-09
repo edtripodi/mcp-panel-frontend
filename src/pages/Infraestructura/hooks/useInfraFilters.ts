@@ -30,9 +30,13 @@ function writeStoredStack(stack: InfraStack) {
 }
 
 /** Prioridad de resolución del `stack`:
- *  1. URL param `?stack=fe|be` (bookmark explícito).
+ *  1. URL param `?stack=fe|be|pipeline` (bookmark explícito).
  *  2. `localStorage[STACK_STORAGE_KEY]` (la última tab abierta).
- *  3. `DEFAULT_STACK` (`fe`). */
+ *  3. `DEFAULT_STACK` (`fe`).
+ *
+ *  Link viejo `?stack=operativa` (top-tab removido en el refactor Ops→BE):
+ *  cae al fallback, y el `useEffect` de migración de abajo lo reemplaza en la
+ *  URL por `be` sin redirect. */
 function parseStack(raw: string | null): InfraStack {
   if (raw && INFRA_STACK_VALUES.includes(raw as InfraStack)) {
     return raw as InfraStack;
@@ -46,9 +50,11 @@ function parseStack(raw: string | null): InfraStack {
  *  mismo tick (tabs + selección de slug + drawer). Nunca leemos `sp` del
  *  closure para computar el próximo valor.
  *
- *  Backwards-compat: si entra `?env=sandbox|prod` (link viejo pre-unificación
- *  Sbx+Prod), lo removemos del URL sin redirect. La selección se ignora — la
- *  vista unificada por stack muestra ambos entornos siempre.
+ *  Backwards-compat silenciosa:
+ *  - `?env=sandbox|prod` (link viejo pre-unificación Sbx+Prod).
+ *  - `?stack=operativa` (link viejo pre-integración Ops→BE) → reescribe a `be`.
+ *  - `?ctab=…` / `?dtab=…` (view-state de la ex-tab Operativa; hoy vive como
+ *    state local del `BackendOpsModal`).
  *
  *  Persistencia del stack: cada vez que el `stack` efectivo cambia, se
  *  persiste en `localStorage[STACK_STORAGE_KEY]`. En próximas visitas sin
@@ -58,16 +64,26 @@ export function useInfraFilters() {
   const [sp, setSp] = useSearchParams();
 
   useEffect(() => {
-    if (sp.has("env")) {
-      setSp(
-        (prev) => {
-          const p = new URLSearchParams(prev);
-          p.delete("env");
-          return p;
-        },
-        { replace: true },
-      );
+    const isLegacyOperativa = sp.get("stack") === "operativa";
+    if (
+      !sp.has("env") &&
+      !sp.has("ctab") &&
+      !sp.has("dtab") &&
+      !isLegacyOperativa
+    ) {
+      return;
     }
+    setSp(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        p.delete("env");
+        p.delete("ctab");
+        p.delete("dtab");
+        if (p.get("stack") === "operativa") p.set("stack", "be");
+        return p;
+      },
+      { replace: true },
+    );
   }, [sp, setSp]);
 
   const filters: InfraFilters = useMemo(
@@ -78,6 +94,7 @@ export function useInfraFilters() {
       q: sp.get("q") ?? "",
       leased: sp.get("leased") === "1",
       tab: sp.get("tab") ?? null,
+      c: sp.get("c") ?? null,
     }),
     [sp],
   );

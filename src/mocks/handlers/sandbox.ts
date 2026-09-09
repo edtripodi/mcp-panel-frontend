@@ -18,6 +18,7 @@ import type {
 import { CURRENT_DEV_ID, devById, serviceSlugs } from "../data/catalog";
 import {
   addMountEvent,
+  branchesOf,
   commitsOf,
   findCommit,
   historyOf,
@@ -283,9 +284,23 @@ route("GET /api/management/services/:slug/mount/recent_commits", (req: MockReque
   requireMount(slug);
 
   const worktree = qStr(req, "worktree") ?? "canonical";
+  const branch = qStr(req, "branch") ?? qStr(req, "ref");
   const limit = Math.min(qNum(req, "limit") ?? 5, 20);
-  const commits = commitsOf(slug, worktree).slice(0, limit);
-  const wt = worktreesOf(slug).find((w) => w.label === worktree);
+
+  // Con `branch=` resolvemos contra el modelo de branches (v2): si está
+  // checked out en algún worktree, sus commits son los de ese worktree; si
+  // es remota sin checkout local, no hay historial propio en el dataset —
+  // caemos al de `canonical` como aproximación (mismo criterio "mejor algo
+  // consistente que nada" que el resto del mock).
+  const matchedBranch = branch
+    ? branchesOf(slug).find((b) => b.name === branch)
+    : undefined;
+  const effectiveWorktree = matchedBranch
+    ? matchedBranch.checked_out_in ?? "canonical"
+    : worktree;
+
+  const commits = commitsOf(slug, effectiveWorktree).slice(0, limit);
+  const wt = worktreesOf(slug).find((w) => w.label === effectiveWorktree);
 
   // `recent_commits` es el único endpoint que hace el join contra los planes.
   const withLinks = commits.map((c) => {
@@ -302,8 +317,8 @@ route("GET /api/management/services/:slug/mount/recent_commits", (req: MockReque
 
   return {
     service_slug: slug,
-    worktree,
-    ref: wt?.git?.ref ?? null,
+    worktree: effectiveWorktree,
+    ref: branch ?? wt?.git?.ref ?? null,
     commits: withLinks,
   };
 });
@@ -496,11 +511,12 @@ route("GET /api/management/services/:slug/worktrees/:label/git", (req: MockReque
   const commits = commitsOf(slug, label).slice(0, logLimit);
   const canonicalShas = commitsOf(slug, "canonical").map((c) => c.sha);
 
+  const headSha = wt.git?.head_sha ?? null;
   return {
     service_slug: slug,
     worktree: label,
     branch: wt.branch ?? wt.git?.ref ?? null,
-    head: wt.git?.head_sha ?? null,
+    head: headSha ? { short: headSha.slice(0, 7), in_remote: canonicalShas.includes(headSha) } : null,
     dirty: wt.git?.dirty ?? false,
     ahead: commits.filter((c) => !canonicalShas.includes(c.sha)).length,
     behind: label === "canonical" ? 0 : Math.max(0, canonicalShas.length - commits.length),

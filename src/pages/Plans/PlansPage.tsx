@@ -133,10 +133,11 @@ export function PlansPage() {
   );
 
   // El chip Pipeline del listado → chooser modal. La opción "Abrir Pipeline"
-  // navega ahora a la página top-level `/pipeline?id=<planId>` (antes era una
-  // tab local con `?tab=pipeline`).
+  // navega ahora a la tab Pipeline de `/feature-requests` (la página
+  // top-level `/pipeline` se disolvió ahí). El `id` alimenta el `focusPlanId`
+  // de la sección, que abre el job de ese plan.
   const navigateToPipelinePage = useCallback((planId: number) => {
-    navigate(`/pipeline?id=${planId}`);
+    navigate(`/feature-requests?tab=pipeline&id=${planId}`);
   }, [navigate]);
 
   return (

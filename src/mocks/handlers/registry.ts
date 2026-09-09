@@ -11,6 +11,9 @@ import type {
   ProdStatusItem,
   ProdStatusResponse,
   Promotion,
+  RegistryDownloadsCatalogResponse,
+  RegistryDownloadTokenResponse,
+  RegistryMountsResponse,
   RegistryToken,
   RemoteMount,
 } from "../../api/types";
@@ -30,12 +33,14 @@ import {
   mountSteps,
   promotionSeq,
   promotions,
+  registryMounts,
   registryRepos,
   registryTokenSeq,
   registryTokens,
   remoteMountSeq,
   remoteMounts,
 } from "../data/infra";
+import { fakeSha } from "../data/rng";
 import {
   badRequest,
   conflict,
@@ -55,6 +60,61 @@ route("GET /api/management/registry/repos", () => ({
   items: registryRepos,
   registry_reachable: true,
 }));
+
+route("GET /api/management/registry/mounts", (): RegistryMountsResponse => ({
+  items: registryMounts,
+  count: registryMounts.length,
+}));
+
+// ---- Descargas del registry (pull path) ----------------------------------
+
+const DOWNLOAD_CATALOG = [
+  {
+    clave: "rpimaker",
+    nombre: "RPI Maker",
+    imagen: "rpimaker",
+    repo: "tools_rpimaker",
+    tag: "latest",
+    descripcion: "Generador de imágenes RaspberryPi para el hook de sandbox.",
+    notas: ["Requiere docker >= 24.", "Corré el pull desde la workstation, no desde el sandbox."],
+  },
+  {
+    clave: "devkit",
+    nombre: "Dev Toolkit",
+    imagen: "devkit",
+    repo: "tools_devkit",
+    tag: "latest",
+    descripcion: "CLI con los scripts internos (mcp_login, bp_to_registry, etc).",
+  },
+];
+
+route("GET /api/management/registry/downloads", (): RegistryDownloadsCatalogResponse => ({
+  items: DOWNLOAD_CATALOG,
+  ttl_segundos: 900,
+}));
+
+route("POST /api/management/registry/downloads/:clave/token", (req: MockRequest): RegistryDownloadTokenResponse => {
+  const item = DOWNLOAD_CATALOG.find((d) => d.clave === req.params.clave);
+  if (!item) throw notFound(`No existe el descargable "${req.params.clave}".`);
+  const token = `dl_${fakeSha().slice(0, 32)}`;
+  const dev = devById(CURRENT_DEV_ID)!;
+  return {
+    token,
+    expires_at: new Date(Date.now() + 900_000).toISOString(),
+    pasos: [
+      {
+        titulo: "Login",
+        comando: `echo "${token}" | docker login registry.local -u ${dev.email} --password-stdin`,
+        sensible: true,
+      },
+      {
+        titulo: "Pull",
+        comando: `docker pull registry.local/${item.repo}:${item.tag}`,
+        sensible: false,
+      },
+    ],
+  };
+});
 
 // ---- Tokens de registry --------------------------------------------------
 
@@ -304,7 +364,10 @@ route("POST /api/management/services/:slug/build", (req: MockRequest) => {
     status: "pending",
     detail: null,
     result: null,
-    requested_by_dev_id: CURRENT_DEV_ID,
+    requested_by: (() => {
+      const dev = devById(CURRENT_DEV_ID)!;
+      return { id: dev.id, name: dev.name, email: dev.email };
+    })(),
     created_at: new Date().toISOString(),
   };
   const history = builds.get(slug) ?? [];

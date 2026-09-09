@@ -12,7 +12,7 @@ import { mcp } from "../api/managementClient";
 import type {
   FixJob, FixJobOutcome, FixJobPhase, FixJobStatus, PlanEvent, PlanFull,
 } from "../api/types";
-import { formatUsd } from "../pages/Metrics/utils/formatDuration";
+import { formatUsd } from "../lib/formatDuration";
 import { formatDateTime } from "../pages/Plans/utils/formatDateTime";
 import { ApiErrorMessage } from "./ApiErrorMessage";
 import { AppTooltip } from "./ChartTooltipCard";

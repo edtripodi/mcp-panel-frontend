@@ -1,17 +1,26 @@
 import { Chip } from "@heroui/chip";
-import type { RegistryImage, RegistryReposItem } from "../../../../api/types";
+import type {
+  RegistryImage,
+  RegistryMountsItem,
+  RegistryReposItem,
+} from "../../../../api/types";
 import { formatRelative } from "../../../Sandbox/utils/formatRelative";
 
 interface Props {
   items: RegistryReposItem[];
   selectedSlug: string | null;
+  /** `current_mounted.tag` por FP (source of truth). Ausencia = todavía no
+   *  cargó o el FP nunca corrió un mount — caemos al heurístico de última
+   *  pusheada como fallback. */
+  mountsByFp: Map<string, RegistryMountsItem>;
   onSelect: (fpSlug: string) => void;
 }
 
-/** Devuelve la imagen más reciente entre todos los repos del FP (por
- *  `pushed_at`). El auto-mount deja esa como la montada en sandbox
- *  (`trigger='push'` — sin `POST /registry/mount` explícito). */
-function pickCurrentImage(item: RegistryReposItem): RegistryImage | null {
+/** Fallback: imagen más reciente por `pushed_at`. Sólo se usa cuando el mount
+ *  real del FP no está disponible — el heurístico miente después de un
+ *  rollback manual (la última pusheada sigue siendo la nueva pero el
+ *  contenedor corre la anterior). */
+function pickLatestPushed(item: RegistryReposItem): RegistryImage | null {
   let best: RegistryImage | null = null;
   for (const repo of item.repos) {
     for (const img of repo.images) {
@@ -24,6 +33,21 @@ function pickCurrentImage(item: RegistryReposItem): RegistryImage | null {
   return best;
 }
 
+/** Busca la row de una imagen específica por tag entre todos los repos del FP
+ *  — la usamos para conseguir `pushed_at` / `pushed_by` de la imagen MONTADA
+ *  (el tag lo tenemos del mount, pero los metadatos de push viven en repos). */
+function findImageByTag(
+  item: RegistryReposItem,
+  tag: string,
+): RegistryImage | null {
+  for (const repo of item.repos) {
+    for (const img of repo.images) {
+      if (img.tag === tag) return img;
+    }
+  }
+  return null;
+}
+
 function countImages(item: RegistryReposItem): number {
   let n = 0;
   for (const repo of item.repos) n += repo.images.length;
@@ -31,9 +55,15 @@ function countImages(item: RegistryReposItem): number {
 }
 
 /** Col 1 (1/3) del layout Sbx/FE. Minicards de FrontendProjects con la
- *  imagen actualmente montada en sandbox (inferida por el `pushed_at` más
- *  reciente entre todos los repos del FP) + contador de imágenes totales. */
-export function SbxFeMinicardList({ items, selectedSlug, onSelect }: Props) {
+ *  imagen actualmente montada en sandbox (leída de `getRegistryMounts` →
+ *  `current_mounted.tag`, con fallback al último `pushed_at` cuando no
+ *  hay row de mount todavía) + contador de imágenes totales. */
+export function SbxFeMinicardList({
+  items,
+  selectedSlug,
+  mountsByFp,
+  onSelect,
+}: Props) {
   if (items.length === 0) {
     return (
       <p className="text-sm text-default-500 p-4">
@@ -50,7 +80,10 @@ export function SbxFeMinicardList({ items, selectedSlug, onSelect }: Props) {
     >
       {items.map((item) => {
         const isSelected = item.fp_slug === selectedSlug;
-        const current = pickCurrentImage(item);
+        const mountedTag = mountsByFp.get(item.fp_slug)?.current_mounted?.tag ?? null;
+        const current = mountedTag
+          ? (findImageByTag(item, mountedTag) ?? pickLatestPushed(item))
+          : pickLatestPushed(item);
         const total = countImages(item);
         return (
           <li key={item.fp_slug}>
@@ -100,7 +133,7 @@ export function SbxFeMinicardList({ items, selectedSlug, onSelect }: Props) {
                   <>
                     <span>·</span>
                     <span>
-                      última hace {formatRelative(current.pushed_at)}
+                      última {formatRelative(current.pushed_at)}
                     </span>
                   </>
                 )}

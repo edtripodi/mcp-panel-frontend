@@ -150,6 +150,12 @@ const SelectorRangoFechas: React.FC<Props> = ({
                 <CalendarDays size={16} className="text-default-400" />
               )}
               endContent={endContent}
+              // HeroUI Select sin `label` computa `labelPlacement="outside"` y
+              // aplica `mt-4`/`mb-4` al slot endContent — pensado para input con
+              // label flotante. En un trigger `size="sm"` (32px) eso hace que
+              // el innerWrapper crezca a 56px y desborde verticalmente, lo que
+              // vuelve el trigger inservible y dispara scrollbars en ancestros.
+              classNames={{ endContent: "!mt-0 !mb-0" }}
             >
               {opcionesVisibles.map((p) => (
                 <SelectItem key={p.id} textValue={p.label}>

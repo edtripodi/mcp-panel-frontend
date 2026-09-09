@@ -94,18 +94,20 @@ const DEFAULT_TEXT_ARIA_LABELS: Partial<Record<SearchMode, string>> = {
 
 /** Barra de búsqueda multi-criterio.
  *
- *  Estructura visible — TODO inline en un único renglón:
+ *  Estructura visible:
  *  - Widget principal (input/autocomplete/date-range) que crece con `flex-1`:
  *    - `startContent` = SearchModeSelector
  *    - `endContent`   = [X clear (si aplica)] + advancedTrigger (opcional)
- *  - A la derecha, en la misma fila:
+ *  - A la derecha (o abajo cuando no entra), en la fila hermana:
  *    - Checkboxes (toggles binarios, min-styled, `whitespace-nowrap`)
  *    - extraActions y botón Limpiar
  *
  *  Los toggles NUNCA van dentro del popover avanzado — regla de diseño del
- *  panel (memory feedback_search_bar_layout). Tampoco wrapean a una segunda
- *  fila: si el layout se estrecha, es responsabilidad del caller reducir
- *  toggles o mover extras al popover avanzado.
+ *  panel (memory feedback_search_bar_layout). El contenedor usa `flex-wrap`
+ *  y el widget tiene `min-w-[280px]`: cuando la sibling row no entra al lado,
+ *  wrappea a la segunda línea. Regla: el widget nunca se comprime debajo del
+ *  min-w — en modo Creado/Deadline el `<Select>` interno se rompe visualmente
+ *  si el value slot queda por debajo de ~140px.
  *
  *  Los criterios de fecha ("created"/"deadline") reemplazan el input por
  *  `SelectorRangoFechas` en variante inline (misma altura, mismo start/end
@@ -283,8 +285,8 @@ export function CriteriaSearchBar({
     (visibleToggles.length > 0 || Boolean(extraActions) || showReset);
 
   return (
-    <div className="flex items-center gap-4 w-full min-w-0">
-      <div className="flex-1 min-w-0">{widget}</div>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 w-full min-w-0">
+      <div className="flex-1 min-w-[280px]">{widget}</div>
       {hasSiblingRow && (
         <div className="flex items-center gap-x-4 shrink-0">
           {visibleToggles.map((t) => {

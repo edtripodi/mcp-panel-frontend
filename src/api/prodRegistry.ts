@@ -4,6 +4,7 @@ import type {
   ProdStatusResponse,
   PromoteProdMountBody,
   PromoteProdMountResponse,
+  RegistryMountsResponse,
   RegistryReposResponse,
 } from "./types";
 
@@ -14,6 +15,19 @@ import type {
 export async function getRegistryRepos(): Promise<RegistryReposResponse> {
   const res = await mcp.get<RegistryReposResponse>(
     "/api/management/registry/repos",
+  );
+  return res.data;
+}
+
+/** Estado + historial de `fe_mount_request` por FrontendProject accesible.
+ *  `items[].current_mounted.tag` es la única fuente correcta del "tag
+ *  corriendo AHORA en el contenedor del FP en sandbox" — el heurístico
+ *  local (último `pushed_at` del registry) miente cuando el user hace un
+ *  rollback manual: el push más nuevo sigue siendo la imagen recién
+ *  pusheada, pero el contenedor corre la anterior. */
+export async function getRegistryMounts(): Promise<RegistryMountsResponse> {
+  const res = await mcp.get<RegistryMountsResponse>(
+    "/api/management/registry/mounts",
   );
   return res.data;
 }

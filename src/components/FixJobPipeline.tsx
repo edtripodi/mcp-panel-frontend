@@ -7,7 +7,7 @@ import type {
 } from "../api/types";
 import {
   formatDurationSeconds, formatUsd,
-} from "../pages/Metrics/utils/formatDuration";
+} from "../lib/formatDuration";
 import { FixJobPhaseMetricsChart } from "./FixJobPhaseMetricsChart";
 import { FixJobPhaseTranscriptButton } from "./FixJobPhaseTranscriptButton";
 import { MarkdownView } from "./MarkdownView";

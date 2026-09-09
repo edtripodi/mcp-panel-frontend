@@ -1,4 +1,6 @@
+import { Button } from "@heroui/button";
 import { Spinner } from "@heroui/spinner";
+import { Maximize2 } from "lucide-react";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { CompactJobCard, PIPELINE_JOB_KIND_LABEL } from "../../Sandbox/components/CompactJobCard";
 import type { PipelineJob } from "../../Sandbox/components/CompactJobCard";
@@ -88,6 +90,21 @@ export function PipelineJobsCards({
                 showServiceSlug={!hasServiceFilter}
                 onClick={() => onSelectJob(entry)}
               />
+              {/* El botón va FUERA de `CompactJobCard` porque esa card ya es
+                  un `<button>` y anidar botones es HTML inválido (el click
+                  interno ni siquiera llega de forma confiable). La card entera
+                  sigue siendo clickeable; esto es el afordance explícito. */}
+              <div className="px-3 pb-2 pt-1 flex justify-end border-t border-divider/50">
+                <Button
+                  size="sm"
+                  variant="light"
+                  color="primary"
+                  startContent={<Maximize2 size={14} />}
+                  onPress={() => onSelectJob(entry)}
+                >
+                  Ver detalle
+                </Button>
+              </div>
             </div>
           ))}
         </div>

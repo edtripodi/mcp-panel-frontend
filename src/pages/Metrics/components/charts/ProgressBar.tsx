@@ -1,4 +1,4 @@
-import { chartColors } from "../../utils/chartColors";
+import { chartColors } from "../../../../lib/chartColors";
 
 export interface ProgressBarProps {
   value: number;

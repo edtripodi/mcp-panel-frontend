@@ -17,6 +17,25 @@ import type { IdeaModalView } from "../types/modalView";
 
 const NO_PRIORITY_KEY = "__none__";
 
+/** Todos los campos de texto de la tabla `idea` son VARCHAR(255) en el BE.
+ *  Sin este cap, un `what` largo tiraba 500 al PATCH y la edición se perdía. */
+const VARCHAR_LIMIT = 255;
+
+function charCounterColor(len: number, max: number): string {
+  const pct = (len / max) * 100;
+  if (pct >= 90) return "text-danger";
+  if (pct >= 60) return "text-warning";
+  return "text-success";
+}
+
+function CharCounter({ len, max = VARCHAR_LIMIT }: { len: number; max?: number }) {
+  return (
+    <span className={`text-[10px] tabular-nums ${charCounterColor(len, max)}`}>
+      {len}/{max}
+    </span>
+  );
+}
+
 interface EditableFields {
   title: string;
   what: string;
@@ -181,9 +200,15 @@ export function IdeaEditModal({ ideaId, onClose, onSwitchView }: IdeaEditModalPr
             variant="bordered"
             label="Título"
             isRequired
+            maxLength={VARCHAR_LIMIT}
             value={fields.title}
             onValueChange={(v) => patchField("title", v)}
             isInvalid={!fields.title.trim()}
+            description={
+              <span className="flex justify-end">
+                <CharCounter len={fields.title.length} />
+              </span>
+            }
           />
           <Select
             size="sm"
@@ -214,9 +239,15 @@ export function IdeaEditModal({ ideaId, onClose, onSwitchView }: IdeaEditModalPr
           label="Detalle (what)"
           isRequired
           minRows={2}
+          maxLength={VARCHAR_LIMIT}
           value={fields.what}
           onValueChange={(v) => patchField("what", v)}
           isInvalid={!fields.what.trim()}
+          description={
+            <span className="flex justify-end">
+              <CharCounter len={fields.what.length} />
+            </span>
+          }
         />
 
         <Textarea
@@ -225,9 +256,15 @@ export function IdeaEditModal({ ideaId, onClose, onSwitchView }: IdeaEditModalPr
           label="Quién / objetivo"
           isRequired
           minRows={2}
+          maxLength={VARCHAR_LIMIT}
           value={fields.who_and_goal}
           onValueChange={(v) => patchField("who_and_goal", v)}
           isInvalid={!fields.who_and_goal.trim()}
+          description={
+            <span className="flex justify-end">
+              <CharCounter len={fields.who_and_goal.length} />
+            </span>
+          }
         />
 
         <Textarea
@@ -235,8 +272,14 @@ export function IdeaEditModal({ ideaId, onClose, onSwitchView }: IdeaEditModalPr
           variant="bordered"
           label="Problema actual (pain_today)"
           minRows={2}
+          maxLength={VARCHAR_LIMIT}
           value={fields.pain_today}
           onValueChange={(v) => patchField("pain_today", v)}
+          description={
+            <span className="flex justify-end">
+              <CharCounter len={fields.pain_today.length} />
+            </span>
+          }
         />
 
         <Textarea
@@ -244,8 +287,14 @@ export function IdeaEditModal({ ideaId, onClose, onSwitchView }: IdeaEditModalPr
           variant="bordered"
           label="Caso de uso concreto (example)"
           minRows={2}
+          maxLength={VARCHAR_LIMIT}
           value={fields.example}
           onValueChange={(v) => patchField("example", v)}
+          description={
+            <span className="flex justify-end">
+              <CharCounter len={fields.example.length} />
+            </span>
+          }
         />
 
         <Textarea
@@ -253,16 +302,28 @@ export function IdeaEditModal({ ideaId, onClose, onSwitchView }: IdeaEditModalPr
           variant="bordered"
           label="Urgencia comercial"
           minRows={2}
+          maxLength={VARCHAR_LIMIT}
           value={fields.commercial_urgency}
           onValueChange={(v) => patchField("commercial_urgency", v)}
+          description={
+            <span className="flex justify-end">
+              <CharCounter len={fields.commercial_urgency.length} />
+            </span>
+          }
         />
 
         <Input
           size="sm"
           variant="bordered"
           label="Pantalla / vista involucrada"
+          maxLength={VARCHAR_LIMIT}
           value={fields.screen_hint}
           onValueChange={(v) => patchField("screen_hint", v)}
+          description={
+            <span className="flex justify-end">
+              <CharCounter len={fields.screen_hint.length} />
+            </span>
+          }
         />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -270,17 +331,29 @@ export function IdeaEditModal({ ideaId, onClose, onSwitchView }: IdeaEditModalPr
             size="sm"
             variant="bordered"
             label="Referencia cliente"
+            maxLength={VARCHAR_LIMIT}
             value={fields.client_ref}
             onValueChange={(v) => patchField("client_ref", v)}
-            description="Cliente que pidió esta idea. Al menos uno de client_ref o demanda debe estar."
+            description={
+              <span className="flex justify-between gap-2">
+                <span>Cliente que pidió esta idea. Al menos uno de client_ref o demanda debe estar.</span>
+                <CharCounter len={fields.client_ref.length} />
+              </span>
+            }
           />
           <Input
             size="sm"
             variant="bordered"
             label="Demanda"
+            maxLength={VARCHAR_LIMIT}
             value={fields.demand}
             onValueChange={(v) => patchField("demand", v)}
-            description="Origen genérico (interno/ops/etc)."
+            description={
+              <span className="flex justify-between gap-2">
+                <span>Origen genérico (interno/ops/etc).</span>
+                <CharCounter len={fields.demand.length} />
+              </span>
+            }
           />
         </div>
 

@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { usePipelineSummary } from "../../Pipeline/hooks/usePipelineSummary";
 import type { PipelineStage } from "../../Pipeline/hooks/useJobBucketCounts";
 import { ProgressBar } from "../../Metrics/components/charts/ProgressBar";
-import { chartColors } from "../../Metrics/utils/chartColors";
+import { chartColors } from "../../../lib/chartColors";
 
 const STAGE_LABEL: Record<PipelineStage, string> = {
   triage: "Triage",
@@ -45,7 +45,7 @@ export function PipelineSummaryCard() {
             </Chip>
           )}
           <Link
-            to="/pipeline"
+            to="/feature-requests?tab=pipeline"
             className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline"
           >
             Ver pipeline <ArrowUpRight size={12} />

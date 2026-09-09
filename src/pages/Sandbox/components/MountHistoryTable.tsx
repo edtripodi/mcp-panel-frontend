@@ -48,12 +48,24 @@ const TABLE_CLASS_NAMES = {
 type MountHistoryColumnKey = "graph" | "kind" | "dev" | "labels" | "at";
 
 const COLUMNS: ReadonlyArray<TableColumnSpec<MountHistoryColumnKey>> = [
-  { key: "graph", label: "Grafo" },
+  // Apagado por default: el grafo de lanes es la columna más ancha y la más
+  // difícil de leer de un vistazo (era la principal queja de "el historial es
+  // confuso"), y encima su ancho — `lanes × LANE_WIDTH` — era lo que metía
+  // scroll horizontal en el drawer. Sigue disponible desde "Columnas" para
+  // cuando querés ver la topología de flips.
+  { key: "graph", label: "Grafo", defaultVisible: false },
   { key: "kind", label: "Evento", alwaysVisible: true },
   { key: "dev", label: "Dev" },
   { key: "labels", label: "Label" },
   { key: "at", label: "Cuándo", alwaysVisible: true },
 ];
+
+/** Eventos de puro mantenimiento del lease. El auto-fixer renueva cada 1-2
+ *  minutos, así que inundan el timeline: 45 de 50 filas dicen "Renovado · sin
+ *  cambio de label" y tapan lo que importa (quién tomó el sandbox, qué
+ *  worktree pasó a correr, qué se preemptó). Se ocultan por default y se
+ *  muestran con un toggle. */
+const NOISE_KINDS = new Set<string>(["renewed"]);
 
 const TABLE_ID = "sandbox-mount-history-table";
 
@@ -106,7 +118,21 @@ export function MountHistoryTable(
     const pages = query.data?.pages ?? [];
     return pages.flatMap((p) => p.events);
   }, [query.data]);
-  const layout = useMemo(() => computeGraphLayout(events), [events]);
+
+  const [showNoise, setShowNoise] = useState(false);
+  const visibleEvents = useMemo(
+    () => (showNoise ? events : events.filter((e) => !NOISE_KINDS.has(e.kind))),
+    [events, showNoise],
+  );
+  const hiddenCount = events.length - visibleEvents.length;
+
+  // El grafo se computa sobre lo que se **muestra**: con el layout sacado de
+  // `events` completos, las lanes dibujaban tramos de filas que no estaban en
+  // pantalla y las líneas quedaban cortadas contra las filas visibles.
+  const layout = useMemo(
+    () => computeGraphLayout(visibleEvents),
+    [visibleEvents],
+  );
   const sliceMap = useMemo(() => computePerRowSlices(layout), [layout]);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -129,8 +155,6 @@ export function MountHistoryTable(
     observer.observe(el);
     return () => observer.disconnect();
   }, [query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage]);
-
-  const visibleEvents = events;
 
   // Hover en el chip de una lane → esa lane resalta en el grafo (dim al resto),
   // y además scrolleamos automáticamente hasta el primer row donde esa lane
@@ -221,21 +245,36 @@ export function MountHistoryTable(
       {/* Toolbar sticky. Combinamos `bg-content1` class (theming HeroUI) +
           inline explícito con fallback HSL. `isolation: isolate` en el wrapper
           crea un stacking context propio; `bg-content1` en el wrapper cubre
-          cualquier gap (ej. el padding-top del ModalBody de HeroUI que la
-          sticky no llega a tapar). Negative margin + padding en el toolbar
-          para extender el bg horizontalmente hasta los bordes del ModalBody
-          y cubrir cualquier padding lateral. */}
+          cualquier gap que la sticky no llegue a tapar.
+          **Sin `-mx-6 px-6`**: ese negative margin venía de cuando la tabla
+          vivía dentro de un `ModalBody` de HeroUI (extendía el fondo hasta los
+          bordes por debajo del padding lateral). Hoy el único consumer es el
+          drawer de `/infraestructura`, y ahí sobresalía 24px por lado —
+          disparando la barra de scroll horizontal que hacía ilegible el
+          historial. */}
       <div
         ref={toolbarRef}
         style={{
           backgroundColor: "hsl(var(--heroui-content1, 240 5% 10%))",
         }}
-        className="bg-content1 sticky top-0 z-50 -mx-6 px-6 py-2 border-b border-divider flex items-center gap-3"
+        className="bg-content1 sticky top-0 z-50 py-2 border-b border-divider flex items-center gap-3 flex-wrap"
       >
         <p className="text-xs text-default-500 flex-shrink-0">
           {visibleEvents.length} evento{visibleEvents.length === 1 ? "" : "s"}
           {hasMore && " · cargando más al scrollear"}
         </p>
+        {(hiddenCount > 0 || showNoise) && (
+          <button
+            type="button"
+            className="flex-shrink-0 text-xs text-primary underline underline-offset-2"
+            aria-pressed={showNoise}
+            onClick={() => setShowNoise((v) => !v)}
+          >
+            {showNoise
+              ? "Ocultar renovaciones del lease"
+              : `Mostrar ${hiddenCount} ${hiddenCount === 1 ? "renovación" : "renovaciones"} del lease`}
+          </button>
+        )}
         {graphColumnVisible && layout.lanes.length > 0 && (
           <LaneLegendCarousel
             lanes={layout.lanes}
@@ -251,6 +290,14 @@ export function MountHistoryTable(
           />
         </div>
       </div>
+      {/* Todo lo cargado eran renovaciones: sin esto la tabla quedaba vacía y
+          sin explicación, y el toggle del toolbar parecía no hacer nada. */}
+      {visibleEvents.length === 0 ? (
+        <p className="py-6 text-center text-sm text-default-500">
+          Los {events.length} eventos cargados son renovaciones del lease.
+          Mostralas con el enlace de arriba.
+        </p>
+      ) : (
       <Table
         aria-label="Historial del mount"
         removeWrapper
@@ -278,6 +325,7 @@ export function MountHistoryTable(
           ))}
         </TableBody>
       </Table>
+      )}
       {hasMore && (
         <div
           ref={sentinelRef}

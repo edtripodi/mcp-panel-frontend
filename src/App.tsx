@@ -8,6 +8,7 @@ import {
   Route,
   Routes,
   useHref,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
 import { LoginProvider } from "./auth/LoginProvider";
@@ -28,7 +29,6 @@ import { InfraestructuraPage } from "./pages/Infraestructura/InfraestructuraPage
 import { LogsPage } from "./pages/Logs/LogsPage";
 import { MetricsPage } from "./pages/Metrics/MetricsPage";
 import { NotesPage } from "./pages/Notes/NotesPage";
-import { PipelinePage } from "./pages/Pipeline/PipelinePage";
 import { PlansPage } from "./pages/Plans/PlansPage";
 import { ProfilePage } from "./pages/Profile/ProfilePage";
 import { SprintsPage } from "./pages/Sprints/SprintsPage";
@@ -69,7 +69,7 @@ function AppInner() {
                   />
                   <Route path="/directives" element={<DirectivesPage />} />
                   <Route path="/ideas" element={<IdeasPage />} />
-                  <Route path="/pipeline" element={<PipelinePage />} />
+                  <Route path="/pipeline" element={<PipelineRedirect />} />
                   <Route path="/sprints" element={<SprintsPage />} />
                   <Route path="/notes" element={<NotesPage />} />
                   <Route path="/catalog" element={<CatalogPage />} />
@@ -107,6 +107,18 @@ function AppInner() {
       </SnackbarProvider>
     </HeroUIProvider>
   );
+}
+
+/** `/pipeline` se disolvió en una tab de `/feature-requests`. El redirect
+ *  **arrastra el querystring** en vez de usar un `<Navigate to="...">` con
+ *  destino fijo: los callers históricos entran como `/pipeline?id=<planId>`
+ *  para saltar al job de un plan, y un destino fijo se comería ese `id`
+ *  dejando al usuario en la bandeja sin explicación. */
+function PipelineRedirect() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set("tab", "pipeline");
+  return <Navigate to={`/feature-requests?${params.toString()}`} replace />;
 }
 
 // HashRouter, no BrowserRouter. El panel se publica en GitHub Pages, que sirve

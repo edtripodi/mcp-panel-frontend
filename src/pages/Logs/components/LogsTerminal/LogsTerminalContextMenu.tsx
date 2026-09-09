@@ -58,10 +58,14 @@ export interface LogsTerminalContextMenuProps {
   onApply: (target: TerminalId | "all") => void;
 }
 
-/** Alto estimado del menú (header + ítems). Se usa sólo para clampear al
- *  borde inferior del viewport — no importa que sea exacto. */
+/** Alto estimado del menú (header + ítems). Sólo se usa en el primer paint
+ *  del menú, antes de poder medir el DOM — un segundo `useLayoutEffect`
+ *  re-clampa con el `getBoundingClientRect` real. */
 const ESTIMATED_H = 360;
 const PANEL_W = 320;
+/** Margen contra el borde del viewport cuando el menú tiene que correrse.
+ *  Suficiente para que la sombra no quede pegada al canto. */
+const VIEWPORT_MARGIN = 8;
 
 /** Menú contextual del terminal, portalizado al `body`. Vive fuera del
  *  árbol del terminal a propósito: la barra de menús ya sufrió el mismo
@@ -85,22 +89,38 @@ export function LogsTerminalContextMenu({
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
+  // Primer paint: anclamos la esquina superior-izquierda al click y sólo la
+  // corremos si el panel se saldría del viewport (shift, no flip — un flip
+  // deja el menú del otro lado del cursor y se pierde el hilo visual con la
+  // acción que lo disparó). El alto real se conoce recién después del render,
+  // así que la altura del clamp usa `ESTIMATED_H` como cota inicial.
   useLayoutEffect(() => {
     if (!at) {
       setPos(null);
       return;
     }
-    // Clamp al viewport: el menú aparece a la derecha/abajo del cursor, pero
-    // se corre si se saldría. Usamos alto estimado — medir después de
-    // rendear introduciría un flash de posición.
-    const top =
-      at.y + ESTIMATED_H > window.innerHeight
-        ? Math.max(8, at.y - ESTIMATED_H)
-        : at.y;
-    const left =
-      at.x + PANEL_W > window.innerWidth ? Math.max(8, at.x - PANEL_W) : at.x;
-    setPos({ top, left });
+    const maxLeft = window.innerWidth - PANEL_W - VIEWPORT_MARGIN;
+    const maxTop = window.innerHeight - ESTIMATED_H - VIEWPORT_MARGIN;
+    setPos({
+      top: Math.max(VIEWPORT_MARGIN, Math.min(at.y, maxTop)),
+      left: Math.max(VIEWPORT_MARGIN, Math.min(at.x, maxLeft)),
+    });
   }, [at]);
+
+  // Segundo pase: con el menú ya montado, medimos el alto real (varía con la
+  // cantidad de targets y la sección de offsets) y re-clampeamos. El guard de
+  // igualdad corta el loop cuando el alto medido coincide con el estimado.
+  useLayoutEffect(() => {
+    if (!at || !pos || !ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const maxLeft = window.innerWidth - rect.width - VIEWPORT_MARGIN;
+    const maxTop = window.innerHeight - rect.height - VIEWPORT_MARGIN;
+    const nextLeft = Math.max(VIEWPORT_MARGIN, Math.min(at.x, maxLeft));
+    const nextTop = Math.max(VIEWPORT_MARGIN, Math.min(at.y, maxTop));
+    if (nextLeft !== pos.left || nextTop !== pos.top) {
+      setPos({ top: nextTop, left: nextLeft });
+    }
+  }, [at, pos]);
 
   useEffect(() => {
     if (!at) return;

@@ -3,7 +3,7 @@ import {
   CHART_TOOLTIP_CLASSES,
   ChartTooltipCard,
 } from "../../../../components/ChartTooltipCard";
-import { chartColors } from "../../utils/chartColors";
+import { chartColors } from "../../../../lib/chartColors";
 
 export interface MiniDonutSlice {
   key: string;

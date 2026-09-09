@@ -16,7 +16,7 @@ export function buildStatusColor(
 
 export const BUILD_STATUS_LABEL: Record<BuildStatus, string> = {
   pending: "Pendiente",
-  running: "Buildando",
+  running: "Construyendo",
   success: "Exitoso",
   partial_failure: "Parcial",
   failed: "Fallido",

@@ -5,12 +5,12 @@ import { mcp } from "../../../api/managementClient";
 import type { LlmUsageGlobal, SprintLite } from "../../../api/types";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import { WorkloadCard } from "../../Devs/components/cards/WorkloadCard";
-import { formatUsd } from "../utils/formatDuration";
-import { chartColors, spendPctColor } from "../utils/chartColors";
+import { formatUsd } from "../../../lib/formatDuration";
+import { chartColors, spendPctColor } from "../../../lib/chartColors";
 import { MiniDonut } from "./charts/MiniDonut";
 import { ProgressBar } from "./charts/ProgressBar";
 import { ProgressRing } from "./charts/ProgressRing";
-import { StatCard } from "./StatCard";
+import { StatCard } from "../../../components/StatCard";
 
 /** Vista landing del panel Metrics. Layout apuntado a caber sin scroll
  *  vertical en desktop (xl): 2 columnas — izq "Mi workspace" + "Sprints

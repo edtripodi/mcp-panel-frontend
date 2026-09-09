@@ -103,10 +103,13 @@ export function SbxBeBuildsHint({ devsById, onSelectService }: Props) {
               <tbody>
                 {items.map((it) => {
                   const b = it.last;
+                  // `requested_by` (objeto embebido) primero; `devsById` como
+                  // fallback cuando el BE no lo mande (bug #2125).
                   const devName =
-                    b?.requested_by_dev_id != null
-                      ? devsById.get(b.requested_by_dev_id)?.name ?? null
-                      : null;
+                    b?.requested_by?.name ??
+                    (b?.requested_by?.id != null
+                      ? devsById.get(b.requested_by.id)?.name ?? null
+                      : null);
                   return (
                     <tr
                       key={it.service_slug}

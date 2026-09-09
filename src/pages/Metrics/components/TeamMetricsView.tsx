@@ -5,8 +5,8 @@ import { mcp } from "../../../api/managementClient";
 import type { TeamMetrics } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { SelectTeam } from "../../../components/SelectTeam";
-import { formatDurationSeconds } from "../utils/formatDuration";
-import { StatCard } from "./StatCard";
+import { formatDurationSeconds } from "../../../lib/formatDuration";
+import { StatCard } from "../../../components/StatCard";
 
 export interface TeamMetricsViewProps {
   teamSlug: string;

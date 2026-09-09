@@ -7,7 +7,7 @@ import type {
 import { AppTooltip } from "../../../components/ChartTooltipCard";
 import { HEATMAP_SCALE, heatmapColor } from "../utils/heatmapColor";
 import { HeatmapDevChips } from "./HeatmapDevChips";
-import { StatCard } from "./StatCard";
+import { StatCard } from "../../../components/StatCard";
 
 /** Labels Lun..Dom matching `dow` 0..6 ISO (decisión congelada #2). */
 const DAY_LABELS_SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];

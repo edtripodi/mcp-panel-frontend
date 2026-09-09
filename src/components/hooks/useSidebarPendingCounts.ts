@@ -4,7 +4,6 @@ import { mcp } from "../../api/managementClient";
 import type {
   PlanKind, PlanKindSummaryResponse,
 } from "../../api/types";
-import { usePipelineSummary } from "../../pages/Pipeline/hooks/usePipelineSummary";
 
 const STALE_MS = 60_000;
 
@@ -21,11 +20,6 @@ export interface SidebarPendingCounts {
   featureRequests: number | undefined;
   /** Non-terminal directives awaiting human (para el dot de /directives). */
   directives: number | undefined;
-  /** Jobs del pipeline con gate humano abierto (para el dot de /pipeline):
-   *  suma `awaiting_answers` + `needs_human` cross-etapa. Excluye
-   *  `in_progress` (el bot está trabajando, no requiere humano) y
-   *  `finalized`. */
-  pipeline: number | undefined;
 }
 
 function countFor(
@@ -43,8 +37,11 @@ function countFor(
  *  Directivas del sidebar. Reemplaza el fan-out previo de 4 queries
  *  paralelas a `summary_by_scope` — mismo data, un round-trip.
  *
- *  Para el 5to dot (Pipeline) reusa `usePipelineSummary` que hace 1
- *  request agregado a `/api/management/pipeline/summary`. */
+ *  Hubo un 5to dot (Pipeline) que sumaba los gates humanos abiertos vía
+ *  `usePipelineSummary`. Se fue con la entrada de nav: el pipeline pasó a ser
+ *  una tab de `/feature-requests` y el número vive ahora en el badge de esa
+ *  tab. Efecto lateral bienvenido: el summary del pipeline dejó de pedirse en
+ *  TODAS las páginas del panel para pedirse sólo en la que lo muestra. */
 export function useSidebarPendingCounts(): SidebarPendingCounts {
   const q = useQuery({
     queryKey: ["useSidebarPendingCountsByKind"],
@@ -58,21 +55,13 @@ export function useSidebarPendingCounts(): SidebarPendingCounts {
     refetchOnMount: false,
   });
 
-  const pipelineSummary = usePipelineSummary();
-
   return useMemo(() => {
-    const pipeline = pipelineSummary.isLoading
-      ? undefined
-      : pipelineSummary.counts.awaiting_answers
-        + pipelineSummary.counts.needs_human;
-
     if (!q.data) {
       return {
         plans: undefined,
         bugs: undefined,
         featureRequests: undefined,
         directives: undefined,
-        pipeline,
       };
     }
     return {
@@ -80,7 +69,6 @@ export function useSidebarPendingCounts(): SidebarPendingCounts {
       bugs: countFor(q.data, ["bug"]),
       featureRequests: countFor(q.data, ["feature_request"]),
       directives: countFor(q.data, ["directive"]),
-      pipeline,
     };
-  }, [q.data, pipelineSummary.counts, pipelineSummary.isLoading]);
+  }, [q.data]);
 }

@@ -24,9 +24,17 @@ interface Props {
  *  del wrapper padre (que debe tener `relative`).
  *
  *  Cierre por Esc, botón X y click en el backdrop invisible. El backdrop
- *  se posiciona en `absolute inset-0 z-[5]` dentro del wrapper padre
- *  `relative` — cubre SOLO la col del panel de detalle, no afecta clicks
- *  en el resto del layout. El aside está en `z-10`, encima del backdrop.
+ *  se posiciona en `absolute inset-0` dentro del wrapper padre `relative` —
+ *  cubre SOLO la col del panel de detalle, no afecta clicks en el resto del
+ *  layout. El aside va encima del backdrop.
+ *
+ *  **Z-index: backdrop `z-30`, aside `z-40`.** Eran `z-[5]` y `z-10`, y con
+ *  eso el drawer quedaba **por debajo** de la barra de banners de la matriz BE
+ *  (`MatrixBannerBar`, `sticky z-20`): el banner se dibujaba encima del drawer
+ *  abierto y además seguía siendo clickeable a través del backdrop. Un drawer
+ *  overlaya al panel entero por definición, así que tiene que estar por encima
+ *  de todo el chrome sticky de ese panel. Los modales de HeroUI no compiten:
+ *  portalizan a `document.body` con su propio z.
  *
  *  **Por qué backdrop y no window listener**: HeroUI Button (via react-aria
  *  `usePress`) dispara `onPress` en `pointerup`, no en `click` — capturar
@@ -67,7 +75,7 @@ export function InfraDetailDrawer({
       {isOpen && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 z-[5]"
+          className="absolute inset-0 z-30"
           onPointerDown={(e) => {
             e.stopPropagation();
             e.preventDefault();
@@ -83,7 +91,7 @@ export function InfraDetailDrawer({
         aria-hidden={!isOpen}
         aria-label={title}
         className={[
-          "absolute inset-y-0 z-10 flex flex-col",
+          "absolute inset-y-0 z-40 flex flex-col",
           sidePos,
           "w-full",
           widthClass,

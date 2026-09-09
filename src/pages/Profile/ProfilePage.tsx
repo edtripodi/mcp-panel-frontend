@@ -2,6 +2,8 @@ import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AccessesSection } from "./components/AccessesSection";
 import { ActivitySection } from "./components/ActivitySection";
+import { DownloadsSection } from "./components/downloads/DownloadsSection";
+import { HostTokensSection } from "./components/hostTokens/HostTokensSection";
 import { ProfileSection } from "./components/ProfileSection";
 import {
   PROFILE_VIEW_VALUES,
@@ -30,6 +32,10 @@ function renderView(view: ProfileView) {
       return <ActivitySection />;
     case "tokens":
       return <RegistryTokensSection />;
+    case "hosts":
+      return <HostTokensSection />;
+    case "descargas":
+      return <DownloadsSection />;
     case "tiempo":
       return <TimeSection />;
   }

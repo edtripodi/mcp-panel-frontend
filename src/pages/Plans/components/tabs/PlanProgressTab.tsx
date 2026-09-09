@@ -67,7 +67,7 @@ export function PlanProgressTab(
 
   const sorted = useMemo(() => {
     if (!progress || progress.length === 0) return [];
-    return [...progress].sort((a, b) => a.id - b.id);
+    return [...progress].sort((a, b) => b.id - a.id);
   }, [progress]);
 
   const hasGitEntries = useMemo(
@@ -121,13 +121,10 @@ export function PlanProgressTab(
     fpList, serviceDetail, scopeId,
   ]);
 
-  // Trackeamos ids COLAPSADOS (invertido) para que las entradas nuevas
-  // aparezcan expandidas por default sin necesidad de sincronizar el set
-  // cuando el array crece.
-  const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set());
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
 
   const toggle = (id: number) => {
-    setCollapsedIds((prev) => {
+    setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -170,7 +167,7 @@ export function PlanProgressTab(
             entry={entry}
             devsById={devsById}
             repoUrls={repoUrls}
-            isOpen={!collapsedIds.has(entry.id)}
+            isOpen={expandedIds.has(entry.id)}
             onToggle={() => toggle(entry.id)}
           />
         ))}

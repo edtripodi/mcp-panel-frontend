@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { FixJobCostSummary } from "../api/types";
-import { formatUsd } from "../pages/Metrics/utils/formatDuration";
+import { formatUsd } from "../lib/formatDuration";
 import { AppTooltip } from "./ChartTooltipCard";
 
 const TOKEN_FMT = new Intl.NumberFormat("es-AR");

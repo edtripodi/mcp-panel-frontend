@@ -1,15 +1,13 @@
 import { Button } from "@heroui/button";
 import { Chip } from "@heroui/chip";
-import {
-  Modal, ModalBody, ModalContent, ModalFooter, ModalHeader,
-} from "@heroui/modal";
 import { Skeleton } from "@heroui/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Archive, Cpu } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getTierChat } from "../../api/chatClient";
 import { ApiErrorMessage } from "../../components/ApiErrorMessage";
 import { AppTooltip } from "../../components/ChartTooltipCard";
+import { ArchiveAndFreshModal } from "./ArchiveAndFreshModal";
 import { ChatConnectionChip } from "./ChatConnectionChip";
 import type { ChatWsState } from "./types";
 
@@ -47,6 +45,11 @@ export function ThreadHeader({
   archiveAndFreshError,
 }: ThreadHeaderProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Marca si vimos `isArchivingAndFreshing=true` durante el ciclo actual de
+  // modal abierto. Sin esto, el effect de cierre dispararía apenas abrimos
+  // (con pending=false, error=null) y el modal se cerraría antes de que el
+  // user pueda confirmar. Reseteamos al cerrar.
+  const sawPendingRef = useRef(false);
   const tierQuery = useQuery({
     queryKey: ["getTierChat"],
     queryFn: getTierChat,
@@ -54,6 +57,22 @@ export function ThreadHeader({
     // (matchea el TTL del workspace endpoint).
     staleTime: 5 * 60 * 1000,
   });
+
+  // Cerramos el modal cuando la mutation salió de pending sin error (éxito).
+  // Con error, el modal queda abierto mostrando el ApiErrorMessage.
+  useEffect(() => {
+    if (!confirmOpen) {
+      sawPendingRef.current = false;
+      return;
+    }
+    if (isArchivingAndFreshing) {
+      sawPendingRef.current = true;
+      return;
+    }
+    if (!sawPendingRef.current) return;
+    if (archiveAndFreshError != null) return;
+    setConfirmOpen(false);
+  }, [isArchivingAndFreshing, archiveAndFreshError, confirmOpen]);
 
   const showArchiveAction = onArchiveAndFresh != null && cid != null;
 
@@ -112,57 +131,14 @@ export function ThreadHeader({
         )}
       </div>
 
-      <Modal
+      <ArchiveAndFreshModal
         isOpen={confirmOpen}
-        onClose={() => {
-          if (isArchivingAndFreshing) return;
-          setConfirmOpen(false);
-        }}
-        size="md"
-      >
-        <ModalContent>
-          <ModalHeader className="flex flex-col gap-1">
-            <span>Archivar y empezar fresco</span>
-            <span className="text-xs text-default-500 font-normal">
-              La conversación actual queda archivada (visible en el histórico,
-              read-only) y el supervisor arranca una nueva con contexto limpio.
-            </span>
-          </ModalHeader>
-          <ModalBody className="space-y-2">
-            <div className="rounded-md bg-warning-50 border border-warning-200 px-3 py-2 text-xs text-warning-700">
-              La sesión WS del server cachea el conversation_id por hasta 1
-              minuto. Después de archivar podés ver "Sincronizando
-              conversación…" en el input por un rato hasta que el supervisor
-              tome la nueva. Si tenés apuro, recargá la página después.
-            </div>
-            {archiveAndFreshError != null && (
-              <ApiErrorMessage error={archiveAndFreshError} />
-            )}
-          </ModalBody>
-          <ModalFooter className="py-2">
-            <Button
-              size="sm"
-              variant="light"
-              onPress={() => setConfirmOpen(false)}
-              isDisabled={isArchivingAndFreshing}
-            >
-              Volver
-            </Button>
-            <Button
-              size="sm"
-              color="warning"
-              isLoading={isArchivingAndFreshing}
-              isDisabled={isArchivingAndFreshing || !onArchiveAndFresh}
-              onPress={() => {
-                onArchiveAndFresh?.();
-                setConfirmOpen(false);
-              }}
-            >
-              Archivar y empezar
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => onArchiveAndFresh?.()}
+        isPending={isArchivingAndFreshing}
+        error={archiveAndFreshError}
+        hasActiveConversation={cid != null}
+      />
     </div>
   );
 }

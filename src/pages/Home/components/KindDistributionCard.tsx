@@ -11,7 +11,7 @@ import type {
 } from "../../../api/types";
 import { ApiErrorMessage } from "../../../components/ApiErrorMessage";
 import { MiniDonut } from "../../Metrics/components/charts/MiniDonut";
-import { chartColors } from "../../Metrics/utils/chartColors";
+import { chartColors } from "../../../lib/chartColors";
 import { ymdToIsoSince, ymdToIsoUntil } from "../utils/dateRange";
 
 /** Orden de despliegue de kinds en la tabla-legend. Difiere del orden del

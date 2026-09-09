@@ -4,6 +4,8 @@ export type ProfileView =
   | "accesos"
   | "actividad"
   | "tokens"
+  | "hosts"
+  | "descargas"
   | "tiempo";
 
 export const PROFILE_VIEW_VALUES: readonly ProfileView[] = [
@@ -12,6 +14,8 @@ export const PROFILE_VIEW_VALUES: readonly ProfileView[] = [
   "accesos",
   "actividad",
   "tokens",
+  "hosts",
+  "descargas",
   "tiempo",
 ];
 
@@ -21,6 +25,8 @@ export const PROFILE_VIEW_LABELS: Record<ProfileView, string> = {
   accesos: "Accesos",
   actividad: "Actividad",
   tokens: "Tokens",
+  hosts: "Hosts",
+  descargas: "Descargas",
   tiempo: "Mi tiempo",
 };
 

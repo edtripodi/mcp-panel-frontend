@@ -2,18 +2,29 @@ import { useState } from "react";
 import { InfraFiltersSlotProvider } from "./components/InfraFiltersSlot";
 import { InfraStackSubTabs } from "./components/InfraStackSubTabs";
 import { useInfraFilters } from "./hooks/useInfraFilters";
-import type { InfraStack } from "./types/filters";
+import {
+  INFRA_STACK_VALUES,
+  type InfraStack,
+} from "./types/filters";
 import { BeUnifiedView } from "./views/be-unified/BeUnifiedView";
 import { FeUnifiedView } from "./views/fe-unified/FeUnifiedView";
+import { PipelineCostView } from "./views/pipeline-cost/PipelineCostView";
 
-/** Página raíz de `/infraestructura`. Unifica Sandbox+Producción por
- *  stack: 2 tabs top-level (`fe` | `be`), cada una abre un DetailPanel
- *  que muestra ambos entornos internamente. Rollout en 8 fases
- *  documentado en `_VIEW.md` y en plan MCP #2180.
+/** Página raíz de `/infraestructura`. 3 tabs top-level en el eje `stack`:
  *
- *  URL state centralizado en `useInfraFilters`. El eje `env` fue
- *  removido; si entra `?env=` (link viejo pre-unificación), el hook lo
- *  limpia sin redirect. */
+ *  - `fe` | `be` — unifican Sandbox+Producción; cada una abre un DetailPanel
+ *    que muestra ambos entornos internamente. Rollout en 8 fases documentado
+ *    en `_VIEW.md` y en plan MCP #2180. La operativa BE (migrar/reiniciar/
+ *    ejecutar comandos) se accede desde la tab `be` — botón en el header del
+ *    detail panel + chip icon-only en cada minicard. Hasta el refactor Ops→BE
+ *    vivía como tab top-level `operativa`, hoy removida.
+ *  - `pipeline` — costos del pipeline automático (#2406). No habla de
+ *    entornos: es la factura de lo que gastaron los bugs y features que
+ *    ejecutó el bot. Su propio `_VIEW.md` en `views/pipeline-cost/`.
+ *
+ *  URL state centralizado en `useInfraFilters`. Los ejes `env`, `ctab` y
+ *  `dtab` fueron removidos; si entran (links viejos), el hook los limpia sin
+ *  redirect. `?stack=operativa` reescribe a `be`. */
 export function InfraestructuraPage() {
   const { filters, patchFilters } = useInfraFilters();
   const [filtersSlotNode, setFiltersSlotNode] = useState<HTMLDivElement | null>(
@@ -52,9 +63,8 @@ export function InfraestructuraPage() {
   );
 }
 
-const INFRA_STACK_VALUES: readonly InfraStack[] = ["fe", "be"];
-
 function renderView(stack: InfraStack) {
   if (stack === "fe") return <FeUnifiedView />;
+  if (stack === "pipeline") return <PipelineCostView />;
   return <BeUnifiedView />;
 }

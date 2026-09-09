@@ -151,7 +151,7 @@ export function BugsAutoFixTab({
   return (
     <div className="flex flex-col gap-4 h-full overflow-hidden">
       <div className="grid grid-cols-4 md:grid-cols-8 xl:grid-cols-12 gap-4 md:gap-5 xl:gap-6 items-end flex-shrink-0">
-        <div className="col-span-4 md:col-span-4 xl:col-span-3">
+        <div className="col-span-4 md:col-span-4 xl:col-span-2">
           <Selector<ServiceItem>
             query={{
               key: ["getListarServicesFixJobs"],
@@ -237,33 +237,34 @@ export function BugsAutoFixTab({
             </>
           </Select>
         </div>
-        <div className="col-span-4 md:col-span-4 xl:col-span-2">
-          <div className="flex flex-col gap-1">
+        <div className="col-span-4 md:col-span-4 xl:col-span-3 flex items-end gap-2">
+          <div className="flex-1 min-w-0">
             <SelectSprint
               value={numericSprint}
               onChange={(id) => handleChangeFiltro(
                 "sprintId", id != null ? String(id) : "",
               )}
               label="Sprint"
+              description=""
             />
-            <button
-              type="button"
-              aria-pressed={noSprintActive}
-              onClick={() => handleChangeFiltro(
-                "sprintId", noSprintActive ? "" : "no_sprint",
-              )}
-              className="self-start"
-            >
-              <Chip
-                size="sm"
-                variant={noSprintActive ? "solid" : "flat"}
-                color={noSprintActive ? "warning" : "default"}
-                className="cursor-pointer"
-              >
-                Sin sprint
-              </Chip>
-            </button>
           </div>
+          <button
+            type="button"
+            aria-pressed={noSprintActive}
+            onClick={() => handleChangeFiltro(
+              "sprintId", noSprintActive ? "" : "no_sprint",
+            )}
+            className="pb-1 shrink-0"
+          >
+            <Chip
+              size="sm"
+              variant={noSprintActive ? "solid" : "flat"}
+              color={noSprintActive ? "warning" : "default"}
+              className="cursor-pointer"
+            >
+              Sin sprint
+            </Chip>
+          </button>
         </div>
         <div className="col-span-4 md:col-span-8 xl:col-span-1 flex flex-wrap items-center justify-end">
           {hasFilters && (

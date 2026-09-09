@@ -67,9 +67,10 @@ export function LatestBuildCard({ build, devsById }: LatestBuildCardProps) {
           <p className="text-xs uppercase text-default-500 font-semibold tracking-wide">
             Dev
           </p>
-          {build.requested_by_dev_id != null ? (
+          {build.requested_by ? (
             <DevName
-              devId={build.requested_by_dev_id}
+              actor={build.requested_by}
+              devId={build.requested_by.id}
               devsById={devsById}
             />
           ) : (

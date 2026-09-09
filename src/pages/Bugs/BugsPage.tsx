@@ -41,12 +41,13 @@ export function BugsPage() {
   useOpenPlanDetailFromUrl(openDetail);
 
   // Chip Pipeline del listado → chooser modal. "Abrir Pipeline" navega a la
-  // página top-level `/pipeline?id=<planId>` (antes era una tab local).
+  // tab Pipeline de `/feature-requests`, que absorbió la página top-level
+  // `/pipeline`. Sigue siendo cross-kind, así que los jobs de bugs se ven ahí.
   const openFlow = (planId: number, pipeline: PlanPipelineState) =>
     setKey("modalView", { kind: "pipeline_chooser", planId, pipeline });
 
   const navigateToPipelinePage = (planId: number) => {
-    navigate(`/pipeline?id=${planId}`);
+    navigate(`/feature-requests?tab=pipeline&id=${planId}`);
   };
 
   // Resuelve `PlanFull` (usando el cache de la tab si ya lo leyó) para abrir
